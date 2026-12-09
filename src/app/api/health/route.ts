@@ -1,23 +1,14 @@
-import { NextResponse } from 'next/server';
-import { pingCoinGecko } from '@/lib/coingecko';
-import { pingJupiter } from '@/lib/jupiter';
-import { pingSolanaRpc } from '@/lib/solana';
+import { getSystemHealthReport } from '@/services/health.service';
+import { enforceRateLimit, withTelemetry } from '@/services/telemetry';
 
-export async function GET() {
-  const [cg, rpc, jup] = await Promise.all([
-    pingCoinGecko().catch(() => ({ ok: false, tier: 'pro', status: 0 })),
-    pingSolanaRpc(),
-    pingJupiter(),
-  ]);
+export const dynamic = 'force-dynamic';
 
-  return NextResponse.json({
-    ok: cg.ok && rpc.ok,
-    timestamp: new Date().toISOString(),
-    services: {
-      coingecko: { ok: cg.ok, tier: cg.tier, status: cg.status },
-      solanaRpc: { ok: rpc.ok, slot: rpc.slot },
-      jupiter: { ok: jup.ok, solOutUsdc: jup.solOutUsdc },
-    },
-    attribution: 'Powered by CoinGecko API (Analyst Plan) + Solana Mainnet RPC + Jupiter Quote v1',
+export async function GET(req: Request) {
+  const limited = await enforceRateLimit(req, 'health', 120, 60_000);
+  if (limited) return limited;
+
+  return withTelemetry('/api/health', async (telemetry) => {
+    const body = await getSystemHealthReport(telemetry);
+    return { body, status: body.ok ? 200 : 503 };
   });
 }
