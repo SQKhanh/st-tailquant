@@ -1,0 +1,188 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { Copy, ExternalLink, Play, Zap } from 'lucide-react';
+import { PRESET_TOKENS, PRESET_WALLETS } from '@/domain/shared/presets';
+import { shortAddr } from '@/domain/shared/format';
+
+export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }) {
+  const [blinkMint, setBlinkMint] = useState(PRESET_TOKENS[0].mint);
+  const [blinkAmountUsd, setBlinkAmountUsd] = useState(250);
+  const [blinkPayload, setBlinkPayload] = useState<{
+    title?: string;
+    description?: string;
+    links?: unknown;
+  } | null>(null);
+  const [blinkDryRun, setBlinkDryRun] = useState<{
+    type?: string;
+    message?: string;
+    transaction?: string;
+  } | null>(null);
+  const [dryRunning, setDryRunning] = useState(false);
+  const [copiedBlink, setCopiedBlink] = useState(false);
+
+  const loadBlinkGet = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await fetch(`/api/actions/quote/${blinkMint}`, { signal });
+      const json = (await res.json()) as {
+        title?: string;
+        description?: string;
+        links?: unknown;
+      };
+      setBlinkPayload(json);
+    } catch {
+      if (!signal?.aborted) setBlinkPayload(null);
+    }
+  }, [blinkMint]);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      void loadBlinkGet(ctrl.signal);
+    }, 10);
+    return () => {
+      ctrl.abort();
+      clearTimeout(t);
+    };
+  }, [loadBlinkGet]);
+
+  const runBlinkPostDryRun = async (usd: number) => {
+    setDryRunning(true);
+    setBlinkDryRun(null);
+    try {
+      const res = await fetch(`/api/actions/quote/${blinkMint}?amountUsd=${usd}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account: walletAddress || PRESET_WALLETS[0].address }),
+      });
+      const json = (await res.json()) as {
+        type?: string;
+        message?: string;
+        transaction?: string;
+        error?: string;
+      };
+      setBlinkDryRun(json.error ? { type: 'error', message: json.error } : json);
+    } finally {
+      setDryRunning(false);
+    }
+  };
+
+  const copyBlinkUrl = () => {
+    const url = `${window.location.origin}/api/actions/quote/${blinkMint}`;
+    void navigator.clipboard.writeText(url);
+    setCopiedBlink(true);
+    setTimeout(() => setCopiedBlink(false), 1800);
+  };
+
+  return (
+    <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Zap className="h-4 w-4 text-amber-400" />
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+            Solana Actions / Blinks v2.1.3 Interactive Simulator &amp; Swap Builder
+          </h3>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={blinkMint}
+            onChange={(e) => setBlinkMint(e.target.value)}
+            className="rounded border border-slate-700 bg-[#0b101b] px-2 py-1 text-xs text-slate-200"
+          >
+            {PRESET_TOKENS.map((t) => (
+              <option key={t.mint} value={t.mint}>
+                {t.symbol} Blink ({shortAddr(t.mint)})
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={copyBlinkUrl}
+            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#172033] px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500/50"
+          >
+            <Copy className="h-3 w-3" />
+            {copiedBlink ? 'Copied!' : 'Copy Blink URL'}
+          </button>
+          <a
+            href="/actions.json"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#172033] px-2.5 py-1 text-xs text-cyan-300 hover:border-cyan-500/50"
+          >
+            /actions.json <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+            Rendered Blink Action Card (GET)
+          </div>
+          <div className="mt-2 text-sm font-semibold text-white">
+            {blinkPayload?.title || 'Loading Blink metadata...'}
+          </div>
+          <div className="mt-1 font-mono-num text-xs text-slate-300">
+            {blinkPayload?.description || 'Fetching live CoinGecko spot & Jupiter slippage...'}
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void runBlinkPostDryRun(100)}
+              disabled={dryRunning}
+              className="rounded-md bg-[#172033] px-3 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/20 disabled:opacity-50"
+            >
+              Dry-Run $100 Swap Tx
+            </button>
+            <button
+              type="button"
+              onClick={() => void runBlinkPostDryRun(1000)}
+              disabled={dryRunning}
+              className="rounded-md bg-[#172033] px-3 py-1.5 text-xs font-semibold text-cyan-300 ring-1 ring-cyan-500/40 hover:bg-cyan-500/20 disabled:opacity-50"
+            >
+              Dry-Run $1,000 Swap Tx
+            </button>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min={1}
+                max={250000}
+                value={blinkAmountUsd}
+                onChange={(e) => setBlinkAmountUsd(Number(e.target.value) || 250)}
+                className="w-20 rounded border border-slate-700 bg-[#090d16] px-2 py-1 font-mono-num text-xs text-slate-200"
+              />
+              <button
+                type="button"
+                onClick={() => void runBlinkPostDryRun(blinkAmountUsd)}
+                disabled={dryRunning}
+                className="inline-flex items-center gap-1 rounded bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+              >
+                <Play className="h-3 w-3" />
+                Build Tx
+              </button>
+            </div>
+          </div>
+
+          {blinkDryRun && (
+            <div className="mt-3 rounded border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs">
+              <div className="font-semibold text-emerald-300">
+                POST Response ({blinkDryRun.type}): {blinkDryRun.message}
+              </div>
+              {blinkDryRun.transaction && (
+                <div className="mt-1 truncate font-mono-num text-[10px] text-slate-300">
+                  Base64 Swap Tx ({blinkDryRun.transaction.length} chars):{' '}
+                  {blinkDryRun.transaction.slice(0, 72)}...
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <pre className="max-h-56 overflow-auto rounded-lg border border-slate-800 bg-[#090d16] p-3 font-mono-num text-[11px] text-emerald-300">
+          {blinkPayload ? JSON.stringify(blinkPayload, null, 2) : 'Loading Solana Blink payload...'}
+        </pre>
+      </div>
+    </div>
+  );
+}

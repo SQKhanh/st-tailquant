@@ -1,0 +1,87 @@
+'use client';
+
+import React from 'react';
+import { fmtNum, fmtUsd } from '@/domain/shared/format';
+import type { SlippageTierPoint } from '@/domain/shared/types';
+
+export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
+  const valid = tiers.filter((t) => !t.error);
+  if (valid.length === 0) {
+    return (
+      <div className="flex h-48 items-center justify-center rounded-lg border border-slate-800 bg-[#0b101b] text-xs text-slate-500">
+        Waiting for live Jupiter quotes...
+      </div>
+    );
+  }
+
+  const width = 620;
+  const height = 210;
+  const padL = 52;
+  const padR = 20;
+  const padT = 20;
+  const padB = 34;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const maxBps = Math.max(35, ...valid.map((t) => Math.max(0, t.slippageBps) * 1.15));
+  const yAt = (bps: number) => padT + (1 - Math.max(0, bps) / maxBps) * plotH;
+  const barW = Math.min(72, (plotW / valid.length) * 0.52);
+
+  return (
+    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-slate-300">
+          Jupiter Size-Induced Market Impact vs $100 Baseline (bps)
+        </span>
+        <span className="font-mono-num text-[11px] text-amber-400">
+          Dashed line = 25 bps TWAP split threshold
+        </span>
+      </div>
+
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
+        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+          const val = t * maxBps;
+          const y = yAt(val);
+          return (
+            <g key={t}>
+              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#1e293b" strokeWidth="1" />
+              <text x={padL - 8} y={y + 3} textAnchor="end" className="fill-slate-500 font-mono-num text-[10px]">
+                {fmtNum(val, 0)}
+              </text>
+            </g>
+          );
+        })}
+
+        <line
+          x1={padL}
+          x2={width - padR}
+          y1={yAt(25)}
+          y2={yAt(25)}
+          stroke="#f59e0b"
+          strokeWidth="1.3"
+          strokeDasharray="5 4"
+        />
+
+        {valid.map((t, idx) => {
+          const cx = padL + ((idx + 0.5) / valid.length) * plotW;
+          const posBps = Math.max(0, t.slippageBps);
+          const y = yAt(posBps);
+          const h = Math.max(3, padT + plotH - y);
+          const color = posBps > 50 ? '#f43f5e' : posBps > 25 ? '#f59e0b' : '#10b981';
+
+          return (
+            <g key={t.orderUsd}>
+              <rect x={cx - barW / 2} y={y} width={barW} height={h} rx="3" fill={color} fillOpacity="0.85" />
+              <text x={cx} y={y - 6} textAnchor="middle" className="fill-slate-200 font-mono-num text-[10px]">
+                {t.slippageBps.toFixed(1)} bps
+              </text>
+              <text x={cx} y={height - 12} textAnchor="middle" className="fill-slate-400 font-mono-num text-[11px]">
+                {fmtUsd(t.orderUsd, true)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}

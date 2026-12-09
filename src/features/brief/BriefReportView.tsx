@@ -1,0 +1,222 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  Activity,
+  ArrowLeft,
+  BookOpen,
+  Check,
+  Copy,
+  Download,
+  Printer,
+  RefreshCw,
+} from 'lucide-react';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import type { BasketBacktestResult } from '@/domain/backtest/types';
+import { buildBriefCsvExport, buildBriefMarkdownSummary, type BriefStateView } from './briefExport';
+import { BriefSections } from './BriefSections';
+
+interface BriefBffResponse {
+  generatedAtIso: string;
+  solanaSlot: number | null;
+  basket: { ok: boolean; data?: { basket: BasketBacktestResult }; error?: string };
+  lp: {
+    ok: boolean;
+    data?: {
+      evaluations: BriefStateView['lpTop'][];
+      volatility: { annualizedVolPct: number; dailyVolPct: number };
+    };
+    error?: string;
+  };
+  execution: {
+    ok: boolean;
+    data?: { tokenizedStocks: BriefStateView['topRwas'] };
+    error?: string;
+  };
+  matrix: {
+    ok: boolean;
+    data?: { matrix: BriefStateView['matrix'] };
+    error?: string;
+  };
+  wallet: {
+    ok: boolean;
+    data?: {
+      report: BriefStateView['wallet'];
+      stressScenarios: BriefStateView['walletStress'];
+    };
+    error?: string;
+  };
+  partialFailures?: string[];
+  error?: string;
+}
+
+export function BriefReportView() {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [partialWarnings, setPartialWarnings] = useState<string[]>([]);
+  const [brief, setBrief] = useState<BriefStateView>({
+    generatedAt: '',
+    slot: null,
+    basket: null,
+    lpTop: null,
+    lpVolPct: 0,
+    lpDailyVolPct: 0,
+    matrix: null,
+    topRwas: [],
+    wallet: null,
+    walletStress: [],
+  });
+
+  const fetchBriefData = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await fetch('/api/brief', { signal });
+      const json = (await res.json()) as BriefBffResponse;
+      if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+
+      const evals = (json.lp.ok && json.lp.data?.evaluations ? json.lp.data.evaluations : []).filter(
+        Boolean
+      ) as NonNullable<BriefStateView['lpTop']>[];
+      const topClean = evals.find((e) => !e.isAnomalyFlagged) ?? evals[0] ?? null;
+
+      setPartialWarnings(json.partialFailures || []);
+      setError(null);
+      setBrief({
+        generatedAt: json.generatedAtIso || new Date().toISOString(),
+        slot: json.solanaSlot ?? null,
+        basket: json.basket.ok && json.basket.data ? json.basket.data.basket : null,
+        lpTop: topClean,
+        lpVolPct: json.lp.ok && json.lp.data ? json.lp.data.volatility.annualizedVolPct : 0,
+        lpDailyVolPct: json.lp.ok && json.lp.data ? json.lp.data.volatility.dailyVolPct : 0,
+        matrix: json.matrix.ok && json.matrix.data ? json.matrix.data.matrix : null,
+        topRwas:
+          json.execution.ok && json.execution.data
+            ? json.execution.data.tokenizedStocks.filter((s) => s.premiumBps !== undefined).slice(0, 5)
+            : [],
+        wallet: json.wallet.ok && json.wallet.data ? json.wallet.data.report : null,
+        walletStress: json.wallet.ok && json.wallet.data ? json.wallet.data.stressScenarios || [] : [],
+      });
+    } catch (e) {
+      if (!signal?.aborted) setError(e instanceof Error ? e.message : 'Executive Brief unavailable');
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      void fetchBriefData(ctrl.signal);
+    }, 10);
+    return () => {
+      ctrl.abort();
+      clearTimeout(t);
+    };
+  }, [fetchBriefData]);
+
+  const handleManualRefresh = () => {
+    setLoading(true);
+    setError(null);
+    void fetchBriefData();
+  };
+
+  const copyMd = () => {
+    void navigator.clipboard.writeText(buildBriefMarkdownSummary(brief));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const exportCsv = () => {
+    const blob = new Blob([buildBriefCsvExport(brief)], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tailquant-executive-brief-${brief.generatedAt.slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#090d16] text-slate-200 print:bg-white print:text-black">
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div className="flex items-center gap-3">
+            <Activity className="h-6 w-6 text-emerald-400" />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg font-bold text-white sm:text-xl print:text-black">
+                  TailQuant v7.0 — 60-Second Executive Risk Brief
+                </h1>
+                <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
+                  LIVE BFF SNAPSHOT
+                </span>
+              </div>
+              <p className="font-mono-num text-[11px] text-slate-400">
+                Unified BFF Telemetry · Solana Slot {brief.slot ? `#${brief.slot.toLocaleString()}` : '...'} ·{' '}
+                {brief.generatedAt ? brief.generatedAt.replace('T', ' ').slice(0, 19) + ' UTC' : 'Syncing...'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <button
+              type="button"
+              onClick={copyMd}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-500/50"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-cyan-400" />}
+              {copied ? 'Copied MD' : 'Copy MD'}
+            </button>
+            <button
+              type="button"
+              onClick={exportCsv}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-200 hover:border-amber-500/50"
+            >
+              <Printer className="h-3.5 w-3.5 text-amber-400" />
+              Print PDF
+            </button>
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={loading}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+            <Link
+              href="/methodology"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs text-cyan-300"
+            >
+              <BookOpen className="h-3.5 w-3.5" /> Formulas
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Open Terminal
+            </Link>
+          </div>
+        </div>
+
+        {error && <ErrorBanner message={error} onRetry={handleManualRefresh} />}
+        {partialWarnings.length > 0 && (
+          <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-300">
+            Partial upstream timeout handled gracefully ({partialWarnings.join(', ')}). Remaining telemetry live.
+          </div>
+        )}
+
+        <BriefSections brief={brief} loading={loading} />
+      </div>
+    </div>
+  );
+}

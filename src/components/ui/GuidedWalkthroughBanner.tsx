@@ -1,0 +1,80 @@
+'use client';
+
+import React from 'react';
+import { ArrowRight, Sparkles, X } from 'lucide-react';
+
+export type DeskTabId = 'backtester' | 'lp' | 'execution' | 'wallet';
+
+export interface TourStep {
+  tab: DeskTabId;
+  title: string;
+  body: string;
+}
+
+export const DESK_TOUR_STEPS: readonly TourStep[] = [
+  {
+    tab: 'backtester',
+    title: '1/4 · Survivorship-Bias Cohort & 60/40 Walk-Forward Audit',
+    body: 'Compare equal-weighted returns across live pools + CoinGecko inactive dead tokens, inspect 60/40 In-Sample vs Out-of-Sample Sharpe drift, and verify parameter plateau stability.',
+  },
+  {
+    tab: 'lp',
+    title: '2/4 · Continuous 1st-Passage Breach & LVR Reality Check',
+    body: 'Measures trailing 168h realized σ, prices Reflection Principle intrahorizon barrier touch probability vs Milionis LVR bleed, and halts fee accrual on out-of-range breach shocks.',
+  },
+  {
+    tab: 'execution',
+    title: '3/4 · Live Jupiter Depth Matrix, Replay & RWA Net Arb',
+    body: 'Audits 5 Solana benchmarks side-by-side with 90% Almgren-Chriss drift cones, historical 168h TWAP win rates, and round-trip cost-adjusted tokenized equity spreads.',
+  },
+  {
+    tab: 'wallet',
+    title: '4/4 · Anti-Spoof Quarantine, 30d Empirical β & Solana Blink',
+    body: 'Prioritizes SOL, stables, and high-value tokens ahead of batch limits, quarantines phantom zero-volume airdrops, and builds live Solana Actions unsigned swap transactions.',
+  },
+];
+
+export function GuidedWalkthroughBanner({
+  stepIdx,
+  onSelectStep,
+  onClose,
+}: {
+  stepIdx: number;
+  onSelectStep: (idx: number) => void;
+  onClose: () => void;
+}) {
+  const step = DESK_TOUR_STEPS[stepIdx] ?? DESK_TOUR_STEPS[0];
+  const isLast = stepIdx >= DESK_TOUR_STEPS.length - 1;
+
+  return (
+    <div className="border-b border-cyan-500/30 bg-[#0b1322] px-4 py-2.5">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5 text-xs">
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
+          <div>
+            <div className="font-semibold text-white">{step.title}</div>
+            <p className="mt-0.5 max-w-3xl text-[11px] text-slate-300">{step.body}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => (isLast ? onClose() : onSelectStep(stepIdx + 1))}
+            className="inline-flex items-center gap-1 rounded bg-cyan-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-cyan-400"
+          >
+            {isLast ? 'Finish Tour' : 'Next Desk'}
+            {!isLast && <ArrowRight className="h-3 w-3" />}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Walkthrough"
+            className="rounded border border-slate-700 p-1 text-slate-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

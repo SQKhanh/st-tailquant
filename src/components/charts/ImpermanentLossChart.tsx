@@ -1,0 +1,123 @@
+'use client';
+
+import React, { useState } from 'react';
+import type { IlCurvePoint } from '@/domain/lp/types';
+import { fmtPct } from '@/domain/shared/format';
+
+export function ImpermanentLossChart({
+  curve,
+  lowerRatio,
+  upperRatio,
+}: {
+  curve: IlCurvePoint[];
+  lowerRatio: number;
+  upperRatio: number;
+}) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  if (!curve || curve.length < 3) return null;
+
+  const width = 760;
+  const height = 240;
+  const padL = 56;
+  const padR = 20;
+  const padT = 18;
+  const padB = 28;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const minR = curve[0].priceRatio;
+  const maxR = curve[curve.length - 1].priceRatio;
+  const minIl = Math.min(-25, ...curve.map((c) => Math.min(c.cpmmIlPct, c.clmmIlPct))) * 1.05;
+  const maxIl = 2;
+
+  const xAtR = (r: number) => padL + ((r - minR) / Math.max(0.1, maxR - minR)) * plotW;
+  const yAtIl = (il: number) => padT + ((maxIl - il) / (maxIl - minIl)) * plotH;
+
+  const cpmmPath = curve
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${xAtR(p.priceRatio).toFixed(1)},${yAtIl(p.cpmmIlPct).toFixed(1)}`)
+    .join(' ');
+  const clmmPath = curve
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${xAtR(p.priceRatio).toFixed(1)},${yAtIl(p.clmmIlPct).toFixed(1)}`)
+    .join(' ');
+
+  const defaultIdx = curve.findIndex((c) => c.priceRatio >= 2);
+  const activeIdx =
+    hoverIdx !== null && curve[hoverIdx]
+      ? hoverIdx
+      : defaultIdx >= 0
+        ? defaultIdx
+        : Math.floor(curve.length / 2);
+  const active = curve[Math.max(0, activeIdx)];
+
+  return (
+    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="inline-flex items-center gap-1.5 text-cyan-400">
+            <span className="h-0.5 w-4 bg-cyan-400" />
+            CPMM Full-Range IL
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-rose-400">
+            <span className="h-0.5 w-4 bg-rose-400" />
+            CLMM Range IL [{lowerRatio.toFixed(2)}x – {upperRatio.toFixed(2)}x]
+          </span>
+        </div>
+        <div className="font-mono-num text-[11px] text-slate-300">
+          Move <span className="text-white">{active.priceRatio.toFixed(2)}x</span> | CPMM:{' '}
+          <span className="text-cyan-400">{fmtPct(active.cpmmIlPct)}</span> | CLMM:{' '}
+          <span className="text-rose-400">{fmtPct(active.clmmIlPct)}</span>
+        </div>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full select-none overflow-visible"
+        onMouseLeave={() => setHoverIdx(null)}
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const relX = ((e.clientX - rect.left) / rect.width) * width;
+          const targetR = minR + ((relX - padL) / plotW) * (maxR - minR);
+          let best = 0;
+          let bestDist = Infinity;
+          curve.forEach((p, idx) => {
+            const d = Math.abs(p.priceRatio - targetR);
+            if (d < bestDist) {
+              bestDist = d;
+              best = idx;
+            }
+          });
+          setHoverIdx(best);
+        }}
+      >
+        {[0, -10, -20, -35, -50].filter((v) => v >= minIl).map((tick) => (
+          <g key={tick}>
+            <line x1={padL} x2={width - padR} y1={yAtIl(tick)} y2={yAtIl(tick)} stroke="#1e293b" strokeWidth="1" />
+            <text x={padL - 8} y={yAtIl(tick) + 3} textAnchor="end" className="fill-slate-500 font-mono-num text-[10px]">
+              {tick}%
+            </text>
+          </g>
+        ))}
+
+        <rect
+          x={xAtR(Math.max(minR, lowerRatio))}
+          width={Math.max(4, xAtR(Math.min(maxR, upperRatio)) - xAtR(Math.max(minR, lowerRatio)))}
+          y={padT}
+          height={plotH}
+          fill="rgba(16, 185, 129, 0.07)"
+        />
+        <line x1={xAtR(1.0)} x2={xAtR(1.0)} y1={padT} y2={padT + plotH} stroke="#475569" strokeDasharray="3 3" />
+
+        {[0.5, 1.0, 1.5, 2.0, 3.0, 4.0].map((r) => (
+          <text key={r} x={xAtR(r)} y={height - 8} textAnchor="middle" className="fill-slate-500 font-mono-num text-[10px]">
+            {r.toFixed(1)}x
+          </text>
+        ))}
+
+        <path d={cpmmPath} fill="none" stroke="#22d3ee" strokeWidth="2.2" />
+        <path d={clmmPath} fill="none" stroke="#f43f5e" strokeWidth="2.2" />
+        <circle cx={xAtR(active.priceRatio)} cy={yAtIl(active.cpmmIlPct)} r="4" fill="#22d3ee" />
+        <circle cx={xAtR(active.priceRatio)} cy={yAtIl(active.clmmIlPct)} r="4" fill="#f43f5e" />
+      </svg>
+    </div>
+  );
+}
