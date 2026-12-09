@@ -33,7 +33,7 @@ export function ExitLadderPanel({
         <ExecutionFrontierChart rows={exitLadder} />
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
             <Clock className="h-3.5 w-3.5 text-amber-400" />
@@ -43,7 +43,7 @@ export function ExitLadderPanel({
             {pacing.participationPacing.map((cap) => (
               <span
                 key={cap.capPct}
-                className="rounded border border-slate-700 bg-[#0b101b] px-2 py-0.5 text-slate-300"
+                className="rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 text-slate-300"
               >
                 {cap.capPct}% Vol Cap: {cap.durationLabel}
               </span>
@@ -53,7 +53,7 @@ export function ExitLadderPanel({
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+            <thead className="border-b border-tq-border text-[11px] uppercase text-slate-400">
               <tr>
                 <th className="py-2 pr-3">Schedule</th>
                 <th className="py-2 pr-3 text-right">Clip Size</th>

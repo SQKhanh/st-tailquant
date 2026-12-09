@@ -8,7 +8,7 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
   const valid = tiers.filter((t) => !t.error);
   if (valid.length === 0) {
     return (
-      <div className="flex h-48 items-center justify-center rounded-lg border border-slate-800 bg-[#0b101b] text-xs text-slate-500">
+      <div className="flex h-48 items-center justify-center rounded-lg border border-tq-border bg-tq-surface-alt text-xs text-tq-muted">
         Waiting for live Jupiter quotes...
       </div>
     );
@@ -28,9 +28,9 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
   const barW = Math.min(72, (plotW / valid.length) * 0.52);
 
   return (
-    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+    <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-slate-300">
+        <span className="font-medium text-tq-ink">
           Jupiter Size-Induced Market Impact vs $100 Baseline (bps)
         </span>
         <span className="font-mono-num text-[11px] text-amber-400">
@@ -44,8 +44,8 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
           const y = yAt(val);
           return (
             <g key={t}>
-              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#1e293b" strokeWidth="1" />
-              <text x={padL - 8} y={y + 3} textAnchor="end" className="fill-slate-500 font-mono-num text-[10px]">
+              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="var(--tq-chart-grid)" strokeWidth="1" />
+              <text x={padL - 8} y={y + 3} textAnchor="end" fill="var(--tq-muted)" className="font-mono-num text-[10px]">
                 {fmtNum(val, 0)}
               </text>
             </g>
@@ -57,7 +57,7 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
           x2={width - padR}
           y1={yAt(25)}
           y2={yAt(25)}
-          stroke="#f59e0b"
+          stroke="var(--tq-warn)"
           strokeWidth="1.3"
           strokeDasharray="5 4"
         />
@@ -67,15 +67,15 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
           const posBps = Math.max(0, t.slippageBps);
           const y = yAt(posBps);
           const h = Math.max(3, padT + plotH - y);
-          const color = posBps > 50 ? '#f43f5e' : posBps > 25 ? '#f59e0b' : '#10b981';
+          const color = posBps > 50 ? 'var(--tq-neg)' : posBps > 25 ? 'var(--tq-warn)' : 'var(--tq-pos)';
 
           return (
             <g key={t.orderUsd}>
-              <rect x={cx - barW / 2} y={y} width={barW} height={h} rx="3" fill={color} fillOpacity="0.85" />
-              <text x={cx} y={y - 6} textAnchor="middle" className="fill-slate-200 font-mono-num text-[10px]">
+              <rect x={cx - barW / 2} y={y} width={barW} height={h} rx="3" fill={color} fillOpacity="0.88" />
+              <text x={cx} y={y - 6} textAnchor="middle" fill="var(--tq-ink)" className="font-mono-num text-[10px]">
                 {t.slippageBps.toFixed(1)} bps
               </text>
-              <text x={cx} y={height - 12} textAnchor="middle" className="fill-slate-400 font-mono-num text-[11px]">
+              <text x={cx} y={height - 12} textAnchor="middle" fill="var(--tq-muted)" className="font-mono-num text-[11px]">
                 {fmtUsd(t.orderUsd, true)}
               </text>
             </g>

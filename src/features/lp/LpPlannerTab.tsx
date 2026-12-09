@@ -96,7 +96,7 @@ export function LpPlannerTab({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-slate-400">
@@ -113,7 +113,7 @@ export function LpPlannerTab({
                 className={`rounded border px-2.5 py-1 text-xs font-medium transition ${
                   mint === t.mint
                     ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                    : 'border-slate-800 bg-[#0b101b] text-slate-400 hover:text-slate-200'
+                    : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
                 }`}
               >
                 {t.symbol}
@@ -138,7 +138,7 @@ export function LpPlannerTab({
               value={customMint}
               onChange={(e) => setCustomMint(e.target.value)}
               placeholder="Paste SPL mint address..."
-              className="w-full min-w-0 flex-1 rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 sm:w-56"
+              className="w-full min-w-0 flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 sm:w-56"
             />
             <button
               type="submit"
@@ -164,7 +164,7 @@ export function LpPlannerTab({
               min={100}
               step={1000}
               onChange={(e) => setCapitalUsd(Number(e.target.value) || 10000)}
-              className="w-full rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 font-mono-num text-xs text-slate-200"
+              className="w-full rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200"
             />
           </div>
           <div>
@@ -172,7 +172,7 @@ export function LpPlannerTab({
             <select
               value={horizonDays}
               onChange={(e) => setHorizonDays(Number(e.target.value))}
-              className="w-full rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 font-mono-num text-xs text-slate-200"
+              className="w-full rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200"
             >
               <option value={7}>7 Days</option>
               <option value={30}>30 Days</option>

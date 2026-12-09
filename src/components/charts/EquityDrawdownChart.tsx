@@ -22,7 +22,7 @@ export function EquityDrawdownChart({
 
   if (!data || data.length < 2) {
     return (
-      <div className="flex h-72 items-center justify-center rounded-lg border border-slate-800 bg-[#0d1320] text-xs text-slate-500">
+      <div className="flex h-72 items-center justify-center rounded-lg border border-tq-border bg-tq-surface-alt text-xs text-tq-muted">
         Insufficient OHLCV points to render equity curve
       </div>
     );
@@ -77,20 +77,20 @@ export function EquityDrawdownChart({
   const active = data[activeIdx];
 
   return (
-    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+    <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5 text-emerald-400">
-            <span className="h-2 w-4 rounded-sm bg-emerald-400" />
+            <span className="h-2 w-4 rounded-sm" style={{ backgroundColor: 'var(--tq-pos)' }} />
             {mode === 'basket' ? 'Unbiased Net Equity (All Pools)' : 'Net Equity (After Fee & Slippage)'}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-slate-400">
-            <span className="h-0.5 w-4 border-t-2 border-dashed border-slate-400" />
+          <span className="inline-flex items-center gap-1.5 text-tq-muted">
+            <span className="h-0.5 w-4 border-t-2 border-dashed" style={{ borderColor: 'var(--tq-muted)' }} />
             Gross Equity (Zero Cost)
           </span>
           {survivorPath && (
             <span className="inline-flex items-center gap-1.5 text-amber-400">
-              <span className="h-0.5 w-4 border-t-2 border-dashed border-amber-400" />
+              <span className="h-0.5 w-4 border-t-2 border-dashed" style={{ borderColor: 'var(--tq-warn)' }} />
               Survivor-Only Illusion
             </span>
           )}
@@ -99,10 +99,10 @@ export function EquityDrawdownChart({
             Underwater Drawdown
           </span>
         </div>
-        <div className="font-mono-num text-[11px] text-slate-300">
+        <div className="font-mono-num text-[11px] text-tq-muted">
           {active.label.slice(0, 16).replace('T', ' ')} | Net:{' '}
           <span className="text-emerald-400">{fmtUsd(active.netEquity)}</span> | Gross:{' '}
-          <span className="text-slate-300">{fmtUsd(active.grossEquity)}</span> | DD:{' '}
+          <span className="text-tq-ink">{fmtUsd(active.grossEquity)}</span> | DD:{' '}
           <span className="text-rose-400">-{active.drawdownPct.toFixed(2)}%</span>
         </div>
       </div>
@@ -123,45 +123,35 @@ export function EquityDrawdownChart({
           const y = yEq(val);
           return (
             <g key={t}>
-              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#1e293b" strokeWidth="1" />
-              <text
-                x={padL - 8}
-                y={y + 3}
-                textAnchor="end"
-                className="fill-slate-500 font-mono-num text-[10px]"
-              >
+              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="var(--tq-chart-grid)" strokeWidth="1" />
+              <text x={padL - 8} y={y + 3} textAnchor="end" fill="var(--tq-muted)" className="font-mono-num text-[10px]">
                 {fmtUsd(val, true)}
               </text>
             </g>
           );
         })}
 
-        <line x1={padL} x2={width - padR} y1={ddTop} y2={ddTop} stroke="#334155" strokeWidth="1" />
-        <text x={padL - 8} y={ddTop + 4} textAnchor="end" className="fill-slate-500 font-mono-num text-[10px]">
+        <line x1={padL} x2={width - padR} y1={ddTop} y2={ddTop} stroke="var(--tq-chart-axis)" strokeWidth="1" />
+        <text x={padL - 8} y={ddTop + 4} textAnchor="end" fill="var(--tq-muted)" className="font-mono-num text-[10px]">
           0%
         </text>
-        <text
-          x={padL - 8}
-          y={ddTop + ddPlotH}
-          textAnchor="end"
-          className="fill-rose-400 font-mono-num text-[10px]"
-        >
+        <text x={padL - 8} y={ddTop + ddPlotH} textAnchor="end" fill="var(--tq-neg)" className="font-mono-num text-[10px]">
           -{maxDd.toFixed(1)}%
         </text>
 
-        <path d={ddArea} fill="rgba(244, 63, 94, 0.24)" stroke="#f43f5e" strokeWidth="1.2" />
-        <path d={grossPath} fill="none" stroke="#94a3b8" strokeWidth="1.5" strokeDasharray="4 4" />
+        <path d={ddArea} fill="var(--tq-dd-fill)" stroke="var(--tq-neg)" strokeWidth="1.2" />
+        <path d={grossPath} fill="none" stroke="var(--tq-muted)" strokeWidth="1.5" strokeDasharray="4 4" />
         {survivorPath && (
-          <path d={survivorPath} fill="none" stroke="#f59e0b" strokeWidth="1.8" strokeDasharray="6 3" />
+          <path d={survivorPath} fill="none" stroke="var(--tq-warn)" strokeWidth="1.8" strokeDasharray="6 3" />
         )}
-        <path d={netPath} fill="none" stroke="#10b981" strokeWidth="2.2" />
+        <path d={netPath} fill="none" stroke="var(--tq-pos)" strokeWidth="2.2" />
 
         <line
           x1={xAt(activeIdx)}
           x2={xAt(activeIdx)}
           y1={padT}
           y2={ddTop + ddHeight - 8}
-          stroke="#475569"
+          stroke="var(--tq-chart-axis)"
           strokeDasharray="3 3"
           strokeWidth="1"
         />
@@ -169,8 +159,8 @@ export function EquityDrawdownChart({
           cx={xAt(activeIdx)}
           cy={yEq(active.netEquity)}
           r="4"
-          fill="#10b981"
-          stroke="#090d16"
+          fill="var(--tq-pos)"
+          stroke="var(--tq-surface-alt)"
           strokeWidth="1.5"
         />
       </svg>

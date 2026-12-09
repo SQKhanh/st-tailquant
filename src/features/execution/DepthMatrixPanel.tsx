@@ -20,7 +20,7 @@ export function DepthMatrixPanel({
   onSelectRow: (mint: string, poolAddress: string) => void;
 }) {
   return (
-    <div data-tour="execution-matrix" className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+    <div data-tour="execution-matrix" className="rounded-xl border border-tq-border bg-tq-surface p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
@@ -42,13 +42,13 @@ export function DepthMatrixPanel({
       </div>
 
       {loading ? (
-        <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-4 font-mono-num text-xs text-slate-400">
+        <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-4 font-mono-num text-xs text-slate-400">
           Querying live Jupiter Swap v1 depth curves &amp; CoinGecko 1h OHLCV across 5 Solana markets...
         </div>
       ) : matrix && matrix.rows.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+            <thead className="border-b border-tq-border text-[11px] uppercase text-slate-400">
               <tr>
                 <th className="py-2 pr-3">#</th>
                 <th className="py-2 pr-3">Asset</th>

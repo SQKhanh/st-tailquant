@@ -18,6 +18,7 @@ import {
   type DeskTabId,
 } from '@/components/ui/GuidedWalkthroughBanner';
 import { QuantTooltipGroup } from '@/components/ui/QuantTooltip';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { BacktesterTab } from '@/features/backtester/BacktesterTab';
 import { ExecutionTab } from '@/features/execution/ExecutionTab';
 import { LpPlannerTab } from '@/features/lp/LpPlannerTab';
@@ -56,15 +57,15 @@ function StatusBadge({
   detail: string;
 }) {
   return (
-    <div className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-[#0b101b] px-2 py-1 text-[11px]">
+    <div className="flex items-center gap-1.5 rounded-md border border-tq-border bg-tq-surface-alt px-2 py-1 text-[11px]">
       <span
         className={`h-2 w-2 rounded-full ${
           ok === undefined ? 'bg-slate-600' : ok ? 'bg-emerald-400 shadow-[0_0_8px_#10b981]' : 'bg-rose-400'
         }`}
       />
-      <span className="hidden text-slate-400 sm:inline">{label}:</span>
-      <span className="text-slate-400 sm:hidden">{shortLabel}:</span>
-      <span className="font-mono-num text-slate-200">{detail}</span>
+      <span className="hidden text-tq-muted sm:inline">{label}:</span>
+      <span className="text-tq-muted sm:hidden">{shortLabel}:</span>
+      <span className="font-mono-num text-tq-ink">{detail}</span>
     </div>
   );
 }
@@ -100,21 +101,21 @@ export function TailQuantTerminal() {
 
   return (
     <QuantTooltipGroup>
-      <div className="min-h-screen bg-[#090d16] text-slate-200">
-        <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#090d16]/95 backdrop-blur">
+      <div className="min-h-screen bg-tq-bg text-tq-ink transition-colors duration-150">
+        <header className="sticky top-0 z-30 border-b border-tq-border bg-tq-bg/95 backdrop-blur">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15">
                 <Activity className="h-5 w-5 text-emerald-400" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-base font-bold tracking-tight text-white">TailQuant</span>
+                  <span className="text-base font-bold tracking-tight text-tq-ink">TailQuant</span>
                   <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
                     v7.0
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-tq-muted">
                   Solana Long-Tail Quantitative Desk · CoinGecko + Mainnet RPC + Jupiter + Blinks
                 </p>
               </div>
@@ -140,6 +141,8 @@ export function TailQuantTerminal() {
                 detail={health?.services?.jupiter?.solOutUsdc ? `$${(health.services.jupiter.solOutUsdc * 10).toFixed(2)}` : '...'}
               />
 
+              <ThemeToggle />
+
               <button
                 type="button"
                 onClick={() => jumpToTourStep(0)}
@@ -159,7 +162,7 @@ export function TailQuantTerminal() {
 
               <Link
                 href="/methodology"
-                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1 text-[11px] text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300"
+                className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1 text-[11px] text-tq-ink hover:border-cyan-500/50 hover:text-cyan-300"
               >
                 <BookOpen className="h-3.5 w-3.5 text-cyan-400" />
                 Methodology
@@ -179,14 +182,14 @@ export function TailQuantTerminal() {
                     onClick={() => setActiveTab(t.id)}
                     className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition ${
                       active
-                        ? 'border-emerald-500/60 bg-emerald-500/10 text-white'
-                        : 'border-slate-800/80 bg-[#111827]/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                        ? 'border-emerald-500/60 bg-emerald-500/10 text-tq-ink'
+                        : 'border-tq-border bg-tq-surface text-tq-muted hover:text-tq-ink'
                     }`}
                   >
-                    <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-emerald-400' : 'text-slate-500'}`} />
+                    <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-emerald-400' : 'text-tq-muted'}`} />
                     <div className="min-w-0">
                       <div className="truncate text-xs font-semibold">{t.label}</div>
-                      <div className="truncate text-[10px] text-slate-400">{t.shortDesc}</div>
+                      <div className="truncate text-[10px] text-tq-muted">{t.shortDesc}</div>
                     </div>
                   </button>
                 );
@@ -240,7 +243,7 @@ export function TailQuantTerminal() {
           )}
         </main>
 
-        <footer className="border-t border-slate-800/80 bg-[#0b101b] py-4 text-xs text-slate-500">
+        <footer className="border-t border-tq-border/80 bg-tq-surface-alt py-4 text-xs text-slate-500">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4">
             <span>TailQuant v7.0 — Analytical Research Desk Only (Not Financial Advice).</span>
             <span>

@@ -44,7 +44,7 @@ interface CohortControlsProps {
 
 export function CohortControls(p: CohortControlsProps) {
   return (
-    <div className="space-y-3 rounded-xl border border-slate-800 bg-[#111827] p-4">
+    <div className="space-y-3 rounded-xl border border-tq-border bg-tq-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -53,7 +53,7 @@ export function CohortControls(p: CohortControlsProps) {
             className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
               p.mode === 'basket'
                 ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                : 'border-slate-700 bg-[#0b101b] text-slate-400 hover:text-slate-200'
+                : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
             }`}
           >
             Unbiased Cohort (Live + Dead)
@@ -64,7 +64,7 @@ export function CohortControls(p: CohortControlsProps) {
             className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
               p.mode === 'single'
                 ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                : 'border-slate-700 bg-[#0b101b] text-slate-400 hover:text-slate-200'
+                : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
             }`}
           >
             Single Pool Audit
@@ -75,7 +75,7 @@ export function CohortControls(p: CohortControlsProps) {
           <button
             type="button"
             onClick={p.onExportCsv}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 text-xs text-slate-300 hover:border-cyan-500/50"
+            className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-300 hover:border-cyan-500/50"
           >
             <Download className="h-3.5 w-3.5 text-cyan-400" />
             Export CSV
@@ -83,7 +83,7 @@ export function CohortControls(p: CohortControlsProps) {
           <button
             type="button"
             onClick={p.onExportJson}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 text-xs text-slate-300 hover:border-emerald-500/50"
+            className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-300 hover:border-emerald-500/50"
           >
             <Download className="h-3.5 w-3.5 text-emerald-400" />
             Export JSON
@@ -105,7 +105,7 @@ export function CohortControls(p: CohortControlsProps) {
                 className={`rounded border px-2 py-1 text-xs font-medium transition ${
                   p.poolAddress === pool.address
                     ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                    : 'border-slate-800 bg-[#0b101b] text-slate-400 hover:text-slate-200'
+                    : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
                 }`}
               >
                 {pool.pair}
@@ -125,12 +125,12 @@ export function CohortControls(p: CohortControlsProps) {
               value={p.searchQuery}
               onChange={(e) => p.setSearchQuery(e.target.value)}
               placeholder="Search pool ticker (BONK, WIF, NVDAx) or paste 44-char pool address..."
-              className="w-full min-w-0 flex-1 rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-500"
+              className="w-full min-w-0 flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-500"
             />
             <button
               type="submit"
               disabled={p.searching}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#172033] px-3 py-1.5 text-xs text-cyan-300 hover:border-cyan-500/50"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-elevated px-3 py-1.5 text-xs text-cyan-300 hover:border-cyan-500/50"
             >
               <Search className="h-3.5 w-3.5" />
               {p.searching ? '...' : 'Load'}
@@ -147,7 +147,7 @@ export function CohortControls(p: CohortControlsProps) {
                     p.setPoolAddress(sr.address);
                     p.setSearchResults([]);
                   }}
-                  className="rounded border border-slate-700 bg-[#0b101b] px-2 py-1 text-[11px] text-slate-300 hover:border-cyan-500/50"
+                  className="rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-[11px] text-slate-300 hover:border-cyan-500/50"
                 >
                   {sr.name} ({sr.dex}) · {fmtUsd(sr.reserveUsd, true)}
                 </button>
@@ -168,7 +168,7 @@ export function CohortControls(p: CohortControlsProps) {
             value={p.customInput}
             onChange={(e) => p.setCustomInput(e.target.value)}
             placeholder="Inject custom Solana pool into Unbiased Cohort (e.g. WIF/SOL pool)..."
-            className="min-w-[240px] flex-1 rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500"
+            className="min-w-[240px] flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500"
           />
           <button
             type="submit"
@@ -192,7 +192,7 @@ export function CohortControls(p: CohortControlsProps) {
           <select
             value={p.strategy}
             onChange={(e) => p.setStrategy(e.target.value as BacktestStrategyId)}
-            className="w-full rounded border border-slate-700 bg-[#0b101b] px-2 py-1.5 text-xs text-slate-200"
+            className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200"
           >
             <option value="ema_breakout">EMA (9/21) Breakout</option>
             <option value="zscore_reversion">Z-Score Mean Rev</option>
@@ -206,7 +206,7 @@ export function CohortControls(p: CohortControlsProps) {
             <select
               value={p.timeframe}
               onChange={(e) => p.setTimeframe(e.target.value as 'hour' | 'day' | 'minute')}
-              className="w-full rounded border border-slate-700 bg-[#0b101b] px-2 py-1.5 text-xs text-slate-200"
+              className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200"
             >
               <option value="hour">1h (7d)</option>
               <option value="day">1d (90d)</option>
@@ -220,7 +220,7 @@ export function CohortControls(p: CohortControlsProps) {
           <select
             value={p.executionTiming}
             onChange={(e) => p.setExecutionTiming(e.target.value as 'close' | 'next_open')}
-            className="w-full rounded border border-slate-700 bg-[#0b101b] px-2 py-1.5 text-xs text-slate-200"
+            className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200"
           >
             <option value="close">Bar Close</option>
             <option value="next_open">Next Bar Open</option>
@@ -235,7 +235,7 @@ export function CohortControls(p: CohortControlsProps) {
             step={1000}
             value={p.capital}
             onChange={(e) => p.setCapital(Number(e.target.value) || 10_000)}
-            className="w-full rounded border border-slate-700 bg-[#0b101b] px-2 py-1.5 font-mono-num text-xs text-slate-200"
+            className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200"
           />
         </div>
 
@@ -247,7 +247,7 @@ export function CohortControls(p: CohortControlsProps) {
             max={500}
             value={p.feeBps}
             onChange={(e) => p.setFeeBps(Number(e.target.value) || 25)}
-            className="w-full rounded border border-slate-700 bg-[#0b101b] px-2 py-1.5 font-mono-num text-xs text-slate-200"
+            className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200"
           />
         </div>
 
@@ -259,7 +259,7 @@ export function CohortControls(p: CohortControlsProps) {
             max={50}
             value={p.stopLossPct}
             onChange={(e) => p.setStopLossPct(Number(e.target.value) || 8)}
-            className="w-full rounded border border-slate-700 bg-[#0b101b] px-2 py-1.5 font-mono-num text-xs text-slate-200"
+            className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200"
           />
         </div>
 
@@ -274,7 +274,7 @@ export function CohortControls(p: CohortControlsProps) {
                 className={`flex-1 rounded border py-1.5 font-mono-num text-xs font-medium ${
                   p.stressMultiplier === m
                     ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
-                    : 'border-slate-700 bg-[#0b101b] text-slate-400 hover:text-slate-200'
+                    : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
                 }`}
               >
                 {m}x

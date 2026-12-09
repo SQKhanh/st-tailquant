@@ -47,13 +47,13 @@ export function GuidedWalkthroughBanner({
   const isLast = stepIdx >= DESK_TOUR_STEPS.length - 1;
 
   return (
-    <div className="border-b border-cyan-500/30 bg-[#0b1322] px-4 py-2.5">
+    <div className="border-b border-cyan-500/30 bg-tq-surface-alt px-4 py-2.5">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-2.5 text-xs">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
           <div>
-            <div className="font-semibold text-white">{step.title}</div>
-            <p className="mt-0.5 max-w-3xl text-[11px] text-slate-300">{step.body}</p>
+            <div className="font-semibold text-tq-ink">{step.title}</div>
+            <p className="mt-0.5 max-w-3xl text-[11px] text-tq-muted">{step.body}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -69,7 +69,7 @@ export function GuidedWalkthroughBanner({
             type="button"
             onClick={onClose}
             aria-label="Close Walkthrough"
-            className="rounded border border-slate-700 p-1 text-slate-400 hover:text-white"
+            className="rounded border border-tq-border p-1 text-tq-muted hover:text-tq-ink"
           >
             <X className="h-3.5 w-3.5" />
           </button>

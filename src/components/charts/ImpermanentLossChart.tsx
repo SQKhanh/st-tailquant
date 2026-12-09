@@ -50,20 +50,20 @@ export function ImpermanentLossChart({
   const active = curve[Math.max(0, activeIdx)];
 
   return (
-    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+    <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5 text-cyan-400">
-            <span className="h-0.5 w-4 bg-cyan-400" />
+            <span className="h-0.5 w-4" style={{ backgroundColor: 'var(--tq-info)' }} />
             CPMM Full-Range IL
           </span>
           <span className="inline-flex items-center gap-1.5 text-rose-400">
-            <span className="h-0.5 w-4 bg-rose-400" />
+            <span className="h-0.5 w-4" style={{ backgroundColor: 'var(--tq-neg)' }} />
             CLMM Range IL [{lowerRatio.toFixed(2)}x – {upperRatio.toFixed(2)}x]
           </span>
         </div>
-        <div className="font-mono-num text-[11px] text-slate-300">
-          Move <span className="text-white">{active.priceRatio.toFixed(2)}x</span> | CPMM:{' '}
+        <div className="font-mono-num text-[11px] text-tq-muted">
+          Move <span className="font-semibold text-tq-ink">{active.priceRatio.toFixed(2)}x</span> | CPMM:{' '}
           <span className="text-cyan-400">{fmtPct(active.cpmmIlPct)}</span> | CLMM:{' '}
           <span className="text-rose-400">{fmtPct(active.clmmIlPct)}</span>
         </div>
@@ -91,8 +91,8 @@ export function ImpermanentLossChart({
       >
         {[0, -10, -20, -35, -50].filter((v) => v >= minIl).map((tick) => (
           <g key={tick}>
-            <line x1={padL} x2={width - padR} y1={yAtIl(tick)} y2={yAtIl(tick)} stroke="#1e293b" strokeWidth="1" />
-            <text x={padL - 8} y={yAtIl(tick) + 3} textAnchor="end" className="fill-slate-500 font-mono-num text-[10px]">
+            <line x1={padL} x2={width - padR} y1={yAtIl(tick)} y2={yAtIl(tick)} stroke="var(--tq-chart-grid)" strokeWidth="1" />
+            <text x={padL - 8} y={yAtIl(tick) + 3} textAnchor="end" fill="var(--tq-muted)" className="font-mono-num text-[10px]">
               {tick}%
             </text>
           </g>
@@ -103,20 +103,20 @@ export function ImpermanentLossChart({
           width={Math.max(4, xAtR(Math.min(maxR, upperRatio)) - xAtR(Math.max(minR, lowerRatio)))}
           y={padT}
           height={plotH}
-          fill="rgba(16, 185, 129, 0.07)"
+          fill="var(--tq-range-fill)"
         />
-        <line x1={xAtR(1.0)} x2={xAtR(1.0)} y1={padT} y2={padT + plotH} stroke="#475569" strokeDasharray="3 3" />
+        <line x1={xAtR(1.0)} x2={xAtR(1.0)} y1={padT} y2={padT + plotH} stroke="var(--tq-chart-axis)" strokeDasharray="3 3" />
 
         {[0.5, 1.0, 1.5, 2.0, 3.0, 4.0].map((r) => (
-          <text key={r} x={xAtR(r)} y={height - 8} textAnchor="middle" className="fill-slate-500 font-mono-num text-[10px]">
+          <text key={r} x={xAtR(r)} y={height - 8} textAnchor="middle" fill="var(--tq-muted)" className="font-mono-num text-[10px]">
             {r.toFixed(1)}x
           </text>
         ))}
 
-        <path d={cpmmPath} fill="none" stroke="#22d3ee" strokeWidth="2.2" />
-        <path d={clmmPath} fill="none" stroke="#f43f5e" strokeWidth="2.2" />
-        <circle cx={xAtR(active.priceRatio)} cy={yAtIl(active.cpmmIlPct)} r="4" fill="#22d3ee" />
-        <circle cx={xAtR(active.priceRatio)} cy={yAtIl(active.clmmIlPct)} r="4" fill="#f43f5e" />
+        <path d={cpmmPath} fill="none" stroke="var(--tq-info)" strokeWidth="2.2" />
+        <path d={clmmPath} fill="none" stroke="var(--tq-neg)" strokeWidth="2.2" />
+        <circle cx={xAtR(active.priceRatio)} cy={yAtIl(active.cpmmIlPct)} r="4" fill="var(--tq-info)" />
+        <circle cx={xAtR(active.priceRatio)} cy={yAtIl(active.clmmIlPct)} r="4" fill="var(--tq-neg)" />
       </svg>
     </div>
   );

@@ -75,9 +75,9 @@ export default function MethodologyPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-200">
+    <div className="min-h-screen bg-tq-bg text-slate-200">
       <div className="mx-auto max-w-5xl px-4 py-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-tq-border pb-4">
           <div className="flex items-center gap-3">
             <BookOpen className="h-6 w-6 text-cyan-400" />
             <div>
@@ -99,7 +99,7 @@ export default function MethodologyPage() {
             </Link>
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:border-emerald-500/50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-tq-border bg-tq-surface px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:border-emerald-500/50"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Terminal
@@ -115,7 +115,7 @@ export default function MethodologyPage() {
             </h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {auditChecks.map((item) => (
-                <div key={item.claim} className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+                <div key={item.claim} className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
                   <div className="text-xs font-semibold text-white">{item.claim}</div>
                   <div className="mt-1 text-[11px] text-slate-300">{item.proof}</div>
                 </div>
@@ -126,7 +126,7 @@ export default function MethodologyPage() {
           {formulas.map((f) => (
             <section
               key={f.title}
-              className="rounded-xl border border-slate-800 bg-[#111827] p-5"
+              className="rounded-xl border border-tq-border bg-tq-surface p-5"
             >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-emerald-300">{f.title}</h2>
@@ -155,7 +155,7 @@ export default function MethodologyPage() {
             </ul>
           </section>
 
-          <section className="rounded-xl border border-slate-800 bg-[#111827] p-5 text-xs text-slate-300">
+          <section className="rounded-xl border border-tq-border bg-tq-surface p-5 text-xs text-slate-300">
             <h2 className="mb-2 inline-flex items-center gap-2 text-sm font-bold text-white">
               <Database className="h-4 w-4 text-emerald-400" />
               Data Attribution &amp; Unit Test Reproducibility

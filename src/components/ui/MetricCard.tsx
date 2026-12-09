@@ -29,8 +29,8 @@ export function MetricCard({
   className?: string;
 }) {
   return (
-    <div className={`rounded-lg border border-slate-800 bg-[#111827] p-3 ${className}`}>
-      <div className="flex items-center justify-between gap-1 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+    <div className={`rounded-lg border border-tq-border bg-tq-surface p-3 ${className}`}>
+      <div className="flex items-center justify-between gap-1 text-[11px] font-medium uppercase tracking-wider text-tq-muted">
         <span className={tooltip?.uppercaseLabel === false ? 'normal-case' : ''}>{label}</span>
         {tooltip && (
           <QuantTooltip
@@ -42,7 +42,7 @@ export function MetricCard({
         )}
       </div>
       <div className={`mt-1 font-mono-num text-lg font-semibold ${TONE_TEXT[tone]}`}>{value}</div>
-      {sub && <div className="mt-0.5 font-mono-num text-[11px] text-slate-400">{sub}</div>}
+      {sub && <div className="mt-0.5 font-mono-num text-[11px] text-tq-muted">{sub}</div>}
     </div>
   );
 }

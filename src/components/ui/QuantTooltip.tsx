@@ -89,22 +89,22 @@ export function QuantTooltip({
           <div
             ref={setFloatingEl}
             style={floatingStyles}
-            className="z-50 max-w-[270px] rounded-lg border border-slate-700 bg-[#0b1220]/95 p-2.5 text-left shadow-2xl backdrop-blur"
+            className="z-50 max-w-[270px] rounded-lg border border-tq-border bg-tq-surface p-2.5 text-left shadow-2xl backdrop-blur"
             {...getFloatingProps()}
           >
             <FloatingArrow
               ref={setArrowEl}
               context={context}
-              fill="#0b1220"
-              stroke="#334155"
+              fill="var(--tq-surface)"
+              stroke="var(--tq-border)"
               strokeWidth={1}
             />
-            <div className={`text-[11px] font-semibold text-white ${uppercaseLabel ? '' : 'normal-case'}`}>
+            <div className={`text-[11px] font-semibold text-tq-ink ${uppercaseLabel ? '' : 'normal-case'}`}>
               {label}
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-300">{summary}</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-tq-muted">{summary}</p>
             {formula && (
-              <div className="mt-1.5 rounded border border-slate-800 bg-[#060911] px-2 py-1 font-mono-num text-[10px] text-cyan-300">
+              <div className="mt-1.5 rounded border border-tq-border bg-tq-surface-alt px-2 py-1 font-mono-num text-[10px] text-cyan-300">
                 {formula}
               </div>
             )}

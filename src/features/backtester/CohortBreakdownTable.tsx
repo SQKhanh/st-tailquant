@@ -17,7 +17,7 @@ export function CohortBreakdownTable({
   onRemoveCustomPool: (addr: string) => void;
 }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+    <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
           Pool-Level Cohort Breakdown ({basket.poolCount} Pools · {timeframe})
@@ -29,7 +29,7 @@ export function CohortBreakdownTable({
 
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+          <thead className="border-b border-tq-border text-[11px] uppercase text-slate-400">
             <tr>
               <th className="py-2 pr-3">Pool &amp; DEX</th>
               <th className="py-2 pr-3">Source</th>

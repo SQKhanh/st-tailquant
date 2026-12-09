@@ -42,18 +42,18 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
     .join(' ');
 
   return (
-    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+    <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-slate-300">
+        <span className="font-medium text-tq-ink">
           Almgren-Chriss Execution Frontier: Expected Impact vs 90% Price Drift Cone
         </span>
         <div className="flex flex-wrap items-center gap-3 text-[10px]">
           <span className="inline-flex items-center gap-1 text-emerald-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--tq-pos)' }} />
             Expected Slippage
           </span>
           <span className="inline-flex items-center gap-1 text-cyan-300">
-            <span className="h-2.5 w-3 rounded-sm bg-cyan-500/30 ring-1 ring-cyan-400/50" />
+            <span className="h-2.5 w-3 rounded-sm border border-cyan-500/40" style={{ backgroundColor: 'var(--tq-cone-fill)' }} />
             90% Almgren Drift Cone
           </span>
         </div>
@@ -65,25 +65,25 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
           const y = yAt(val);
           return (
             <g key={t}>
-              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#1e293b" strokeWidth="1" />
-              <text x={padL - 8} y={y + 3} textAnchor="end" className="fill-slate-500 font-mono-num text-[10px]">
+              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="var(--tq-chart-grid)" strokeWidth="1" />
+              <text x={padL - 8} y={y + 3} textAnchor="end" fill="var(--tq-muted)" className="font-mono-num text-[10px]">
                 {fmtUsd(val, true)}
               </text>
             </g>
           );
         })}
 
-        <polygon points={conePolygon} fill="rgba(6, 182, 212, 0.16)" stroke="rgba(34, 211, 238, 0.35)" strokeWidth="1" />
+        <polygon points={conePolygon} fill="var(--tq-cone-fill)" stroke="var(--tq-cone-stroke)" strokeWidth="1" />
         <line
           x1={padL}
           x2={width - padR}
           y1={yBaseline}
           y2={yBaseline}
-          stroke="#f59e0b"
+          stroke="var(--tq-warn)"
           strokeWidth="1.2"
           strokeDasharray="4 4"
         />
-        <path d={expectedPath} fill="none" stroke="#10b981" strokeWidth="2.4" />
+        <path d={expectedPath} fill="none" stroke="var(--tq-pos)" strokeWidth="2.4" />
 
         {rows.map((r, idx) => {
           const cx = padL + ((idx + 0.5) / rows.length) * plotW;
@@ -100,27 +100,33 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
                 x2={cx}
                 y1={yAt(r.worstCase90CostUsd)}
                 y2={yAt(r.bestCase90CostUsd)}
-                stroke="rgba(34, 211, 238, 0.5)"
+                stroke="var(--tq-cone-stroke)"
                 strokeDasharray="2 2"
                 strokeWidth="1.2"
               />
-              <circle cx={cx} cy={yExp} r="5.5" fill={r.clips === 1 ? '#f59e0b' : '#10b981'} stroke="#090d16" strokeWidth="2" />
+              <circle
+                cx={cx}
+                cy={yExp}
+                r="5.5"
+                fill={r.clips === 1 ? 'var(--tq-warn)' : 'var(--tq-pos)'}
+                stroke="var(--tq-surface-alt)"
+                strokeWidth="2"
+              />
               <rect
                 x={cx - pillW / 2}
                 y={labelY - 10}
                 width={pillW}
                 height={16}
                 rx="4"
-                fill="#090d16"
+                fill="var(--tq-surface)"
                 fillOpacity="0.96"
-                stroke={r.clips === 1 ? '#f59e0b' : '#334155'}
-                strokeOpacity="0.7"
+                stroke={r.clips === 1 ? 'var(--tq-warn)' : 'var(--tq-border)'}
                 strokeWidth="1"
               />
-              <text x={cx} y={labelY + 1.5} textAnchor="middle" className="fill-slate-100 font-mono-num text-[10.5px] font-semibold">
+              <text x={cx} y={labelY + 1.5} textAnchor="middle" fill="var(--tq-ink)" className="font-mono-num text-[10.5px] font-semibold">
                 {costStr}
               </text>
-              <text x={cx} y={height - 12} textAnchor="middle" className="fill-slate-300 font-mono-num text-[11px]">
+              <text x={cx} y={height - 12} textAnchor="middle" fill="var(--tq-muted)" className="font-mono-num text-[11px]">
                 {r.clips}× ({r.scheduleDurationHours === 0 ? 'Now' : `${r.scheduleDurationHours}h`})
               </text>
             </g>

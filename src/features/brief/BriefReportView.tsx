@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import type { BasketBacktestResult } from '@/domain/backtest/types';
 import { buildBriefCsvExport, buildBriefMarkdownSummary, type BriefStateView } from './briefExport';
 import { BriefSections } from './BriefSections';
@@ -138,21 +139,21 @@ export function BriefReportView() {
   };
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-200 print:bg-white print:text-black">
+    <div className="min-h-screen bg-tq-bg text-tq-ink transition-colors duration-150 print:bg-white print:text-black">
       <div className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
-            <Activity className="h-6 w-6 text-emerald-400" />
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-tq-border pb-4">
+          <div className="flex items-start gap-3 sm:items-center">
+            <Activity className="mt-0.5 h-6 w-6 shrink-0 text-emerald-400 sm:mt-0" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg font-bold text-white sm:text-xl print:text-black">
+                <h1 className="text-lg font-bold text-tq-ink sm:text-xl print:text-black">
                   TailQuant v7.0 — 60-Second Executive Risk Brief
                 </h1>
                 <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
                   LIVE BFF SNAPSHOT
                 </span>
               </div>
-              <p className="font-mono-num text-[11px] text-slate-400">
+              <p className="font-mono-num text-[11px] text-tq-muted">
                 Unified BFF Telemetry · Solana Slot {brief.slot ? `#${brief.slot.toLocaleString()}` : '...'} ·{' '}
                 {brief.generatedAt ? brief.generatedAt.replace('T', ' ').slice(0, 19) + ' UTC' : 'Syncing...'}
               </p>
@@ -160,10 +161,11 @@ export function BriefReportView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <ThemeToggle />
             <button
               type="button"
               onClick={copyMd}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-500/50"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-xs text-tq-ink hover:border-cyan-500/50"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-cyan-400" />}
               {copied ? 'Copied MD' : 'Copy MD'}
@@ -171,7 +173,7 @@ export function BriefReportView() {
             <button
               type="button"
               onClick={exportCsv}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50"
             >
               <Download className="h-3.5 w-3.5 text-emerald-400" />
               Export CSV
@@ -179,7 +181,7 @@ export function BriefReportView() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-200 hover:border-amber-500/50"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-xs text-slate-200 hover:border-amber-500/50"
             >
               <Printer className="h-3.5 w-3.5 text-amber-400" />
               Print PDF
@@ -188,14 +190,14 @@ export function BriefReportView() {
               type="button"
               onClick={handleManualRefresh}
               disabled={loading}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Refresh
             </button>
             <Link
               href="/methodology"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs text-cyan-300"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-xs text-cyan-300"
             >
               <BookOpen className="h-3.5 w-3.5" /> Formulas
             </Link>

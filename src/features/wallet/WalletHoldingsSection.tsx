@@ -20,7 +20,7 @@ export function WalletHoldingsSection({
   return (
     <div className="space-y-4">
       {historicalPnl && (
-        <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+        <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
@@ -31,7 +31,7 @@ export function WalletHoldingsSection({
                 />
               </h3>
               {historicalPnl.totalTokensTraded === 0 && (
-                <span className="rounded border border-slate-700 bg-[#0b101b] px-2 py-0.5 text-[10px] text-slate-400">
+                <span className="rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 text-[10px] text-slate-400">
                   Program Authority / Zero Historical DEX Swaps
                 </span>
               )}
@@ -42,25 +42,25 @@ export function WalletHoldingsSection({
           </div>
 
           <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4 font-mono-num">
-            <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+            <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
               <div className="text-[10px] uppercase text-slate-400">Realized PnL</div>
               <div className={`mt-0.5 text-base font-semibold ${historicalPnl.totalRealizedPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {fmtUsd(historicalPnl.totalRealizedPnlUsd)}
               </div>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+            <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
               <div className="text-[10px] uppercase text-slate-400">Unrealized PnL</div>
               <div className={`mt-0.5 text-base font-semibold ${historicalPnl.totalUnrealizedPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {fmtUsd(historicalPnl.totalUnrealizedPnlUsd)}
               </div>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+            <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
               <div className="text-[10px] uppercase text-slate-400">Lifetime Tokens Traded</div>
               <div className="mt-0.5 text-base font-semibold text-cyan-300">
                 {historicalPnl.totalTokensTraded.toLocaleString()}
               </div>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+            <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
               <div className="text-[10px] uppercase text-slate-400">Est. Exit Haircut</div>
               <div className="mt-0.5 text-base font-semibold text-amber-400">
                 -{fmtUsd(report.estimatedExitHaircutUsd)}
@@ -71,8 +71,8 @@ export function WalletHoldingsSection({
           {historicalPnl.tokenStats.length > 0 && (
             <div className="max-h-44 overflow-x-auto overflow-y-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-[#111827] text-[10px] uppercase text-slate-400">
-                  <tr className="border-b border-slate-800">
+                <thead className="sticky top-0 bg-tq-surface text-[10px] uppercase text-slate-400">
+                  <tr className="border-b border-tq-border">
                     <th className="py-1.5 pr-3">Token</th>
                     <th className="py-1.5 pr-3 text-right">Realized PnL</th>
                     <th className="py-1.5 pr-3 text-right">Unrealized</th>
@@ -105,7 +105,7 @@ export function WalletHoldingsSection({
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
             Onchain Holdings &amp; Liquidity Exit Risk ({shortAddr(report.address, 6, 6)})
@@ -117,8 +117,8 @@ export function WalletHoldingsSection({
 
         <div className="max-h-72 overflow-x-auto overflow-y-auto">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 bg-[#111827] text-[11px] uppercase text-slate-400">
-              <tr className="border-b border-slate-800">
+            <thead className="sticky top-0 bg-tq-surface text-[11px] uppercase text-slate-400">
+              <tr className="border-b border-tq-border">
                 <th className="py-2 pr-3">Token</th>
                 <th className="py-2 pr-3">Bucket</th>
                 <th className="py-2 pr-3 text-right">Balance</th>
@@ -184,7 +184,7 @@ export function WalletHoldingsSection({
         </div>
 
         {dustHoldings.length > 0 && (
-          <div className="mt-3 border-t border-slate-800 pt-2">
+          <div className="mt-3 border-t border-tq-border pt-2">
             <button
               type="button"
               onClick={() => setShowUnpricedDust((v) => !v)}
@@ -196,7 +196,7 @@ export function WalletHoldingsSection({
             {showUnpricedDust && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {dustHoldings.map((d) => (
-                  <span key={d.mint} className="rounded border border-slate-800 bg-[#0b101b] px-2 py-0.5 font-mono-num text-[10px] text-slate-500">
+                  <span key={d.mint} className="rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 font-mono-num text-[10px] text-slate-500">
                     {d.symbol} ({shortAddr(d.mint)}) · {fmtNum(d.uiAmount, 2)}
                   </span>
                 ))}

@@ -44,10 +44,10 @@ export function PriceSignalsChart({
   const active = equityCurve[activeIdx];
 
   return (
-    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+    <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-semibold text-slate-200">{poolName} Spot Price</span>
+          <span className="font-semibold text-tq-ink">{poolName} Spot Price</span>
           <span className="inline-flex items-center gap-1 text-emerald-400">
             <span className="text-[10px]">▲</span> Entry Fill
           </span>
@@ -58,7 +58,7 @@ export function PriceSignalsChart({
             <span className="text-[10px]">▼</span> Stop-Loss
           </span>
         </div>
-        <div className="font-mono-num text-[11px] text-slate-300">
+        <div className="font-mono-num text-[11px] text-tq-muted">
           {active.iso.slice(0, 16).replace('T', ' ')} | Close:{' '}
           <span className="text-cyan-300">{fmtPrice(active.price)}</span>
         </div>
@@ -80,12 +80,13 @@ export function PriceSignalsChart({
           const y = yAt(val);
           return (
             <g key={t}>
-              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#1e293b" strokeWidth="1" />
+              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="var(--tq-chart-grid)" strokeWidth="1" />
               <text
                 x={padL - 8}
                 y={y + 3}
                 textAnchor="end"
-                className="fill-slate-500 font-mono-num text-[10px]"
+                fill="var(--tq-muted)"
+                className="font-mono-num text-[10px]"
               >
                 {fmtPrice(val)}
               </text>
@@ -93,7 +94,7 @@ export function PriceSignalsChart({
           );
         })}
 
-        <path d={pricePath} fill="none" stroke="#38bdf8" strokeWidth="1.8" />
+        <path d={pricePath} fill="none" stroke="var(--tq-info)" strokeWidth="1.8" />
 
         {trades.map((tr) => {
           const ei = tsIndex.get(tr.entryTimestamp);
@@ -103,13 +104,13 @@ export function PriceSignalsChart({
               {ei !== undefined && (
                 <polygon
                   points={`${xAt(ei)},${yAt(tr.entryPrice) - 6} ${xAt(ei) - 4.5},${yAt(tr.entryPrice) + 3} ${xAt(ei) + 4.5},${yAt(tr.entryPrice) + 3}`}
-                  fill="#10b981"
+                  fill="var(--tq-pos)"
                 />
               )}
               {xi !== undefined && (
                 <polygon
                   points={`${xAt(xi)},${yAt(tr.exitPrice) + 6} ${xAt(xi) - 4.5},${yAt(tr.exitPrice) - 3} ${xAt(xi) + 4.5},${yAt(tr.exitPrice) - 3}`}
-                  fill={tr.exitReason === 'stop_loss' ? '#f43f5e' : '#22d3ee'}
+                  fill={tr.exitReason === 'stop_loss' ? 'var(--tq-neg)' : 'var(--tq-info)'}
                 />
               )}
             </g>
@@ -121,11 +122,11 @@ export function PriceSignalsChart({
           x2={xAt(activeIdx)}
           y1={padT}
           y2={padT + plotH}
-          stroke="#475569"
+          stroke="var(--tq-chart-axis)"
           strokeDasharray="3 3"
           strokeWidth="1"
         />
-        <circle cx={xAt(activeIdx)} cy={yAt(active.price)} r="3.5" fill="#38bdf8" />
+        <circle cx={xAt(activeIdx)} cy={yAt(active.price)} r="3.5" fill="var(--tq-info)" />
       </svg>
     </div>
   );

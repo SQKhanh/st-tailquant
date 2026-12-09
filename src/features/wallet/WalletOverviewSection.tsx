@@ -92,7 +92,7 @@ export function WalletOverviewSection({
         />
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between text-[11px] font-mono-num text-slate-400">
           <span>Portfolio Bucket Breakdown</span>
           <span>
@@ -115,7 +115,7 @@ export function WalletOverviewSection({
       </div>
 
       {stressScenarios.length > 0 && (
-        <div data-tour="wallet-stress" className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+        <div data-tour="wallet-stress" className="rounded-xl border border-tq-border bg-tq-surface p-4">
           <div className="mb-2 flex items-center gap-2">
             <Flame className="h-4 w-4 text-rose-400" />
             <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
@@ -129,7 +129,7 @@ export function WalletOverviewSection({
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {stressScenarios.map((sc) => (
-              <div key={sc.id} className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+              <div key={sc.id} className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
                 <div className="text-xs font-semibold text-slate-200">{sc.label}</div>
                 <div className="mt-0.5 text-[11px] text-slate-400">{sc.description}</div>
                 <div className="mt-2 flex items-baseline justify-between font-mono-num">

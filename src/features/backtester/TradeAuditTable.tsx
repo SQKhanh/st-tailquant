@@ -22,13 +22,13 @@ export function TradeAuditTable({
   return (
     <div className="space-y-4">
       {benchmarks && benchmarks.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+        <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
             Cross-Strategy Benchmark (Same Live OHLCV + Friction)
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+              <thead className="border-b border-tq-border text-[11px] uppercase text-slate-400">
                 <tr>
                   <th className="py-2 pr-3">Rule</th>
                   <th className="py-2 pr-3 text-right">Gross</th>
@@ -69,7 +69,7 @@ export function TradeAuditTable({
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
             Audited Decision &amp; Trade Log ({result.trades.length} Fills)
@@ -83,8 +83,8 @@ export function TradeAuditTable({
 
         <div className="max-h-64 overflow-x-auto overflow-y-auto">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 bg-[#111827] text-[11px] uppercase text-slate-400">
-              <tr className="border-b border-slate-800">
+            <thead className="sticky top-0 bg-tq-surface text-[11px] uppercase text-slate-400">
+              <tr className="border-b border-tq-border">
                 <th className="py-2 pr-3">#</th>
                 <th className="py-2 pr-3">Entry UTC</th>
                 <th className="py-2 pr-3">Exit UTC</th>

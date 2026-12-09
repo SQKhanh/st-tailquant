@@ -75,7 +75,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
   };
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+    <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Zap className="h-4 w-4 text-amber-400" />
@@ -87,7 +87,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
           <select
             value={blinkMint}
             onChange={(e) => setBlinkMint(e.target.value)}
-            className="rounded border border-slate-700 bg-[#0b101b] px-2 py-1 text-xs text-slate-200"
+            className="rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-xs text-slate-200"
           >
             {PRESET_TOKENS.map((t) => (
               <option key={t.mint} value={t.mint}>
@@ -98,7 +98,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
           <button
             type="button"
             onClick={copyBlinkUrl}
-            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#172033] px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500/50"
+            className="inline-flex items-center gap-1 rounded border border-tq-border bg-tq-elevated px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500/50"
           >
             <Copy className="h-3 w-3" />
             {copiedBlink ? 'Copied!' : 'Copy Blink URL'}
@@ -107,7 +107,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
             href="/actions.json"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#172033] px-2.5 py-1 text-xs text-cyan-300 hover:border-cyan-500/50"
+            className="inline-flex items-center gap-1 rounded border border-tq-border bg-tq-elevated px-2.5 py-1 text-xs text-cyan-300 hover:border-cyan-500/50"
           >
             /actions.json <ExternalLink className="h-3 w-3" />
           </a>
@@ -115,7 +115,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+        <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
             Rendered Blink Action Card (GET)
           </div>
@@ -131,7 +131,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
               type="button"
               onClick={() => void runBlinkPostDryRun(100)}
               disabled={dryRunning}
-              className="rounded-md bg-[#172033] px-3 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/20 disabled:opacity-50"
+              className="rounded-md bg-tq-elevated px-3 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/20 disabled:opacity-50"
             >
               Dry-Run $100 Swap Tx
             </button>
@@ -139,7 +139,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
               type="button"
               onClick={() => void runBlinkPostDryRun(1000)}
               disabled={dryRunning}
-              className="rounded-md bg-[#172033] px-3 py-1.5 text-xs font-semibold text-cyan-300 ring-1 ring-cyan-500/40 hover:bg-cyan-500/20 disabled:opacity-50"
+              className="rounded-md bg-tq-elevated px-3 py-1.5 text-xs font-semibold text-cyan-300 ring-1 ring-cyan-500/40 hover:bg-cyan-500/20 disabled:opacity-50"
             >
               Dry-Run $1,000 Swap Tx
             </button>
@@ -150,7 +150,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
                 max={250000}
                 value={blinkAmountUsd}
                 onChange={(e) => setBlinkAmountUsd(Number(e.target.value) || 250)}
-                className="w-20 rounded border border-slate-700 bg-[#090d16] px-2 py-1 font-mono-num text-xs text-slate-200"
+                className="w-20 rounded border border-tq-border bg-tq-bg px-2 py-1 font-mono-num text-xs text-slate-200"
               />
               <button
                 type="button"
@@ -179,7 +179,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
           )}
         </div>
 
-        <pre className="max-h-56 overflow-auto rounded-lg border border-slate-800 bg-[#090d16] p-3 font-mono-num text-[11px] text-emerald-300">
+        <pre className="max-h-56 overflow-auto rounded-lg border border-tq-border bg-tq-bg p-3 font-mono-num text-[11px] text-emerald-300">
           {blinkPayload ? JSON.stringify(blinkPayload, null, 2) : 'Loading Solana Blink payload...'}
         </pre>
       </div>

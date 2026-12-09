@@ -64,7 +64,7 @@ export function WalletRiskTab({ selectedWalletOverride }: { selectedWalletOverri
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-slate-400">
@@ -82,7 +82,7 @@ export function WalletRiskTab({ selectedWalletOverride }: { selectedWalletOverri
                 className={`rounded border px-2.5 py-1 text-xs font-medium transition ${
                   address === w.address
                     ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                    : 'border-slate-800 bg-[#0b101b] text-slate-400 hover:text-slate-200'
+                    : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
                 }`}
               >
                 {w.label}
@@ -107,7 +107,7 @@ export function WalletRiskTab({ selectedWalletOverride }: { selectedWalletOverri
               value={inputAddr}
               onChange={(e) => setInputAddr(e.target.value)}
               placeholder="Paste any Solana wallet address..."
-              className="w-full min-w-0 flex-1 rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500 sm:w-64"
+              className="w-full min-w-0 flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500 sm:w-64"
             />
             <button
               type="submit"

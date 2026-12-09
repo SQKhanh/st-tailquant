@@ -37,7 +37,7 @@ export function LpShockSimulator({
   });
 
   return (
-    <div data-tour="lp-shock" className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+    <div data-tour="lp-shock" className="rounded-xl border border-tq-border bg-tq-surface p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Sliders className="h-4 w-4 text-cyan-400" />
@@ -83,7 +83,7 @@ export function LpShockSimulator({
               className={`rounded border px-2 py-1 font-mono-num text-[11px] ${
                 shockPct === preset
                   ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                  : 'border-slate-800 bg-[#0b101b] text-slate-400 hover:text-slate-200'
+                  : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
               }`}
             >
               {preset >= 0 ? `+${preset}%` : `${preset}%`}
@@ -93,7 +93,7 @@ export function LpShockSimulator({
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+        <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
           <div className="text-[11px] uppercase text-slate-400">50/50 HODL Benchmark</div>
           <div className="mt-1 font-mono-num text-base font-semibold text-slate-100">
             {fmtUsd(scenario.hodlValueUsd)}
@@ -102,7 +102,7 @@ export function LpShockSimulator({
             PnL: {fmtUsd(scenario.hodlPnlUsd)}
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+        <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
           <div className="text-[11px] uppercase text-slate-400">Full-Range CPMM (Fees + IL)</div>
           <div className="mt-1 font-mono-num text-base font-semibold text-cyan-300">
             {fmtUsd(scenario.cpmmValueUsd)}
@@ -115,7 +115,7 @@ export function LpShockSimulator({
             · IL {fmtUsd(scenario.cpmmIlUsd)}
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+        <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
           <div className="flex items-center justify-between text-[11px] uppercase text-slate-400">
             <span>
               CLMM [{lowerPct}% / +{upperPct}%]
@@ -148,7 +148,7 @@ export function LpShockSimulator({
             ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
             : scenario.clmmQuotePct >= 99.9
               ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-              : 'border-slate-800 bg-[#0b101b] text-cyan-300'
+              : 'border-tq-border bg-tq-surface-alt text-cyan-300'
         }`}
       >
         CLMM Inventory Composition at {scenario.priceRatio.toFixed(2)}x: {scenario.compositionAlert}

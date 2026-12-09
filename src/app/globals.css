@@ -1,17 +1,70 @@
 @import "tailwindcss";
 
-:root {
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+:root[data-theme="dark"] {
   color-scheme: dark;
-  --bg-terminal: #090d16;
-  --bg-panel: #111827;
-  --bg-elevated: #172033;
-  --border-subtle: #1e293b;
+  --tq-bg: #090d16;
+  --tq-surface: #111827;
+  --tq-surface-alt: #0b101b;
+  --tq-elevated: #172033;
+  --tq-border: #1e293b;
+  --tq-border-strong: #334155;
+  --tq-ink: #f1f5f9;
+  --tq-ink-strong: #ffffff;
+  --tq-muted: #94a3b8;
+  --tq-muted-soft: #64748b;
+  --tq-pos: #34d399;
+  --tq-neg: #fb7185;
+  --tq-warn: #fbbf24;
+  --tq-info: #22d3ee;
+  --tq-chart-grid: #1e293b;
+  --tq-chart-axis: #475569;
+  --tq-cone-fill: rgba(6, 182, 212, 0.16);
+  --tq-cone-stroke: rgba(34, 211, 238, 0.4);
+  --tq-dd-fill: rgba(244, 63, 94, 0.24);
+  --tq-range-fill: rgba(16, 185, 129, 0.08);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --tq-bg: #f8fafc;
+  --tq-surface: #ffffff;
+  --tq-surface-alt: #f1f5f9;
+  --tq-elevated: #e2e8f0;
+  --tq-border: #cbd5e1;
+  --tq-border-strong: #94a3b8;
+  --tq-ink: #0f172a;
+  --tq-ink-strong: #020617;
+  --tq-muted: #475569;
+  --tq-muted-soft: #334155;
+  --tq-pos: #047857;
+  --tq-neg: #be123c;
+  --tq-warn: #92400e;
+  --tq-info: #0e7490;
+  --tq-chart-grid: #e2e8f0;
+  --tq-chart-axis: #94a3b8;
+  --tq-cone-fill: rgba(14, 116, 144, 0.12);
+  --tq-cone-stroke: rgba(14, 116, 144, 0.45);
+  --tq-dd-fill: rgba(190, 18, 60, 0.14);
+  --tq-range-fill: rgba(4, 120, 87, 0.08);
+}
+
+@theme inline {
+  --color-tq-bg: var(--tq-bg);
+  --color-tq-surface: var(--tq-surface);
+  --color-tq-surface-alt: var(--tq-surface-alt);
+  --color-tq-elevated: var(--tq-elevated);
+  --color-tq-border: var(--tq-border);
+  --color-tq-ink: var(--tq-ink);
+  --color-tq-muted: var(--tq-muted);
 }
 
 html,
 body {
-  background-color: var(--bg-terminal);
-  color: #e2e8f0;
+  background-color: var(--tq-bg);
+  color: var(--tq-ink);
   font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
@@ -23,16 +76,80 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* WCAG 2.1 AA adaptive semantic ink rules for Light Research Paper mode */
+[data-theme="light"] .text-white {
+  color: var(--tq-ink-strong);
+}
+[data-theme="light"] .text-slate-100,
+[data-theme="light"] .text-slate-200 {
+  color: var(--tq-ink);
+}
+[data-theme="light"] .text-slate-300 {
+  color: #1e293b;
+}
+[data-theme="light"] .text-slate-400,
+[data-theme="light"] .text-slate-500 {
+  color: var(--tq-muted);
+}
+[data-theme="light"] .text-emerald-300,
+[data-theme="light"] .text-emerald-400 {
+  color: var(--tq-pos);
+}
+[data-theme="light"] .text-rose-200,
+[data-theme="light"] .text-rose-300,
+[data-theme="light"] .text-rose-400 {
+  color: var(--tq-neg);
+}
+[data-theme="light"] .text-amber-200,
+[data-theme="light"] .text-amber-300,
+[data-theme="light"] .text-amber-400 {
+  color: var(--tq-warn);
+}
+[data-theme="light"] .text-cyan-300,
+[data-theme="light"] .text-cyan-400,
+[data-theme="light"] .text-indigo-300 {
+  color: var(--tq-info);
+}
+[data-theme="light"] .border-slate-700,
+[data-theme="light"] .border-slate-800,
+[data-theme="light"] .border-slate-800\/70,
+[data-theme="light"] .border-slate-800\/80,
+[data-theme="light"] .border-slate-800\/90 {
+  border-color: var(--tq-border);
+}
+[data-theme="light"] .divide-slate-800\/60 > :not(:last-child),
+[data-theme="light"] .divide-slate-800\/70 > :not(:last-child) {
+  border-color: #e2e8f0;
+}
+[data-theme="light"] .bg-slate-800,
+[data-theme="light"] .bg-slate-800\/80,
+[data-theme="light"] .bg-slate-700\/60 {
+  background-color: var(--tq-elevated);
+}
+
 @media print {
+  :root {
+    color-scheme: light !important;
+    --tq-bg: #ffffff;
+    --tq-surface: #ffffff;
+    --tq-surface-alt: #f8fafc;
+    --tq-elevated: #f1f5f9;
+    --tq-border: #cbd5e1;
+    --tq-ink: #0f172a;
+    --tq-ink-strong: #020617;
+    --tq-muted: #475569;
+    --tq-pos: #047857;
+    --tq-neg: #be123c;
+    --tq-warn: #92400e;
+    --tq-info: #0e7490;
+    --tq-chart-grid: #cbd5e1;
+    --tq-chart-axis: #64748b;
+  }
   html,
   body {
     background: #ffffff !important;
     color: #0f172a !important;
     max-width: 100% !important;
-  }
-  .print-surface {
-    background: #ffffff !important;
-    color: #0f172a !important;
   }
   section,
   .print-card {
@@ -41,15 +158,9 @@ body {
     color: #0f172a !important;
     break-inside: avoid;
   }
-  h1,
-  h2,
-  h3,
-  strong {
-    color: #0f172a !important;
-  }
   code {
     background: #f1f5f9 !important;
-    color: #0369a1 !important;
+    color: #0e7490 !important;
     padding: 1px 4px;
     border-radius: 3px;
   }

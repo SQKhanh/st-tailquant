@@ -34,10 +34,30 @@ export const metadata: Metadata = {
   },
 };
 
+const ANTI_FOUC_SCRIPT = `
+try {
+  var saved = localStorage.getItem('tq-theme');
+  var prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+  var theme = saved === 'light' || saved === 'dark' ? saved : (prefersLight ? 'light' : 'dark');
+  document.documentElement.setAttribute('data-theme', theme);
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+} catch (e) {
+  document.documentElement.setAttribute('data-theme', 'dark');
+}
+`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} dark`}>
-      <body className="min-h-screen bg-[#090d16] text-slate-200 selection:bg-emerald-500/30 selection:text-emerald-200">
+    <html
+      lang="en"
+      data-theme="dark"
+      suppressHydrationWarning
+      className={`${inter.variable} ${jetbrainsMono.variable} dark`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: ANTI_FOUC_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-tq-bg text-tq-ink transition-colors duration-150 selection:bg-emerald-500/30 selection:text-emerald-200">
         {children}
       </body>
     </html>

@@ -114,7 +114,7 @@ export function ExecutionTab({ onJumpToBacktest }: { onJumpToBacktest?: (pool: s
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#111827] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-tq-border bg-tq-surface p-4">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-slate-400">Audit Asset:</span>
           {PRESET_TOKENS.map((t) => (
@@ -129,7 +129,7 @@ export function ExecutionTab({ onJumpToBacktest }: { onJumpToBacktest?: (pool: s
               className={`rounded border px-2.5 py-1 text-xs font-medium transition ${
                 selectedMint === t.mint
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-800 bg-[#0b101b] text-slate-400 hover:text-slate-200'
+                  : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
               }`}
             >
               {t.symbol}
@@ -156,11 +156,11 @@ export function ExecutionTab({ onJumpToBacktest }: { onJumpToBacktest?: (pool: s
               value={customMint}
               onChange={(e) => setCustomMint(e.target.value)}
               placeholder="Custom SPL mint..."
-              className="w-36 rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500"
+              className="w-36 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500"
             />
             <button
               type="submit"
-              className="rounded-md border border-slate-700 bg-[#172033] px-2.5 py-1.5 text-xs text-cyan-300 hover:border-cyan-500/50"
+              className="rounded-md border border-tq-border bg-tq-elevated px-2.5 py-1.5 text-xs text-cyan-300 hover:border-cyan-500/50"
             >
               Mint
             </button>
@@ -180,11 +180,11 @@ export function ExecutionTab({ onJumpToBacktest }: { onJumpToBacktest?: (pool: s
               max={5000000}
               value={customOrderInput}
               onChange={(e) => setCustomOrderInput(e.target.value)}
-              className="w-28 rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 font-mono-num text-xs text-slate-200"
+              className="w-28 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200"
             />
             <button
               type="submit"
-              className="rounded-md border border-slate-700 bg-[#172033] px-2.5 py-1.5 text-xs text-emerald-300 hover:border-emerald-500/50"
+              className="rounded-md border border-tq-border bg-tq-elevated px-2.5 py-1.5 text-xs text-emerald-300 hover:border-emerald-500/50"
             >
               Stress Size
             </button>
@@ -193,7 +193,7 @@ export function ExecutionTab({ onJumpToBacktest }: { onJumpToBacktest?: (pool: s
           <button
             type="button"
             onClick={() => setDirection((d) => (d === 'buy' ? 'sell' : 'buy'))}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#172033] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-tq-border bg-tq-elevated px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/50"
           >
             <ArrowLeftRight className="h-3.5 w-3.5 text-amber-400" />
             {direction === 'buy' ? 'Buy with USDC' : 'Sell into USDC'}
