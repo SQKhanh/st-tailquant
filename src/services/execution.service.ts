@@ -10,6 +10,7 @@ import {
 } from '@/adapters/coingecko';
 import { auditJupiterSlippageCurve } from '@/adapters/jupiter';
 import { getTokenMintAuthorities } from '@/adapters/solana-rpc';
+import { scanCrossDexDislocations, type CrossDexDislocationRow } from '@/domain/execution/cross-dex';
 import { analyzeDerivativesDivergence, analyzeTradeFlow } from '@/domain/execution/flow-derivatives';
 import { buildExitLadder } from '@/domain/execution/ladder';
 import { recommendTwapSplits } from '@/domain/execution/pacing';
@@ -61,6 +62,7 @@ export interface ExecutionServiceResult {
   tradeFlow: TradeFlowSummary;
   derivatives: DerivativesDivergenceReport | null;
   tokenizedStocks: TokenizedStockRow[];
+  dislocations: CrossDexDislocationRow[];
   cached: boolean;
   stale: boolean;
   fetchedAt: number;
@@ -120,9 +122,10 @@ export async function runExecutionService(
   const includeDerivatives = input.includeDerivatives !== false;
   const includeRwa = input.includeRwa !== false;
 
-  const [poolRes, hourlyRes, dailyRes, tradesRes, pricesMap, freshSolRes, derivsRes, rwaRes] =
+  const [poolRes, tokenPoolsRes, hourlyRes, dailyRes, tradesRes, pricesMap, freshSolRes, derivsRes, rwaRes] =
     await Promise.all([
       poolAddress ? getPoolDetails(poolAddress).catch(() => null) : Promise.resolve(null),
+      getTokenPools(mint).catch(() => null),
       poolAddress ? getPoolOhlcv(poolAddress, 'hour', 1, 168).catch(() => null) : Promise.resolve(null),
       poolAddress ? getPoolOhlcv(poolAddress, 'day', 1, 30).catch(() => null) : Promise.resolve(null),
       poolAddress ? getPoolTrades(poolAddress, 100).catch(() => null) : Promise.resolve(null),
@@ -195,6 +198,10 @@ export async function runExecutionService(
   const tokenizedStocks = rwaRes?.data
     ? enrichTokenizedStocksWithNetArb(rwaRes.data, roundTripByMint)
     : [];
+  const dislocations = scanCrossDexDislocations(
+    tokenPoolsRes?.data || [],
+    Math.min(orderUsd, 10_000)
+  );
 
   return {
     mint,
@@ -216,6 +223,7 @@ export async function runExecutionService(
     tradeFlow,
     derivatives,
     tokenizedStocks,
+    dislocations,
     cached: curveRes.cached,
     stale: curveRes.stale,
     fetchedAt: curveRes.fetchedAt,

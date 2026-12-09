@@ -8,6 +8,12 @@ import type {
   StrategyBenchmarkRow,
   WalkForwardValidationReport,
 } from '@/domain/backtest/types';
+import {
+  computeRegimeAttribution,
+  computeStrategyStatistics,
+  type RegimeAttributionRow,
+  type StrategyValidationStatistics,
+} from '@/domain/backtest/statistics';
 import { runParameterSensitivityGrid, runWalkForwardValidation } from '@/domain/backtest/validation';
 import { PRESET_POOLS } from '@/domain/shared/presets';
 import { clampNumber, isValidBase58 } from '@/domain/shared/security';
@@ -48,6 +54,8 @@ export interface SingleBacktestResponse {
   benchmarks: StrategyBenchmarkRow[];
   walkForward: WalkForwardValidationReport;
   sensitivity: ParameterSensitivitySummary;
+  statistics: StrategyValidationStatistics;
+  regimes: RegimeAttributionRow[];
   cached: boolean;
   stale: boolean;
   fetchedAt: number;
@@ -152,6 +160,19 @@ async function runSinglePoolMode(
     ohlcvRes.data,
     params
   );
+  const statistics = computeStrategyStatistics({
+    bars: ohlcvRes.data,
+    equityCurve: result.equityCurve,
+    observedAnnualSharpe: result.sharpeRatio,
+    trialAnnualSharpes: [
+      ...benchmarks.map((b) => b.sharpeRatio),
+      ...sensitivity.cells.map((c) => c.oosSharpeRatio),
+    ],
+    historicalVar95Pct: result.var95Pct,
+    historicalCvar99Pct: result.cvar99Pct,
+    trialsCount: benchmarks.length + sensitivity.cells.length,
+  });
+  const regimes = computeRegimeAttribution(result.equityCurve);
 
   return {
     mode: 'single',
@@ -164,6 +185,8 @@ async function runSinglePoolMode(
     benchmarks,
     walkForward,
     sensitivity,
+    statistics,
+    regimes,
     cached: poolRes.cached && ohlcvRes.cached,
     stale: poolRes.stale || ohlcvRes.stale,
     fetchedAt: Math.min(poolRes.fetchedAt, ohlcvRes.fetchedAt),
