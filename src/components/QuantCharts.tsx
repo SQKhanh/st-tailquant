@@ -1,0 +1,447 @@
+'use client';
+
+import React, { useState } from 'react';
+import { fmtNum, fmtPct, fmtUsd } from '@/lib/format';
+import type { IlCurvePoint, SlippageTierPoint } from '@/lib/types';
+
+export interface EquitySeriesPoint {
+  label: string;
+  grossEquity: number;
+  netEquity: number;
+  survivorEquity?: number;
+  drawdownPct: number;
+}
+
+export function EquityDrawdownChart({
+  data,
+  mode,
+}: {
+  data: EquitySeriesPoint[];
+  mode: 'single' | 'basket';
+}) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  if (!data || data.length < 2) {
+    return (
+      <div className="flex h-72 items-center justify-center rounded-lg border border-slate-800 bg-[#0d1320] text-xs text-slate-500">
+        Insufficient OHLCV points to render equity curve
+      </div>
+    );
+  }
+
+  const width = 820;
+  const topHeight = 190;
+  const ddHeight = 84;
+  const totalHeight = topHeight + ddHeight + 34;
+  const padL = 62;
+  const padR = 18;
+  const padT = 16;
+  const plotW = width - padL - padR;
+
+  const allEq = data.flatMap((d) =>
+    d.survivorEquity !== undefined
+      ? [d.grossEquity, d.netEquity, d.survivorEquity]
+      : [d.grossEquity, d.netEquity]
+  );
+  const minEq = Math.min(...allEq) * 0.992;
+  const maxEq = Math.max(...allEq) * 1.008;
+  const eqRange = Math.max(1, maxEq - minEq);
+  const maxDd = Math.max(5, ...data.map((d) => d.drawdownPct));
+
+  const xAt = (i: number) => padL + (i / Math.max(1, data.length - 1)) * plotW;
+  const yEq = (v: number) => padT + (1 - (v - minEq) / eqRange) * (topHeight - padT - 12);
+  const ddTop = topHeight + 18;
+  const yDd = (dd: number) => ddTop + (Math.min(maxDd, Math.max(0, dd)) / maxDd) * (ddHeight - 12);
+
+  const buildPath = (fn: (d: EquitySeriesPoint) => number) =>
+    data
+      .map((d, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yEq(fn(d)).toFixed(1)}`)
+      .join(' ');
+
+  const netPath = buildPath((d) => d.netEquity);
+  const grossPath = buildPath((d) => d.grossEquity);
+  const survivorPath =
+    mode === 'basket' && data[0].survivorEquity !== undefined
+      ? buildPath((d) => d.survivorEquity ?? d.netEquity)
+      : null;
+
+  const ddArea = [
+    `M${xAt(0).toFixed(1)},${ddTop}`,
+    ...data.map((d, i) => `L${xAt(i).toFixed(1)},${yDd(d.drawdownPct).toFixed(1)}`),
+    `L${xAt(data.length - 1).toFixed(1)},${ddTop}`,
+    'Z',
+  ].join(' ');
+
+  const activeIdx = hoverIdx !== null && data[hoverIdx] ? hoverIdx : data.length - 1;
+  const active = data[activeIdx];
+
+  return (
+    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="inline-flex items-center gap-1.5 text-emerald-400">
+            <span className="h-2 w-4 rounded-sm bg-emerald-400" />
+            {mode === 'basket' ? 'Unbiased Net Equity (All Pools)' : 'Net Equity (After Fee & Slippage)'}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-slate-400">
+            <span className="h-0.5 w-4 border-t-2 border-dashed border-slate-400" />
+            Gross Equity (Zero Cost)
+          </span>
+          {survivorPath && (
+            <span className="inline-flex items-center gap-1.5 text-amber-400">
+              <span className="h-0.5 w-4 border-t-2 border-dashed border-amber-400" />
+              Survivor-Only Illusion
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1.5 text-rose-400">
+            <span className="h-2 w-3 rounded-sm bg-rose-500/50" />
+            Underwater Drawdown
+          </span>
+        </div>
+        <div className="font-mono-num text-[11px] text-slate-300">
+          {active.label.slice(0, 16).replace('T', ' ')} | Net:{' '}
+          <span className="text-emerald-400">{fmtUsd(active.netEquity)}</span> | Gross:{' '}
+          <span className="text-slate-300">{fmtUsd(active.grossEquity)}</span> | DD:{' '}
+          <span className="text-rose-400">-{active.drawdownPct.toFixed(2)}%</span>
+        </div>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${width} ${totalHeight}`}
+        className="w-full select-none overflow-visible"
+        onMouseLeave={() => setHoverIdx(null)}
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const relX = ((e.clientX - rect.left) / rect.width) * width;
+          const idx = Math.round(((relX - padL) / plotW) * (data.length - 1));
+          setHoverIdx(Math.max(0, Math.min(data.length - 1, idx)));
+        }}
+      >
+        {/* Horizontal Gridlines (Equity) */}
+        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+          const val = minEq + t * eqRange;
+          const y = yEq(val);
+          return (
+            <g key={t}>
+              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#1e293b" strokeWidth="1" />
+              <text
+                x={padL - 8}
+                y={y + 3}
+                textAnchor="end"
+                className="fill-slate-500 font-mono-num text-[10px]"
+              >
+                {fmtUsd(val, true)}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Drawdown Panel Baseline */}
+        <line
+          x1={padL}
+          x2={width - padR}
+          y1={ddTop}
+          y2={ddTop}
+          stroke="#334155"
+          strokeWidth="1"
+        />
+        <text x={padL - 8} y={ddTop + 4} textAnchor="end" className="fill-slate-500 font-mono-num text-[10px]">
+          0%
+        </text>
+        <text
+          x={padL - 8}
+          y={ddTop + ddHeight - 10}
+          textAnchor="end"
+          className="fill-rose-400 font-mono-num text-[10px]"
+        >
+          -{maxDd.toFixed(1)}%
+        </text>
+
+        <path d={ddArea} fill="rgba(244, 63, 94, 0.24)" stroke="#f43f5e" strokeWidth="1.2" />
+
+        {/* Curves */}
+        <path
+          d={grossPath}
+          fill="none"
+          stroke="#94a3b8"
+          strokeWidth="1.5"
+          strokeDasharray="4 4"
+        />
+        {survivorPath && (
+          <path
+            d={survivorPath}
+            fill="none"
+            stroke="#f59e0b"
+            strokeWidth="1.8"
+            strokeDasharray="6 3"
+          />
+        )}
+        <path d={netPath} fill="none" stroke="#10b981" strokeWidth="2.2" />
+
+        {/* Hover crosshair */}
+        <line
+          x1={xAt(activeIdx)}
+          x2={xAt(activeIdx)}
+          y1={padT}
+          y2={ddTop + ddHeight - 8}
+          stroke="#475569"
+          strokeDasharray="3 3"
+          strokeWidth="1"
+        />
+        <circle
+          cx={xAt(activeIdx)}
+          cy={yEq(active.netEquity)}
+          r="4"
+          fill="#10b981"
+          stroke="#090d16"
+          strokeWidth="1.5"
+        />
+      </svg>
+    </div>
+  );
+}
+
+export function ImpermanentLossChart({
+  curve,
+  lowerRatio,
+  upperRatio,
+}: {
+  curve: IlCurvePoint[];
+  lowerRatio: number;
+  upperRatio: number;
+}) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  if (!curve || curve.length < 3) return null;
+
+  const width = 760;
+  const height = 240;
+  const padL = 56;
+  const padR = 20;
+  const padT = 18;
+  const padB = 28;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const minR = curve[0].priceRatio;
+  const maxR = curve[curve.length - 1].priceRatio;
+  const minIl = Math.min(-25, ...curve.map((c) => Math.min(c.cpmmIlPct, c.clmmIlPct))) * 1.05;
+  const maxIl = 2;
+
+  const xAtR = (r: number) => padL + ((r - minR) / Math.max(0.1, maxR - minR)) * plotW;
+  const yAtIl = (il: number) => padT + ((maxIl - il) / (maxIl - minIl)) * plotH;
+
+  const cpmmPath = curve
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${xAtR(p.priceRatio).toFixed(1)},${yAtIl(p.cpmmIlPct).toFixed(1)}`)
+    .join(' ');
+  const clmmPath = curve
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${xAtR(p.priceRatio).toFixed(1)},${yAtIl(p.clmmIlPct).toFixed(1)}`)
+    .join(' ');
+
+  const activeIdx = hoverIdx !== null && curve[hoverIdx] ? hoverIdx : curve.findIndex((c) => c.priceRatio >= 2) || Math.floor(curve.length / 2);
+  const active = curve[Math.max(0, activeIdx)];
+
+  return (
+    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-4">
+          <span className="inline-flex items-center gap-1.5 text-cyan-400">
+            <span className="h-0.5 w-4 bg-cyan-400" />
+            CPMM Full-Range IL
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-rose-400">
+            <span className="h-0.5 w-4 bg-rose-400" />
+            CLMM Range IL [{lowerRatio.toFixed(2)}x – {upperRatio.toFixed(2)}x]
+          </span>
+        </div>
+        <div className="font-mono-num text-[11px] text-slate-300">
+          Move <span className="text-white">{active.priceRatio.toFixed(2)}x</span> | CPMM:{' '}
+          <span className="text-cyan-400">{fmtPct(active.cpmmIlPct)}</span> | CLMM:{' '}
+          <span className="text-rose-400">{fmtPct(active.clmmIlPct)}</span>
+        </div>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full select-none overflow-visible"
+        onMouseLeave={() => setHoverIdx(null)}
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const relX = ((e.clientX - rect.left) / rect.width) * width;
+          const targetR = minR + ((relX - padL) / plotW) * (maxR - minR);
+          let best = 0;
+          let bestDist = Infinity;
+          curve.forEach((p, idx) => {
+            const d = Math.abs(p.priceRatio - targetR);
+            if (d < bestDist) {
+              bestDist = d;
+              best = idx;
+            }
+          });
+          setHoverIdx(best);
+        }}
+      >
+        {[0, -10, -20, -35, -50].filter((v) => v >= minIl).map((tick) => (
+          <g key={tick}>
+            <line
+              x1={padL}
+              x2={width - padR}
+              y1={yAtIl(tick)}
+              y2={yAtIl(tick)}
+              stroke="#1e293b"
+              strokeWidth="1"
+            />
+            <text
+              x={padL - 8}
+              y={yAtIl(tick) + 3}
+              textAnchor="end"
+              className="fill-slate-500 font-mono-num text-[10px]"
+            >
+              {tick}%
+            </text>
+          </g>
+        ))}
+
+        {/* Range Shaded Box */}
+        <rect
+          x={xAtR(Math.max(minR, lowerRatio))}
+          width={Math.max(
+            4,
+            xAtR(Math.min(maxR, upperRatio)) - xAtR(Math.max(minR, lowerRatio))
+          )}
+          y={padT}
+          height={plotH}
+          fill="rgba(16, 185, 129, 0.07)"
+        />
+
+        {/* Spot 1.0x marker */}
+        <line
+          x1={xAtR(1.0)}
+          x2={xAtR(1.0)}
+          y1={padT}
+          y2={padT + plotH}
+          stroke="#475569"
+          strokeDasharray="3 3"
+        />
+
+        {[0.5, 1.0, 1.5, 2.0, 3.0, 4.0].map((r) => (
+          <text
+            key={r}
+            x={xAtR(r)}
+            y={height - 8}
+            textAnchor="middle"
+            className="fill-slate-500 font-mono-num text-[10px]"
+          >
+            {r.toFixed(1)}x
+          </text>
+        ))}
+
+        <path d={cpmmPath} fill="none" stroke="#22d3ee" strokeWidth="2.2" />
+        <path d={clmmPath} fill="none" stroke="#f43f5e" strokeWidth="2.2" />
+
+        <circle cx={xAtR(active.priceRatio)} cy={yAtIl(active.cpmmIlPct)} r="4" fill="#22d3ee" />
+        <circle cx={xAtR(active.priceRatio)} cy={yAtIl(active.clmmIlPct)} r="4" fill="#f43f5e" />
+      </svg>
+    </div>
+  );
+}
+
+export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
+  const valid = tiers.filter((t) => !t.error);
+  if (valid.length === 0) {
+    return (
+      <div className="flex h-48 items-center justify-center rounded-lg border border-slate-800 bg-[#0b101b] text-xs text-slate-500">
+        Waiting for live Jupiter quotes...
+      </div>
+    );
+  }
+
+  const width = 620;
+  const height = 210;
+  const padL = 52;
+  const padR = 20;
+  const padT = 20;
+  const padB = 34;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const maxBps = Math.max(35, ...valid.map((t) => Math.max(0, t.slippageBps) * 1.15));
+  const yAt = (bps: number) => padT + (1 - Math.max(0, bps) / maxBps) * plotH;
+  const barW = Math.min(72, (plotW / valid.length) * 0.52);
+
+  return (
+    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+      <div className="mb-2 flex items-center justify-between text-xs">
+        <span className="font-medium text-slate-300">
+          Jupiter Execution Slippage vs CoinGecko Reference Spot (bps)
+        </span>
+        <span className="font-mono-num text-[11px] text-amber-400">
+          Dashed line = 25 bps TWAP split threshold
+        </span>
+      </div>
+
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
+        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+          const val = t * maxBps;
+          const y = yAt(val);
+          return (
+            <g key={t}>
+              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#1e293b" strokeWidth="1" />
+              <text x={padL - 8} y={y + 3} textAnchor="end" className="fill-slate-500 font-mono-num text-[10px]">
+                {fmtNum(val, 0)}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* 25 bps threshold */}
+        <line
+          x1={padL}
+          x2={width - padR}
+          y1={yAt(25)}
+          y2={yAt(25)}
+          stroke="#f59e0b"
+          strokeWidth="1.3"
+          strokeDasharray="5 4"
+        />
+
+        {valid.map((t, idx) => {
+          const cx = padL + ((idx + 0.5) / valid.length) * plotW;
+          const posBps = Math.max(0, t.slippageBps);
+          const y = yAt(posBps);
+          const h = Math.max(3, padT + plotH - y);
+          const color = posBps > 50 ? '#f43f5e' : posBps > 25 ? '#f59e0b' : '#10b981';
+
+          return (
+            <g key={t.orderUsd}>
+              <rect
+                x={cx - barW / 2}
+                y={y}
+                width={barW}
+                height={h}
+                rx="3"
+                fill={color}
+                fillOpacity="0.85"
+              />
+              <text
+                x={cx}
+                y={y - 6}
+                textAnchor="middle"
+                className="fill-slate-200 font-mono-num text-[10px]"
+              >
+                {t.slippageBps.toFixed(1)} bps
+              </text>
+              <text
+                x={cx}
+                y={height - 12}
+                textAnchor="middle"
+                className="fill-slate-400 font-mono-num text-[11px]"
+              >
+                {fmtUsd(t.orderUsd, true)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}

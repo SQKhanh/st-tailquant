@@ -1,0 +1,30 @@
+{
+  "name": "tailquant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Survivorship-Bias-Free Solana DEX Backtester, LP Impermanent-Loss Lab & Real-Time Execution Slippage Auditor powered by CoinGecko Analyst API",
+  "scripts": {
+    "dev": "next dev -p 3002",
+    "build": "next build",
+    "start": "next start -p 3002",
+    "lint": "eslint",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "lucide-react": "^1.89.0",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "eslint": "^9.39.0",
+    "eslint-config-next": "^16.5.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.8.2",
+    "vitest": "^3.2.4"
+  }
+}

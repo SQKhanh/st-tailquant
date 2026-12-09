@@ -1,0 +1,519 @@
+import type {
+  BacktestParams,
+  BacktestResult,
+  BacktestStrategyId,
+  BacktestTrade,
+  BasketBacktestResult,
+  BasketPoolRun,
+  EquityPoint,
+  OhlcvBar,
+  SolanaPoolSummary,
+} from './types';
+
+function computeEma(values: number[], period: number): number[] {
+  if (values.length === 0) return [];
+  const k = 2 / (period + 1);
+  const out = new Array<number>(values.length);
+  out[0] = values[0];
+  for (let i = 1; i < values.length; i++) {
+    out[i] = values[i] * k + out[i - 1] * (1 - k);
+  }
+  return out;
+}
+
+function computeRollingStats(values: number[], lookback: number): { mean: number[]; std: number[] } {
+  const mean = new Array<number>(values.length).fill(0);
+  const std = new Array<number>(values.length).fill(0);
+  for (let i = 0; i < values.length; i++) {
+    const start = Math.max(0, i - lookback + 1);
+    const slice = values.slice(start, i + 1);
+    const m = slice.reduce((a, b) => a + b, 0) / slice.length;
+    mean[i] = m;
+    if (slice.length > 1) {
+      const variance = slice.reduce((acc, x) => acc + (x - m) ** 2, 0) / (slice.length - 1);
+      std[i] = Math.sqrt(variance);
+    }
+  }
+  return { mean, std };
+}
+
+function computeRollingAvg(values: number[], lookback: number): number[] {
+  const out = new Array<number>(values.length).fill(0);
+  for (let i = 0; i < values.length; i++) {
+    const start = Math.max(0, i - lookback + 1);
+    const slice = values.slice(start, i + 1);
+    out[i] = slice.reduce((a, b) => a + b, 0) / slice.length;
+  }
+  return out;
+}
+
+export function sortAndCleanOhlcv(rawBars: OhlcvBar[]): OhlcvBar[] {
+  const byTs = new Map<number, OhlcvBar>();
+  for (const b of rawBars) {
+    if (
+      Number.isFinite(b.timestamp) &&
+      Number.isFinite(b.close) &&
+      b.close > 0 &&
+      Number.isFinite(b.open) &&
+      b.open > 0 &&
+      Number.isFinite(b.high) &&
+      Number.isFinite(b.low)
+    ) {
+      byTs.set(b.timestamp, {
+        timestamp: b.timestamp,
+        open: b.open,
+        high: Math.max(b.high, b.open, b.close),
+        low: Math.min(b.low, b.open, b.close),
+        close: b.close,
+        volume: Math.max(0, Number.isFinite(b.volume) ? b.volume : 0),
+      });
+    }
+  }
+  return Array.from(byTs.values()).sort((a, b) => a.timestamp - b.timestamp);
+}
+
+export function computeDynamicSlippageBps(positionUsd: number, poolReserveUsd: number): number {
+  const safeReserve = Math.max(poolReserveUsd, 500);
+  const ratio = Math.max(0, positionUsd) / safeReserve;
+  // Base 2 bps spread + constant-product price impact ~ 10000 * (dx / reserve)
+  return Math.min(1800, 2 + ratio * 10000);
+}
+
+export function computeUnderlyingDrawdownPct(bars: OhlcvBar[]): number {
+  if (bars.length === 0) return 0;
+  let peak = bars[0].high;
+  let maxDd = 0;
+  for (const b of bars) {
+    if (b.high > peak) peak = b.high;
+    if (peak > 0) {
+      const dd = ((peak - b.low) / peak) * 100;
+      if (dd > maxDd) maxDd = dd;
+    }
+  }
+  return maxDd;
+}
+
+function estimatePeriodsPerYear(bars: OhlcvBar[], fallbackSec = 3600): number {
+  if (bars.length < 3) return (365 * 86400) / fallbackSec;
+  const diffs: number[] = [];
+  for (let i = 1; i < bars.length; i++) {
+    const dt = bars[i].timestamp - bars[i - 1].timestamp;
+    if (dt > 0) diffs.push(dt);
+  }
+  if (diffs.length === 0) return (365 * 86400) / fallbackSec;
+  diffs.sort((a, b) => a - b);
+  const medianDt = diffs[Math.floor(diffs.length / 2)];
+  return (365 * 86400) / Math.max(60, medianDt);
+}
+
+function evaluateEntryExit(
+  strategy: BacktestStrategyId,
+  i: number,
+  bars: OhlcvBar[],
+  indicators: {
+    ema9: number[];
+    ema21: number[];
+    ema12: number[];
+    zMean: number[];
+    zStd: number[];
+    volAvg: number[];
+  }
+): { enter: boolean; exit: boolean } {
+  if (i < 5) return { enter: false, exit: false };
+  const c = bars[i].close;
+  const prevC = bars[i - 1].close;
+
+  if (strategy === 'ema_breakout') {
+    const enter = indicators.ema9[i] > indicators.ema21[i] && c > prevC;
+    const exit = indicators.ema9[i] < indicators.ema21[i];
+    return { enter, exit };
+  }
+
+  if (strategy === 'zscore_reversion') {
+    const sd = indicators.zStd[i];
+    const z = sd > 0 ? (c - indicators.zMean[i]) / sd : 0;
+    return {
+      enter: z <= -1.35,
+      exit: z >= 0.25,
+    };
+  }
+
+  // volume_regime: enter on liquidity/volume surge above short trend
+  const volRatio = indicators.volAvg[i] > 0 ? bars[i].volume / indicators.volAvg[i] : 0;
+  return {
+    enter: volRatio >= 1.5 && c > indicators.ema12[i],
+    exit: c < indicators.ema12[i] * 0.992,
+  };
+}
+
+export function runBacktest(
+  poolAddress: string,
+  poolName: string,
+  rawBars: OhlcvBar[],
+  params: BacktestParams
+): BacktestResult {
+  const bars = sortAndCleanOhlcv(rawBars);
+  if (bars.length < 3) {
+    return {
+      poolAddress,
+      poolName,
+      strategy: params.strategy,
+      barCount: bars.length,
+      startTimestamp: bars[0]?.timestamp ?? 0,
+      endTimestamp: bars[bars.length - 1]?.timestamp ?? 0,
+      underlyingReturnPct: 0,
+      underlyingMaxDrawdownPct: 0,
+      grossPnlUsd: 0,
+      grossReturnPct: 0,
+      feeDragUsd: 0,
+      slippageDragUsd: 0,
+      totalCostDragUsd: 0,
+      netPnlUsd: 0,
+      netReturnPct: 0,
+      maxDrawdownPct: 0,
+      sharpeRatio: 0,
+      sortinoRatio: 0,
+      winRatePct: 0,
+      profitFactor: 0,
+      tradeCount: 0,
+      isDistressedPool: false,
+      equityCurve: [],
+      trades: [],
+    };
+  }
+
+  const closes = bars.map((b) => b.close);
+  const volumes = bars.map((b) => b.volume);
+  const ema9 = computeEma(closes, 9);
+  const ema12 = computeEma(closes, 12);
+  const ema21 = computeEma(closes, 21);
+  const { mean: zMean, std: zStd } = computeRollingStats(closes, 20);
+  const volAvg = computeRollingAvg(volumes, 20);
+
+  const indicators = { ema9, ema12, ema21, zMean, zStd, volAvg };
+  const initialCapital = Math.max(100, params.capitalUsd);
+  const positionFrac = Math.min(1, Math.max(0.05, params.positionPct / 100));
+  const feeRate = Math.max(0, params.feeBps) / 10_000;
+  const stopFrac = Math.max(0.005, params.stopLossPct / 100);
+
+  let realizedGrossPnl = 0;
+  let realizedFeeDrag = 0;
+  let realizedSlipDrag = 0;
+  let realizedNetPnl = 0;
+
+  let openTrade: {
+    entryIdx: number;
+    entryTimestamp: number;
+    entryPrice: number;
+    sizeUsd: number;
+    entryFeeUsd: number;
+    entrySlipUsd: number;
+  } | null = null;
+
+  const trades: BacktestTrade[] = [];
+  const equityCurve: EquityPoint[] = [];
+  let peakNetEquity = initialCapital;
+  let maxDrawdownPct = 0;
+  const barReturns: number[] = [];
+  let prevNetEquity = initialCapital;
+
+  const closeTrade = (
+    exitIdx: number,
+    exitPrice: number,
+    exitReason: BacktestTrade['exitReason']
+  ) => {
+    if (!openTrade) return;
+    const grossPnlUsd = openTrade.sizeUsd * (exitPrice / openTrade.entryPrice - 1);
+    const exitNotional = Math.max(0, openTrade.sizeUsd + grossPnlUsd);
+    const exitFeeUsd = exitNotional * feeRate;
+    const exitSlipBps = computeDynamicSlippageBps(exitNotional, params.poolReserveUsd);
+    const exitSlipUsd = exitNotional * (exitSlipBps / 10_000);
+
+    const totalFee = openTrade.entryFeeUsd + exitFeeUsd;
+    const totalSlip = openTrade.entrySlipUsd + exitSlipUsd;
+    const netPnlUsd = grossPnlUsd - totalFee - totalSlip;
+
+    realizedGrossPnl += grossPnlUsd;
+    realizedFeeDrag += totalFee;
+    realizedSlipDrag += totalSlip;
+    realizedNetPnl += netPnlUsd;
+
+    trades.push({
+      id: trades.length + 1,
+      poolAddress,
+      poolName,
+      entryTimestamp: openTrade.entryTimestamp,
+      exitTimestamp: bars[exitIdx].timestamp,
+      entryIso: new Date(openTrade.entryTimestamp * 1000).toISOString(),
+      exitIso: new Date(bars[exitIdx].timestamp * 1000).toISOString(),
+      entryPrice: openTrade.entryPrice,
+      exitPrice,
+      sizeUsd: openTrade.sizeUsd,
+      grossPnlUsd,
+      feeUsd: totalFee,
+      slippageUsd: totalSlip,
+      netPnlUsd,
+      netReturnPct: openTrade.sizeUsd > 0 ? (netPnlUsd / openTrade.sizeUsd) * 100 : 0,
+      exitReason,
+      barsHeld: exitIdx - openTrade.entryIdx,
+    });
+    openTrade = null;
+  };
+
+  for (let i = 0; i < bars.length; i++) {
+    const bar = bars[i];
+
+    // Check intrabar stop-loss if in position
+    if (openTrade) {
+      const stopPrice = openTrade.entryPrice * (1 - stopFrac);
+      if (bar.low <= stopPrice) {
+        const fillStop = Math.min(bar.open, stopPrice);
+        closeTrade(i, Math.max(1e-12, fillStop), 'stop_loss');
+      }
+    }
+
+    const { enter, exit } = evaluateEntryExit(params.strategy, i, bars, indicators);
+    const isLast = i === bars.length - 1;
+
+    if (openTrade && (exit || isLast)) {
+      closeTrade(i, bar.close, isLast && !exit ? 'end_of_window' : 'signal');
+    } else if (!openTrade && enter && !isLast) {
+      const currentNetEquity = Math.max(10, initialCapital + realizedNetPnl);
+      const sizeUsd = currentNetEquity * positionFrac;
+      const entryFeeUsd = sizeUsd * feeRate;
+      const entrySlipBps = computeDynamicSlippageBps(sizeUsd, params.poolReserveUsd);
+      const entrySlipUsd = sizeUsd * (entrySlipBps / 10_000);
+      openTrade = {
+        entryIdx: i,
+        entryTimestamp: bar.timestamp,
+        entryPrice: bar.close,
+        sizeUsd,
+        entryFeeUsd,
+        entrySlipUsd,
+      };
+    }
+
+    // Mark-to-market equity for curve
+    let unrealizedGross = 0;
+    let unrealizedEntryCosts = 0;
+    if (openTrade) {
+      unrealizedGross = openTrade.sizeUsd * (bar.close / openTrade.entryPrice - 1);
+      unrealizedEntryCosts = openTrade.entryFeeUsd + openTrade.entrySlipUsd;
+    }
+
+    const grossEquity = initialCapital + realizedGrossPnl + unrealizedGross;
+    const netEquity = Math.max(
+      0,
+      initialCapital + realizedNetPnl + unrealizedGross - unrealizedEntryCosts
+    );
+
+    if (netEquity > peakNetEquity) peakNetEquity = netEquity;
+    const drawdownPct = peakNetEquity > 0 ? ((peakNetEquity - netEquity) / peakNetEquity) * 100 : 0;
+    if (drawdownPct > maxDrawdownPct) maxDrawdownPct = drawdownPct;
+
+    if (i > 0 && prevNetEquity > 0) {
+      barReturns.push((netEquity - prevNetEquity) / prevNetEquity);
+    }
+    prevNetEquity = netEquity;
+
+    equityCurve.push({
+      timestamp: bar.timestamp,
+      iso: new Date(bar.timestamp * 1000).toISOString(),
+      price: bar.close,
+      grossEquity,
+      netEquity,
+      drawdownPct,
+    });
+  }
+
+  const periodsPerYear = estimatePeriodsPerYear(bars, params.timeframeSeconds ?? 3600);
+  let sharpeRatio = 0;
+  let sortinoRatio = 0;
+  if (barReturns.length > 2) {
+    const meanR = barReturns.reduce((a, b) => a + b, 0) / barReturns.length;
+    const variance =
+      barReturns.reduce((acc, r) => acc + (r - meanR) ** 2, 0) / (barReturns.length - 1);
+    const stdR = Math.sqrt(variance);
+    if (stdR > 1e-10) {
+      sharpeRatio = (meanR / stdR) * Math.sqrt(periodsPerYear);
+    }
+    const downsideSq =
+      barReturns.reduce((acc, r) => acc + (r < 0 ? r * r : 0), 0) / barReturns.length;
+    const downsideDev = Math.sqrt(downsideSq);
+    if (downsideDev > 1e-10) {
+      sortinoRatio = (meanR / downsideDev) * Math.sqrt(periodsPerYear);
+    }
+  }
+
+  const wins = trades.filter((t) => t.netPnlUsd > 0);
+  const losses = trades.filter((t) => t.netPnlUsd < 0);
+  const winRatePct = trades.length > 0 ? (wins.length / trades.length) * 100 : 0;
+  const grossWins = wins.reduce((a, t) => a + t.netPnlUsd, 0);
+  const grossLosses = Math.abs(losses.reduce((a, t) => a + t.netPnlUsd, 0));
+  const profitFactor =
+    grossLosses > 0 ? grossWins / grossLosses : grossWins > 0 ? 99 : 0;
+
+  const firstClose = bars[0].close;
+  const lastClose = bars[bars.length - 1].close;
+  const underlyingReturnPct = firstClose > 0 ? ((lastClose - firstClose) / firstClose) * 100 : 0;
+  const underlyingMaxDrawdownPct = computeUnderlyingDrawdownPct(bars);
+  const isDistressedPool =
+    underlyingMaxDrawdownPct >= 40 || params.poolReserveUsd < 50_000;
+
+  const totalCostDragUsd = realizedFeeDrag + realizedSlipDrag;
+
+  return {
+    poolAddress,
+    poolName,
+    strategy: params.strategy,
+    barCount: bars.length,
+    startTimestamp: bars[0].timestamp,
+    endTimestamp: bars[bars.length - 1].timestamp,
+    underlyingReturnPct,
+    underlyingMaxDrawdownPct,
+    grossPnlUsd: realizedGrossPnl,
+    grossReturnPct: (realizedGrossPnl / initialCapital) * 100,
+    feeDragUsd: realizedFeeDrag,
+    slippageDragUsd: realizedSlipDrag,
+    totalCostDragUsd,
+    netPnlUsd: realizedNetPnl,
+    netReturnPct: (realizedNetPnl / initialCapital) * 100,
+    maxDrawdownPct,
+    sharpeRatio,
+    sortinoRatio,
+    winRatePct,
+    profitFactor,
+    tradeCount: trades.length,
+    isDistressedPool,
+    equityCurve,
+    trades,
+  };
+}
+
+export function runBasketBacktest(
+  entries: Array<{ pool: SolanaPoolSummary; bars: OhlcvBar[] }>,
+  baseParams: Omit<BacktestParams, 'poolReserveUsd'>
+): BasketBacktestResult {
+  const validEntries = entries.filter((e) => e.bars.length >= 6);
+  const count = validEntries.length;
+  if (count === 0) {
+    return {
+      strategy: baseParams.strategy,
+      poolCount: 0,
+      distressedCount: 0,
+      distressedRatePct: 0,
+      unbiasedGrossReturnPct: 0,
+      unbiasedNetReturnPct: 0,
+      survivorOnlyNetReturnPct: 0,
+      survivorshipBiasGapPct: 0,
+      totalCostDragUsd: 0,
+      totalFeeDragUsd: 0,
+      totalSlippageDragUsd: 0,
+      weightedMaxDrawdownPct: 0,
+      runs: [],
+      combinedEquityCurve: [],
+    };
+  }
+
+  const perPoolCapital = Math.max(100, baseParams.capitalUsd) / count;
+  const runs: BasketPoolRun[] = validEntries.map(({ pool, bars }) => {
+    const res = runBacktest(pool.address, pool.name, bars, {
+      ...baseParams,
+      capitalUsd: perPoolCapital,
+      feeBps: baseParams.feeBps > 0 ? baseParams.feeBps : pool.feeTierBps,
+      poolReserveUsd: pool.reserveUsd,
+    });
+    const isDistressed =
+      res.underlyingMaxDrawdownPct >= 40 ||
+      pool.reserveUsd < 50_000 ||
+      res.underlyingReturnPct <= -35;
+    return {
+      poolAddress: pool.address,
+      poolName: pool.name,
+      dex: pool.dex,
+      category: pool.category ?? 'trending',
+      reserveUsd: pool.reserveUsd,
+      volume24hUsd: pool.volume24hUsd,
+      underlyingReturnPct: res.underlyingReturnPct,
+      underlyingMaxDrawdownPct: res.underlyingMaxDrawdownPct,
+      grossReturnPct: res.grossReturnPct,
+      costDragPct: (res.totalCostDragUsd / perPoolCapital) * 100,
+      netReturnPct: res.netReturnPct,
+      maxDrawdownPct: res.maxDrawdownPct,
+      tradeCount: res.tradeCount,
+      isDistressed,
+      result: res,
+    };
+  });
+
+  const distressedRuns = runs.filter((r) => r.isDistressed);
+  const survivorRuns = runs.filter((r) => !r.isDistressed);
+
+  const avg = (arr: number[]) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
+  const unbiasedGrossReturnPct = avg(runs.map((r) => r.grossReturnPct));
+  const unbiasedNetReturnPct = avg(runs.map((r) => r.netReturnPct));
+  const survivorOnlyNetReturnPct =
+    survivorRuns.length > 0 ? avg(survivorRuns.map((r) => r.netReturnPct)) : unbiasedNetReturnPct;
+  const survivorshipBiasGapPct = survivorOnlyNetReturnPct - unbiasedNetReturnPct;
+
+  const totalFeeDragUsd = runs.reduce((acc, r) => acc + r.result.feeDragUsd, 0);
+  const totalSlippageDragUsd = runs.reduce((acc, r) => acc + r.result.slippageDragUsd, 0);
+  const totalCostDragUsd = totalFeeDragUsd + totalSlippageDragUsd;
+
+  // Build right-aligned equity curve across maxLen bars so pools with shorter histories
+  // hold idle cash (perPoolCapital) prior to launch and final bar matches return % identically.
+  const maxLen = Math.max(...runs.map((r) => r.result.equityCurve.length));
+  const longestRun = runs.reduce((best, r) =>
+    r.result.equityCurve.length > best.result.equityCurve.length ? r : best
+  );
+  const combinedEquityCurve: BasketBacktestResult['combinedEquityCurve'] = [];
+  let peakUnbiased = baseParams.capitalUsd;
+  let weightedMaxDrawdownPct = 0;
+
+  for (let idx = 0; idx < maxLen; idx++) {
+    const sampleAt = (r: BasketPoolRun, key: 'netEquity' | 'grossEquity') => {
+      const len = r.result.equityCurve.length;
+      const offset = maxLen - len;
+      if (idx < offset) return perPoolCapital;
+      return r.result.equityCurve[idx - offset]?.[key] ?? perPoolCapital;
+    };
+
+    const unbiasedNetEquity = runs.reduce((acc, r) => acc + sampleAt(r, 'netEquity'), 0);
+    const unbiasedGrossEquity = runs.reduce((acc, r) => acc + sampleAt(r, 'grossEquity'), 0);
+    const survivorSource = survivorRuns.length > 0 ? survivorRuns : runs;
+    const survivorAvgScale =
+      survivorSource.reduce((acc, r) => acc + sampleAt(r, 'netEquity') / perPoolCapital, 0) /
+      survivorSource.length;
+    const survivorEquity = baseParams.capitalUsd * survivorAvgScale;
+
+    if (unbiasedNetEquity > peakUnbiased) peakUnbiased = unbiasedNetEquity;
+    const dd = peakUnbiased > 0 ? ((peakUnbiased - unbiasedNetEquity) / peakUnbiased) * 100 : 0;
+    if (dd > weightedMaxDrawdownPct) weightedMaxDrawdownPct = dd;
+
+    combinedEquityCurve.push({
+      index: idx,
+      iso: longestRun.result.equityCurve[idx]?.iso ?? '',
+      unbiasedNetEquity,
+      unbiasedGrossEquity,
+      survivorEquity,
+      drawdownPct: dd,
+    });
+  }
+
+  return {
+    strategy: baseParams.strategy,
+    poolCount: runs.length,
+    distressedCount: distressedRuns.length,
+    distressedRatePct: (distressedRuns.length / runs.length) * 100,
+    unbiasedGrossReturnPct,
+    unbiasedNetReturnPct,
+    survivorOnlyNetReturnPct,
+    survivorshipBiasGapPct,
+    totalCostDragUsd,
+    totalFeeDragUsd,
+    totalSlippageDragUsd,
+    weightedMaxDrawdownPct,
+    runs,
+    combinedEquityCurve,
+  };
+}

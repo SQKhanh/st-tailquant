@@ -1,0 +1,263 @@
+export interface OhlcvBar {
+  timestamp: number; // unix seconds
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface SolanaPoolSummary {
+  address: string;
+  name: string;
+  dex: string;
+  baseMint: string;
+  quoteMint: string;
+  baseSymbol: string;
+  quoteSymbol: string;
+  basePriceUsd: number;
+  quotePriceUsd: number;
+  reserveUsd: number;
+  volume24hUsd: number;
+  volume1hUsd: number;
+  priceChange24hPct: number;
+  priceChange1hPct: number;
+  buys24h: number;
+  sells24h: number;
+  poolCreatedAt: string | null;
+  feeTierBps: number;
+  isAnomalyFlagged: boolean;
+  anomalyReason?: string;
+  category?: 'bluechip' | 'trending' | 'new_longtail';
+}
+
+export type BacktestStrategyId = 'ema_breakout' | 'zscore_reversion' | 'volume_regime';
+
+export interface BacktestParams {
+  strategy: BacktestStrategyId;
+  capitalUsd: number;
+  positionPct: number; // 1..100
+  feeBps: number; // e.g. 25 bps per side
+  stopLossPct: number; // e.g. 8%
+  poolReserveUsd: number;
+  timeframeSeconds?: number;
+}
+
+export interface BacktestTrade {
+  id: number;
+  poolAddress?: string;
+  poolName?: string;
+  entryTimestamp: number;
+  exitTimestamp: number;
+  entryIso: string;
+  exitIso: string;
+  entryPrice: number;
+  exitPrice: number;
+  sizeUsd: number;
+  grossPnlUsd: number;
+  feeUsd: number;
+  slippageUsd: number;
+  netPnlUsd: number;
+  netReturnPct: number;
+  exitReason: 'signal' | 'stop_loss' | 'end_of_window';
+  barsHeld: number;
+}
+
+export interface EquityPoint {
+  timestamp: number;
+  iso: string;
+  price: number;
+  grossEquity: number;
+  netEquity: number;
+  drawdownPct: number;
+}
+
+export interface BacktestResult {
+  poolAddress: string;
+  poolName: string;
+  strategy: BacktestStrategyId;
+  barCount: number;
+  startTimestamp: number;
+  endTimestamp: number;
+  underlyingReturnPct: number;
+  underlyingMaxDrawdownPct: number;
+  grossPnlUsd: number;
+  grossReturnPct: number;
+  feeDragUsd: number;
+  slippageDragUsd: number;
+  totalCostDragUsd: number;
+  netPnlUsd: number;
+  netReturnPct: number;
+  maxDrawdownPct: number;
+  sharpeRatio: number;
+  sortinoRatio: number;
+  winRatePct: number;
+  profitFactor: number;
+  tradeCount: number;
+  isDistressedPool: boolean;
+  equityCurve: EquityPoint[];
+  trades: BacktestTrade[];
+}
+
+export interface BasketPoolRun {
+  poolAddress: string;
+  poolName: string;
+  dex: string;
+  category: 'bluechip' | 'trending' | 'new_longtail';
+  reserveUsd: number;
+  volume24hUsd: number;
+  underlyingReturnPct: number;
+  underlyingMaxDrawdownPct: number;
+  grossReturnPct: number;
+  costDragPct: number;
+  netReturnPct: number;
+  maxDrawdownPct: number;
+  tradeCount: number;
+  isDistressed: boolean;
+  result: BacktestResult;
+}
+
+export interface BasketBacktestResult {
+  strategy: BacktestStrategyId;
+  poolCount: number;
+  distressedCount: number;
+  distressedRatePct: number;
+  unbiasedGrossReturnPct: number;
+  unbiasedNetReturnPct: number;
+  survivorOnlyNetReturnPct: number;
+  survivorshipBiasGapPct: number;
+  totalCostDragUsd: number;
+  totalFeeDragUsd: number;
+  totalSlippageDragUsd: number;
+  weightedMaxDrawdownPct: number;
+  runs: BasketPoolRun[];
+  combinedEquityCurve: Array<{
+    index: number;
+    iso: string;
+    unbiasedNetEquity: number;
+    unbiasedGrossEquity: number;
+    survivorEquity: number;
+    drawdownPct: number;
+  }>;
+}
+
+export interface IlCurvePoint {
+  priceRatio: number;
+  cpmmIlPct: number;
+  clmmIlPct: number;
+  hodlReturnPct: number;
+  cpmmTotalVsInitialPct: number;
+  clmmTotalVsInitialPct: number;
+}
+
+export interface LpPoolEvaluation {
+  poolAddress: string;
+  poolName: string;
+  dex: string;
+  feeTierBps: number;
+  reserveUsd: number;
+  volume24hUsd: number;
+  isAnomalyFlagged: boolean;
+  anomalyReason?: string;
+  fullRangeFeeAprPct: number;
+  clmmEfficiencyMultiplier: number;
+  timeInRangeProbPct: number;
+  effectiveRangeFeeAprPct: number;
+  expectedFeeReturnHorizonPct: number;
+  expectedCpmmIlHorizonPct: number;
+  expectedClmmIlHorizonPct: number;
+  netCpmmEdgeVsHodlPct: number;
+  netClmmEdgeVsHodlPct: number;
+  projectedNetUsd: number;
+}
+
+export interface SlippageTierPoint {
+  orderUsd: number;
+  inputAmountUi: number;
+  expectedOutUi: number;
+  jupiterOutUi: number;
+  effectivePrice: number;
+  referencePrice: number;
+  slippageBps: number;
+  hiddenCostUsd: number;
+  jupiterPriceImpactPct: number;
+  routeLabels: string[];
+  error?: string;
+}
+
+export interface TradePrint {
+  txHash: string;
+  timestamp: string;
+  trader: string;
+  kind: 'buy' | 'sell';
+  volumeUsd: number;
+  priceUsd: number;
+  isAnomalous: boolean;
+}
+
+export interface TradeFlowSummary {
+  totalTrades: number;
+  buyCount: number;
+  sellCount: number;
+  buyVolumeUsd: number;
+  sellVolumeUsd: number;
+  totalVolumeUsd: number;
+  orderFlowImbalance: number; // -1 to +1
+  buyVwapUsd: number;
+  sellVwapUsd: number;
+  vwapSpreadBps: number;
+  medianTradeUsd: number;
+  p95TradeUsd: number;
+  whaleSharePct: number;
+  anomalousCount: number;
+  recentPrints: TradePrint[];
+}
+
+export interface TokenizedStockRow {
+  id: string;
+  symbol: string;
+  name: string;
+  image: string;
+  priceUsd: number;
+  marketCapUsd: number;
+  volume24hUsd: number;
+  change24hPct: number;
+  solanaMint?: string;
+  solanaOnchainPriceUsd?: number;
+  solanaPoolReserveUsd?: number;
+  premiumBps?: number;
+}
+
+export interface WalletHoldingRisk {
+  mint: string;
+  symbol: string;
+  name: string;
+  uiAmount: number;
+  priceUsd: number;
+  valueUsd: number;
+  weightPct: number;
+  bucket: 'SOL' | 'STABLE' | 'RWA' | 'LONG_TAIL';
+  poolReserveUsd: number | null;
+  exitImpactPct: number | null;
+  liquidityFlag: 'DEEP' | 'MODERATE' | 'THIN_EXIT' | 'UNPRICED';
+  mintAuthorityActive: boolean | null;
+  freezeAuthorityActive: boolean | null;
+}
+
+export interface WalletRiskReport {
+  address: string;
+  solBalance: number;
+  totalValueUsd: number;
+  pricedTokenCount: number;
+  unpricedTokenCount: number;
+  hhiIndex: number; // 0..10000
+  concentrationRegime: 'DIVERSIFIED' | 'MODERATE' | 'CONCENTRATED' | 'CRITICAL';
+  buckets: {
+    solPct: number;
+    stablePct: number;
+    rwaPct: number;
+    longTailPct: number;
+  };
+  thinExitCount: number;
+  holdings: WalletHoldingRisk[];
+}
