@@ -1,0 +1,47 @@
+export function fmtNum(n: number, decimals = 2): string {
+  if (!Number.isFinite(n)) return '0';
+  const threshold = 0.5 * 10 ** -decimals;
+  const clean = Math.abs(n) < threshold ? 0 : n;
+  return clean.toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+export function fmtUsd(n: number, compact = false): string {
+  if (!Number.isFinite(n)) return '$0.00';
+  const clean = Math.abs(n) < 0.005 ? 0 : n;
+  const abs = Math.abs(clean);
+  const sign = clean < 0 ? '-' : '';
+  if (compact) {
+    if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+    if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)}M`;
+    if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(1)}K`;
+  }
+  return `${sign}$${abs.toLocaleString('en-US', {
+    minimumFractionDigits: abs > 0 && abs < 1 ? 4 : 2,
+    maximumFractionDigits: abs > 0 && abs < 1 ? 4 : 2,
+  })}`;
+}
+
+export function fmtPct(n: number, showSign = true): string {
+  if (!Number.isFinite(n)) return '0.00%';
+  const clean = Math.abs(n) < 0.005 ? 0 : n;
+  if (clean === 0) return '0.00%';
+  const sign = showSign && clean > 0 ? '+' : '';
+  return `${sign}${clean.toFixed(2)}%`;
+}
+
+export function fmtPrice(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '$0.00';
+  if (n >= 100) return `$${n.toFixed(2)}`;
+  if (n >= 1) return `$${n.toFixed(4)}`;
+  if (n >= 0.001) return `$${n.toFixed(6)}`;
+  return `$${n.toExponential(3)}`;
+}
+
+export function shortAddr(addr: string, head = 4, tail = 4): string {
+  if (!addr) return '';
+  if (addr.length <= head + tail + 3) return addr;
+  return `${addr.slice(0, head)}...${addr.slice(-tail)}`;
+}

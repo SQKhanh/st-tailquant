@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start -p 3002",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:arch": "npm run lint && npx depcruise src --config .dependency-cruiser.cjs && npx tsc --noEmit && npm test"
   },
   "dependencies": {
     "@floating-ui/react": "^0.27.20",
@@ -23,6 +24,7 @@
     "@types/node": "^22.10.2",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "dependency-cruiser": "^18.9.1",
     "eslint": "^9.39.0",
     "eslint-config-next": "^16.5.1",
     "tailwindcss": "^4.3.5",

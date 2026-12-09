@@ -1142,7 +1142,8 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
     };
 
     const md = buildExecutiveBriefMarkdown(sample);
-    expect(md).toContain('# TailQuant v6.1 — Executive Quantitative Risk Memo');
+    expect(md).toContain('# TailQuant v7.0 — Executive Quantitative Risk Memo');
+    expect(md).not.toContain('-0.00%');
     expect(md).toContain('Data provided by CoinGecko API');
     expect(md).toContain('Proof 1');
     expect(md).toContain('Proof 2');
