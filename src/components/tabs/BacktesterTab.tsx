@@ -537,7 +537,7 @@ export function BacktesterTab({
           <KpiCard
             label="Win Rate / Trades"
             value={`${single.winRatePct.toFixed(1)}%`}
-            sub={`${single.tradeCount} trades · PF ${fmtNum(single.profitFactor)}`}
+            sub={`${single.tradeCount} ${single.tradeCount === 1 ? 'trade' : 'trades'} · PF ${fmtNum(single.profitFactor)}`}
             tone="slate"
           />
         </div>
@@ -561,9 +561,11 @@ export function BacktesterTab({
             label="Survivorship Bias Gap"
             value={fmtPct(basket.survivorshipBiasGapPct)}
             sub={
-              basket.survivorshipBiasGapPct > 0
-                ? 'Survivor bias overstates net return'
-                : 'Volatile distressed tail drove skew (check DD)'
+              basket.distressedCount >= basket.poolCount
+                ? `All ${basket.poolCount} pools distressed (0 survivors)`
+                : basket.survivorshipBiasGapPct > 0
+                  ? 'Survivor bias overstates net return'
+                  : 'Volatile distressed tail drove skew (check DD)'
             }
             tone={basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
           />
