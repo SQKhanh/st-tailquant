@@ -1,3 +1,10 @@
+export type {
+  SlippageTierPoint,
+  TradePrint,
+  TokenizedStockRow,
+  RawDerivativeTicker,
+} from '../shared/types';
+
 export interface DerivativesTickerRow {
   market: string;
   symbol: string;
@@ -26,31 +33,6 @@ export interface DerivativesDivergenceReport {
   tickers: DerivativesTickerRow[];
 }
 
-export interface SlippageTierPoint {
-  orderUsd: number;
-  inputAmountUi: number;
-  expectedOutUi: number;
-  jupiterOutUi: number;
-  effectivePrice: number;
-  referencePrice: number;
-  slippageBps: number;
-  crossVenueBasisBps?: number;
-  hiddenCostUsd: number;
-  jupiterPriceImpactPct: number;
-  routeLabels: string[];
-  error?: string;
-}
-
-export interface TradePrint {
-  txHash: string;
-  timestamp: string;
-  trader: string;
-  kind: 'buy' | 'sell';
-  volumeUsd: number;
-  priceUsd: number;
-  isAnomalous: boolean;
-}
-
 export interface TradeFlowSummary {
   totalTrades: number;
   buyCount: number;
@@ -66,25 +48,7 @@ export interface TradeFlowSummary {
   p95TradeUsd: number;
   whaleSharePct: number;
   anomalousCount: number;
-  recentPrints: TradePrint[];
-}
-
-export interface TokenizedStockRow {
-  id: string;
-  symbol: string;
-  name: string;
-  image: string;
-  priceUsd: number;
-  marketCapUsd: number;
-  volume24hUsd: number;
-  change24hPct: number;
-  solanaMint?: string;
-  solanaOnchainPriceUsd?: number;
-  solanaPoolReserveUsd?: number;
-  premiumBps?: number;
-  estimatedRoundTripCostBps?: number;
-  netArbSpreadBps?: number;
-  isExecutableArb?: boolean;
+  recentPrints: import('../shared/types').TradePrint[];
 }
 
 export interface ExecutionPacingSummary {

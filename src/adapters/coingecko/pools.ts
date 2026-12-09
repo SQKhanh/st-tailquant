@@ -1,0 +1,118 @@
+import { sortAndCleanOhlcv } from '@/domain/shared/ohlcv';
+import { PRESET_POOLS } from '@/domain/shared/presets';
+import type { OhlcvBar, TradePrint } from '@/domain/shared/types';
+import { withTtlCache } from '../cache';
+import { cgFetch, mapRawPool, type RawPool } from './client';
+
+export async function getPoolDetails(poolAddress: string) {
+  return withTtlCache(`pool:${poolAddress}`, 60_000, async () => {
+    const res = await cgFetch<{ data: RawPool }>(
+      `/onchain/networks/solana/pools/${poolAddress}?include=base_token,quote_token,dex`
+    );
+    return mapRawPool(res.data);
+  });
+}
+
+export async function getPoolOhlcv(
+  poolAddress: string,
+  timeframe: 'day' | 'hour' | 'minute' = 'hour',
+  aggregate = 1,
+  limit = 168
+) {
+  const key = `ohlcv:${poolAddress}:${timeframe}:${aggregate}:${limit}`;
+  return withTtlCache(key, 60_000, async () => {
+    const res = await cgFetch<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
+      `/onchain/networks/solana/pools/${poolAddress}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}`
+    );
+    const list = res.data?.attributes?.ohlcv_list || [];
+    const bars: OhlcvBar[] = list.map((row) => ({
+      timestamp: Number(row[0]),
+      open: Number(row[1]),
+      high: Number(row[2]),
+      low: Number(row[3]),
+      close: Number(row[4]),
+      volume: Number(row[5] || 0),
+    }));
+    return sortAndCleanOhlcv(bars);
+  });
+}
+
+export async function getSolanaPoolsDiscovery() {
+  return withTtlCache('pools:discovery:v2', 60_000, async () => {
+    const [trendingRes, newRes, microRes, bluechipMulti] = await Promise.all([
+      cgFetch<{ data: RawPool[] }>(
+        '/onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1'
+      ),
+      cgFetch<{ data: RawPool[] }>('/onchain/networks/solana/new_pools?page=1'),
+      cgFetch<{ data: RawPool[] }>(
+        '/onchain/pools/megafilter?networks=solana&reserve_in_usd_min=2500&reserve_in_usd_max=80000&h24_volume_usd_min=5000&sort=h24_volume_usd_desc&page=1'
+      ).catch(() => ({ data: [] as RawPool[] })),
+      cgFetch<{ data: RawPool[] }>(
+        `/onchain/networks/solana/pools/multi/${PRESET_POOLS.map((p) => p.address).join(',')}`
+      ).catch(() => ({ data: [] as RawPool[] })),
+    ]);
+
+    return {
+      bluechips: (bluechipMulti.data || []).map((p) => mapRawPool(p, 'bluechip')),
+      trending: (trendingRes.data || []).map((p) => mapRawPool(p, 'trending')).filter((p) => !p.isAnomalyFlagged),
+      newPools: (newRes.data || []).map((p) => mapRawPool(p, 'new_longtail')).filter((p) => !p.isAnomalyFlagged),
+      microLongTail: (microRes.data || []).map((p) => mapRawPool(p, 'new_longtail')).filter((p) => !p.isAnomalyFlagged),
+    };
+  });
+}
+
+export async function searchSolanaPools(query: string) {
+  const clean = query.trim();
+  return withTtlCache(`search:${clean.toLowerCase()}`, 45_000, async () => {
+    const res = await cgFetch<{ data: RawPool[] }>(
+      `/onchain/search/pools?query=${encodeURIComponent(clean)}&network=solana`
+    );
+    return (res.data || []).map((p) => mapRawPool(p));
+  });
+}
+
+export async function getTokenPools(mint: string) {
+  return withTtlCache(`tokpools:${mint}`, 60_000, async () => {
+    const res = await cgFetch<{ data: RawPool[] }>(
+      `/onchain/networks/solana/tokens/${mint}/pools?sort=h24_volume_usd_liquidity_desc&page=1`
+    );
+    return (res.data || []).map((p) => mapRawPool(p));
+  });
+}
+
+export async function getPoolTrades(poolAddress: string, minUsd = 100) {
+  return withTtlCache(`trades:${poolAddress}:${minUsd}`, 45_000, async () => {
+    const res = await cgFetch<{
+      data: Array<{
+        attributes: {
+          tx_hash: string;
+          block_timestamp: string;
+          tx_from_address: string;
+          kind: 'buy' | 'sell';
+          volume_in_usd: string;
+          price_from_in_usd: string;
+          price_to_in_usd: string;
+          is_anomalous?: boolean;
+        };
+      }>;
+    }>(
+      `/onchain/networks/solana/pools/${poolAddress}/trades?trade_volume_in_usd_greater_than=${minUsd}`
+    );
+
+    const prints: TradePrint[] = (res.data || []).map((item) => {
+      const a = item.attributes;
+      const pFrom = Number(a.price_from_in_usd || 0);
+      const pTo = Number(a.price_to_in_usd || 0);
+      return {
+        txHash: a.tx_hash,
+        timestamp: a.block_timestamp,
+        trader: a.tx_from_address,
+        kind: a.kind === 'buy' ? 'buy' : 'sell',
+        volumeUsd: Number(a.volume_in_usd || 0) || 0,
+        priceUsd: a.kind === 'buy' ? pTo || pFrom : pFrom || pTo,
+        isAnomalous: Boolean(a.is_anomalous),
+      };
+    });
+    return prints;
+  });
+}

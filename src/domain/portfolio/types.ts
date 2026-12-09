@@ -1,3 +1,5 @@
+export type { WalletPnlTokenStat, WalletHistoricalPnlSummary } from '../shared/types';
+
 export interface WalletStressScenario {
   id: string;
   label: string;
@@ -24,29 +26,6 @@ export interface WalletHoldingRisk {
   liquidityFlag: 'DEEP' | 'MODERATE' | 'THIN_EXIT' | 'SETTLEMENT' | 'UNPRICED';
   mintAuthorityActive: boolean | null;
   freezeAuthorityActive: boolean | null;
-}
-
-export interface WalletPnlTokenStat {
-  network: string;
-  address: string;
-  symbol: string;
-  name: string;
-  realizedPnlUsd: number;
-  unrealizedPnlUsd: number | null;
-  avgBuyPriceUsd: number | null;
-  avgSellPriceUsd: number | null;
-  buyCount: number;
-  sellCount: number;
-  totalBuyUsd: number;
-  totalSellUsd: number;
-}
-
-export interface WalletHistoricalPnlSummary {
-  walletAddress: string;
-  totalRealizedPnlUsd: number;
-  totalUnrealizedPnlUsd: number;
-  totalTokensTraded: number;
-  tokenStats: WalletPnlTokenStat[];
 }
 
 export interface WalletRiskReport {
