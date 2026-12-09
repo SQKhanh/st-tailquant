@@ -7,6 +7,13 @@ import {
   getSolanaPoolsDiscovery,
 } from '@/lib/coingecko';
 import { PRESET_POOLS } from '@/lib/presets';
+import {
+  checkRateLimit,
+  clampNumber,
+  getClientIpKey,
+  isValidBase58,
+  sanitizeErrorMessage,
+} from '@/lib/security';
 import type { BacktestStrategyId, OhlcvBar, SolanaPoolSummary } from '@/lib/types';
 
 function parseStrategy(val: string | null): BacktestStrategyId {
@@ -16,13 +23,28 @@ function parseStrategy(val: string | null): BacktestStrategyId {
 
 export async function GET(req: NextRequest) {
   try {
+    const rl = checkRateLimit(`bt:${getClientIpKey(req)}`, 120, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded — please retry shortly' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
+
     const sp = req.nextUrl.searchParams;
     const mode = sp.get('mode') === 'basket' ? 'basket' : 'single';
-    const pool = sp.get('pool') || PRESET_POOLS[0].address;
+    const rawPool = sp.get('pool')?.trim() || PRESET_POOLS[0].address;
+    if (mode === 'single' && !isValidBase58(rawPool)) {
+      return NextResponse.json({ error: 'Invalid base58 pool address' }, { status: 400 });
+    }
     const strategy = parseStrategy(sp.get('strategy'));
     const rawTf = sp.get('timeframe');
     const timeframe: 'day' | 'hour' | 'minute' =
-      rawTf === 'day' ? 'day' : rawTf === 'minute' ? 'minute' : 'hour';
+      rawTf === 'day' || rawTf === 'hour' || rawTf === 'minute'
+        ? rawTf
+        : mode === 'basket'
+          ? 'day'
+          : 'hour';
     const aggregate = timeframe === 'minute' ? 15 : 1;
     const limit = timeframe === 'day' ? 90 : timeframe === 'minute' ? 96 : 168;
     const timeframeSeconds =
@@ -30,11 +52,11 @@ export async function GET(req: NextRequest) {
     const timeframeLabel =
       timeframe === 'day' ? '1d (90d)' : timeframe === 'minute' ? '15m (24h)' : '1h (7d)';
 
-    const capitalUsd = Math.min(10_000_000, Math.max(100, Number(sp.get('capitalUsd') || 10_000)));
-    const positionPct = Math.min(100, Math.max(5, Number(sp.get('positionPct') || 50)));
-    const feeBps = Math.min(500, Math.max(0, Number(sp.get('feeBps') || 25)));
-    const stopLossPct = Math.min(80, Math.max(1, Number(sp.get('stopLossPct') || 8)));
-    const slippageMultiplier = Math.min(5, Math.max(1, Number(sp.get('stressMultiplier') || 1)));
+    const capitalUsd = clampNumber(sp.get('capitalUsd'), 100, 10_000_000, 10_000);
+    const positionPct = clampNumber(sp.get('positionPct'), 5, 100, 50);
+    const feeBps = clampNumber(sp.get('feeBps'), 0, 500, 25);
+    const stopLossPct = clampNumber(sp.get('stopLossPct'), 1, 80, 8);
+    const slippageMultiplier = clampNumber(sp.get('stressMultiplier'), 1, 5, 1);
 
     if (mode === 'basket') {
       const [discovery, deadCohortRes] = await Promise.all([
@@ -44,8 +66,7 @@ export async function GET(req: NextRequest) {
         })),
       ]);
 
-      // Build an 8-asset Survivorship-Bias-Free Cohort:
-      // 3 healthy surviving blue-chips + 2 live trending/micro pools + up to 4 dead/delisted/collapsed CoinGecko inactive-source assets
+      // Construct Unbiased Cohort: 4 healthy surviving bluechips/active pools + 4 CoinGecko delisted/collapsed tokens
       const liveCandidates: Array<{ pool: SolanaPoolSummary; targetBucket: string }> = [];
       const seen = new Set<string>();
       const pushUnique = (list: SolanaPoolSummary[], maxCount: number, targetBucket: string) => {
@@ -63,9 +84,8 @@ export async function GET(req: NextRequest) {
         }
       };
 
-      pushUnique(discovery.data.bluechips, 3, 'bluechip');
+      pushUnique(discovery.data.bluechips, 4, 'bluechip');
       pushUnique(discovery.data.trending, 2, 'trending');
-      pushUnique(discovery.data.newPools, 1, 'new_longtail');
 
       const ohlcvSettled = await Promise.allSettled(
         liveCandidates.map(async (c) => {
@@ -76,8 +96,8 @@ export async function GET(req: NextRequest) {
       );
 
       const entries: Array<{ pool: SolanaPoolSummary; bars: OhlcvBar[] }> = [];
-      const bucketCount: Record<string, number> = { bluechip: 0, trending: 0, new_longtail: 0 };
-      const maxPerBucket: Record<string, number> = { bluechip: 3, trending: 1, new_longtail: 1 };
+      const bucketCount: Record<string, number> = { bluechip: 0, trending: 0 };
+      const maxPerBucket: Record<string, number> = { bluechip: 3, trending: 1 };
       for (let i = 0; i < liveCandidates.length; i++) {
         const res = ohlcvSettled[i];
         const bucket = liveCandidates[i].targetBucket;
@@ -91,7 +111,7 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      // Append verified dead/delisted & collapsed tokens (up to 4) with include_inactive_source=true
+      // Append verified dead/delisted & drawdown-collapsed tokens (up to 4) via include_inactive_source=true
       let deadAdded = 0;
       for (const deadEntry of deadCohortRes.data.entries) {
         if (deadAdded >= 4) break;
@@ -124,20 +144,21 @@ export async function GET(req: NextRequest) {
           source: 'CoinGecko Analyst API (Live + Dead/Inactive Historical Source)',
           endpoints: [
             `/coins/list?status=inactive&include_platform=true (${deadCohortRes.data.totalInactiveSolana.toLocaleString()} Solana delisted coins)`,
-            `/onchain/networks/solana/tokens/{mint}/ohlcv/{timeframe}?include_inactive_source=true`,
+            `/onchain/networks/solana/tokens/{mint}/ohlcv/${timeframe}?include_inactive_source=true`,
             `/onchain/networks/solana/trending_pools`,
             `/onchain/networks/solana/pools/{pool}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}`,
           ],
           poolsTested: entries.length,
           cached: discovery.cached,
           ageSeconds: discovery.ageSeconds,
+          fetchedAtMs: Date.now(),
         },
       });
     }
 
     const [poolRes, ohlcvRes] = await Promise.all([
-      getPoolDetails(pool),
-      getPoolOhlcv(pool, timeframe, aggregate, limit),
+      getPoolDetails(rawPool),
+      getPoolOhlcv(rawPool, timeframe, aggregate, limit),
     ]);
 
     const poolInfo = poolRes.data;
@@ -178,18 +199,19 @@ export async function GET(req: NextRequest) {
       provenance: {
         source: 'CoinGecko Analyst API',
         endpoints: [
-          `/onchain/networks/solana/pools/${pool}`,
-          `/onchain/networks/solana/pools/${pool}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}`,
+          `/onchain/networks/solana/pools/${rawPool}`,
+          `/onchain/networks/solana/pools/${rawPool}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}`,
         ],
         barCount: bars.length,
         cached: ohlcvRes.cached,
         stale: ohlcvRes.stale,
         ageSeconds: ohlcvRes.ageSeconds,
+        fetchedAtMs: Date.now(),
       },
     });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Backtest execution error' },
+      { error: sanitizeErrorMessage(err, 'Backtest execution failed') },
       { status: 500 }
     );
   }

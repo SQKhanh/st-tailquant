@@ -586,12 +586,12 @@ export function ExecutionFrontierChart({
 }) {
   if (!rows || rows.length === 0) return null;
 
-  const width = 620;
-  const height = 180;
-  const padL = 56;
-  const padR = 20;
-  const padT = 18;
-  const padB = 34;
+  const width = 660;
+  const height = 236;
+  const padL = 62;
+  const padR = 24;
+  const padT = 28;
+  const padB = 42;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
@@ -602,27 +602,55 @@ export function ExecutionFrontierChart({
     0,
   ]);
   const rawMin = Math.min(...allVals);
-  const rawMax = Math.max(25, ...allVals);
-  const pad = Math.max(10, (rawMax - rawMin) * 0.12);
-  const minY = rawMin < 0 ? rawMin - pad : 0;
-  const maxY = rawMax + pad;
+  const rawMax = Math.max(30, ...allVals);
+  const span = Math.max(20, rawMax - rawMin);
+  const pad = span * 0.22;
+  const minY = rawMin - pad * 0.65;
+  const maxY = rawMax + pad * 0.85;
   const yRange = Math.max(1, maxY - minY);
 
-  const yAt = (usd: number) => padT + (1 - (usd - minY) / yRange) * plotH;
+  const yAt = (usd: number) =>
+    Math.max(padT, Math.min(padT + plotH, padT + (1 - (usd - minY) / yRange) * plotH));
   const baseline1Clip = rows[0]?.totalSlippageCostUsd ?? 0;
+  const yBaseline = yAt(baseline1Clip);
 
   return (
     <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-slate-300">
-          Almgren-Chriss Execution Frontier: Guaranteed Impact ($) vs 90% Drift Cone
+        <span className="font-medium text-slate-200">
+          Almgren-Chriss Execution Frontier: Expected Impact vs 90% Price-Drift Cone
         </span>
-        <span className="font-mono-num text-[11px] text-cyan-300">
-          1h Realized σ: {hourlyVolPct.toFixed(2)}%
-        </span>
+        <div className="flex flex-wrap items-center gap-3 font-mono-num text-[11px]">
+          <span className="inline-flex items-center gap-1.5 text-amber-400">
+            <span className="h-0.5 w-3 border-t-2 border-dashed border-amber-400" />
+            1-Clip: {fmtUsd(baseline1Clip)}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-cyan-300">
+            <span className="h-2.5 w-2.5 rounded-sm border border-cyan-400/50 bg-cyan-400/20" />
+            90% Drift (1h σ {hourlyVolPct.toFixed(2)}%)
+          </span>
+        </div>
       </div>
 
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
+      {/* Crisp Mobile Summary Strip (< sm) so small screens never squint at SVG text */}
+      <div className="mb-2 grid grid-cols-2 gap-1.5 sm:hidden">
+        {rows.map((r) => (
+          <div
+            key={r.clips}
+            className="flex items-center justify-between rounded border border-slate-800 bg-[#111827] px-2 py-1 font-mono-num text-[11px]"
+          >
+            <span className="text-slate-300">
+              {r.clips}× ({r.scheduleDurationHours === 0 ? 'Now' : `${r.scheduleDurationHours}h`})
+            </span>
+            <span className="text-emerald-400">
+              {fmtUsd(r.totalSlippageCostUsd, true)}
+              {r.almgrenDrift90Usd > 0 ? ` ±${fmtUsd(r.almgrenDrift90Usd, true)}` : ''}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full select-none">
         {[0, 0.25, 0.5, 0.75, 1].map((t) => {
           const val = minY + t * yRange;
           const y = yAt(val);
@@ -631,9 +659,9 @@ export function ExecutionFrontierChart({
               <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#1e293b" strokeWidth="1" />
               <text
                 x={padL - 8}
-                y={y + 3}
+                y={y + 3.5}
                 textAnchor="end"
-                className="fill-slate-500 font-mono-num text-[10px]"
+                className="fill-slate-400 font-mono-num text-[11px]"
               >
                 {val < 0 ? `-${fmtUsd(Math.abs(val), true)}` : fmtUsd(val, true)}
               </text>
@@ -641,8 +669,8 @@ export function ExecutionFrontierChart({
           );
         })}
 
-        {/* Zero net-shortfall line if negative drift best-case reaches below 0 */}
-        {minY < 0 && (
+        {/* Zero shortfall dashed line when favorable drift offsets cost */}
+        {minY < 0 && maxY > 0 && (
           <line
             x1={padL}
             x2={width - padR}
@@ -653,73 +681,102 @@ export function ExecutionFrontierChart({
           />
         )}
 
-        {/* 1-Clip immediate baseline reference */}
+        {/* 1-Clip immediate baseline reference (drawn BEFORE data dots/pills) */}
         <line
           x1={padL}
           x2={width - padR}
-          y1={yAt(baseline1Clip)}
-          y2={yAt(baseline1Clip)}
+          y1={yBaseline}
+          y2={yBaseline}
           stroke="#f59e0b"
           strokeWidth="1.2"
           strokeDasharray="5 4"
         />
 
+        {/* Layer 1: Drift cone intervals */}
         {rows.map((r, idx) => {
           const cx = padL + ((idx + 0.5) / rows.length) * plotW;
           const yTop = yAt(r.worstCase90CostUsd);
           const yBot = yAt(r.bestCase90CostUsd);
+          const coneW = Math.min(48, (plotW / rows.length) * 0.36);
+          if (r.almgrenDrift90Usd <= 0) return null;
+          return (
+            <g key={`cone-${r.clips}`}>
+              <rect
+                x={cx - coneW / 2}
+                y={Math.min(yTop, yBot)}
+                width={coneW}
+                height={Math.max(4, Math.abs(yBot - yTop))}
+                rx="4"
+                fill="rgba(34, 211, 238, 0.14)"
+                stroke="#06b6d4"
+                strokeOpacity="0.48"
+                strokeWidth="1"
+              />
+              <line
+                x1={cx - coneW * 0.35}
+                x2={cx + coneW * 0.35}
+                y1={yTop}
+                y2={yTop}
+                stroke="#22d3ee"
+                strokeWidth="1.5"
+              />
+              <line
+                x1={cx - coneW * 0.35}
+                x2={cx + coneW * 0.35}
+                y1={yBot}
+                y2={yBot}
+                stroke="#22d3ee"
+                strokeOpacity="0.65"
+                strokeWidth="1.2"
+              />
+            </g>
+          );
+        })}
+
+        {/* Layer 2: Dots & Opaque Dark Pill Badges (Zero line strike-through guaranteed) */}
+        {rows.map((r, idx) => {
+          const cx = padL + ((idx + 0.5) / rows.length) * plotW;
           const yExp = yAt(r.totalSlippageCostUsd);
-          const coneW = Math.min(44, (plotW / rows.length) * 0.36);
+          const nearBaseline = Math.abs(yExp - yBaseline) < 22 && r.clips > 1;
+          const labelY = nearBaseline ? Math.min(padT + plotH - 12, yExp + 20) : Math.max(padT + 10, yExp - 18);
+          const costStr = fmtUsd(r.totalSlippageCostUsd, true);
+          const pillW = Math.max(46, costStr.length * 7.2 + 12);
 
           return (
-            <g key={r.clips}>
-              {/* 90% Price-Drift Cone vertical bar */}
-              {r.almgrenDrift90Usd > 0 && (
-                <>
-                  <rect
-                    x={cx - coneW / 2}
-                    y={Math.min(yTop, yBot)}
-                    width={coneW}
-                    height={Math.max(4, Math.abs(yBot - yTop))}
-                    rx="4"
-                    fill="rgba(34, 211, 238, 0.14)"
-                    stroke="#06b6d4"
-                    strokeOpacity="0.45"
-                    strokeWidth="1"
-                  />
-                  <line
-                    x1={cx - coneW * 0.35}
-                    x2={cx + coneW * 0.35}
-                    y1={yTop}
-                    y2={yTop}
-                    stroke="#22d3ee"
-                    strokeWidth="1.4"
-                  />
-                </>
-              )}
-
-              {/* Deterministic Jupiter slippage cost dot */}
+            <g key={`pt-${r.clips}`}>
               <circle
                 cx={cx}
                 cy={yExp}
-                r="5"
+                r="5.5"
                 fill={r.clips === 1 ? '#f59e0b' : '#10b981'}
                 stroke="#090d16"
-                strokeWidth="1.5"
+                strokeWidth="2"
+              />
+              <rect
+                x={cx - pillW / 2}
+                y={labelY - 10}
+                width={pillW}
+                height={16}
+                rx="4"
+                fill="#090d16"
+                fillOpacity="0.96"
+                stroke={r.clips === 1 ? '#f59e0b' : '#334155'}
+                strokeOpacity="0.7"
+                strokeWidth="1"
               />
               <text
                 x={cx}
-                y={yExp - 9}
+                y={labelY + 1.5}
                 textAnchor="middle"
-                className="fill-slate-200 font-mono-num text-[10px]"
+                className="fill-slate-100 font-mono-num text-[10.5px] font-semibold"
               >
-                {fmtUsd(r.totalSlippageCostUsd, true)}
+                {costStr}
               </text>
               <text
                 x={cx}
                 y={height - 12}
                 textAnchor="middle"
-                className="fill-slate-400 font-mono-num text-[10px]"
+                className="fill-slate-300 font-mono-num text-[11px]"
               >
                 {r.clips}× ({r.scheduleDurationHours === 0 ? 'Now' : `${r.scheduleDurationHours}h`})
               </text>

@@ -6,16 +6,38 @@ import {
   evaluateLpPools,
 } from '@/lib/lp-math';
 import { PRESET_TOKENS } from '@/lib/presets';
+import {
+  checkRateLimit,
+  clampNumber,
+  getClientIpKey,
+  isValidBase58,
+  sanitizeErrorMessage,
+} from '@/lib/security';
 
 export async function GET(req: NextRequest) {
   try {
-    const sp = req.nextUrl.searchParams;
-    const mint = sp.get('mint') || PRESET_TOKENS[0].mint;
-    const capitalUsd = Math.min(10_000_000, Math.max(100, Number(sp.get('capitalUsd') || 10_000)));
-    const horizonDays = Math.min(365, Math.max(1, Number(sp.get('horizonDays') || 30)));
+    const rl = checkRateLimit(`lp:${getClientIpKey(req)}`, 120, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded — please retry shortly' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
 
-    const lowerPct = Math.min(-1, Math.max(-90, Number(sp.get('lowerPct') || -15)));
-    const upperPct = Math.min(400, Math.max(1, Number(sp.get('upperPct') || 20)));
+    const sp = req.nextUrl.searchParams;
+    const mint = sp.get('mint')?.trim() || PRESET_TOKENS[0].mint;
+    if (!isValidBase58(mint)) {
+      return NextResponse.json({ error: 'Invalid base58 mint address' }, { status: 400 });
+    }
+    const requestedPool = sp.get('pool')?.trim() || null;
+    if (requestedPool && !isValidBase58(requestedPool)) {
+      return NextResponse.json({ error: 'Invalid base58 pool address' }, { status: 400 });
+    }
+
+    const capitalUsd = clampNumber(sp.get('capitalUsd'), 100, 10_000_000, 10_000);
+    const horizonDays = clampNumber(sp.get('horizonDays'), 1, 365, 30);
+    const lowerPct = clampNumber(sp.get('lowerPct'), -90, -1, -15);
+    const upperPct = clampNumber(sp.get('upperPct'), 1, 400, 20);
     const lowerRatio = Math.max(0.05, 1 + lowerPct / 100);
     const upperRatio = 1 + upperPct / 100;
 
@@ -28,7 +50,6 @@ export async function GET(req: NextRequest) {
     const orderedPools = cleanPools.length > 0 ? cleanPools : allPools;
     const poolsForTable = [...cleanPools.slice(0, 10), ...flaggedPools.slice(0, 2)];
 
-    const requestedPool = sp.get('pool');
     const selectedPool =
       (requestedPool && orderedPools.find((p) => p.address === requestedPool)) ||
       orderedPools[0];
@@ -78,15 +99,17 @@ export async function GET(req: NextRequest) {
         source: 'CoinGecko Analyst API',
         endpoints: [
           `/onchain/networks/solana/tokens/${mint}/pools?sort=h24_volume_usd_liquidity_desc`,
-          `/onchain/networks/solana/pools/${selectedPool.address}/ohlcv/hour?aggregate=1&limit=168`,
+          `/onchain/networks/solana/pools/${selectedPool.address}/ohlcv/hour?limit=168`,
+          `/onchain/networks/solana/tokens/${mint}/top_holders`,
         ],
-        cached: poolsRes.cached && ohlcvRes.cached,
-        ageSeconds: Math.max(poolsRes.ageSeconds, ohlcvRes.ageSeconds),
+        cached: poolsRes.cached,
+        ageSeconds: poolsRes.ageSeconds,
+        fetchedAtMs: Date.now(),
       },
     });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'LP evaluation error' },
+      { error: sanitizeErrorMessage(err, 'LP evaluation failed') },
       { status: 500 }
     );
   }

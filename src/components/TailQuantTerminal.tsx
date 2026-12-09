@@ -105,23 +105,28 @@ export function TailQuantTerminal() {
                       TailQuant
                     </h1>
                     <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold uppercase text-emerald-300">
-                      v4.0
+                      v5.0
                     </span>
                   </div>
-                  <p className="hidden truncate text-[11px] text-slate-400 lg:block">
-                    Verified Math · Dead Cohort · Per-Step Jupiter · 30d β Risk
+                  <p className="hidden truncate text-[11px] text-slate-400 xl:block">
+                    Dead Cohort · CLMM Breach · Per-Step Jupiter · Wallet PnL
                   </p>
                 </div>
               </div>
 
               {/* Mobile-only compact action buttons */}
-              <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
+              <div className="flex shrink-0 items-center gap-1 sm:hidden">
                 <QuickTourButton onSelectTab={setActiveTab} />
                 <Link
-                  href="/methodology"
-                  className="inline-flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-semibold text-cyan-300"
+                  href="/brief"
+                  className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-300"
                 >
-                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>Brief</span>
+                </Link>
+                <Link
+                  href="/methodology"
+                  className="inline-flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[10px] font-semibold text-cyan-300"
+                >
                   <span>Math</span>
                 </Link>
               </div>
@@ -131,8 +136,15 @@ export function TailQuantTerminal() {
               <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
                 <QuickTourButton onSelectTab={setActiveTab} />
                 <Link
+                  href="/brief"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 font-sans text-[11px] font-semibold text-amber-300 transition hover:bg-amber-500/20"
+                >
+                  <Activity className="h-3.5 w-3.5" />
+                  Risk Brief
+                </Link>
+                <Link
                   href="/methodology"
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 font-sans text-[11px] font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 font-sans text-[11px] font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
                 >
                   <BookOpen className="h-3.5 w-3.5" />
                   Methodology

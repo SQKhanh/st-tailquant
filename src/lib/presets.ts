@@ -162,12 +162,12 @@ export const PRESET_WALLETS: PresetWallet[] = [
   },
 ];
 
-// Confirmed collapsed / delisted-cohort Solana mints kept by CoinGecko (with live dynamic /coins/list?status=inactive augmentation)
+// Confirmed delisted / liquidity-collapsed Solana mints kept by CoinGecko (augmented dynamically via /coins/list?status=inactive)
 export const DEAD_COHORT_SEED_MINTS: Array<{
   mint: string;
   symbol: string;
   name: string;
-  cohortStatus: 'DEAD_DELISTED' | 'COLLAPSED_LIQUIDITY';
+  cohortStatus: 'DEAD_DELISTED' | 'DRAWDOWN_COLLAPSED';
 }> = [
   {
     mint: 'CVU6QRwpHz94UGyPFFehm1G1sFYRH7xDk9UhZ9RApump',
@@ -182,15 +182,15 @@ export const DEAD_COHORT_SEED_MINTS: Array<{
     cohortStatus: 'DEAD_DELISTED',
   },
   {
+    mint: 'CV4mZWTaTZduedw6gV27qskqEusC5NE4wayS2G97bonk',
+    symbol: 'LOONG',
+    name: 'Loong (CG Delisted)',
+    cohortStatus: 'DEAD_DELISTED',
+  },
+  {
     mint: 'Bo9jh3wsmcC2AjakLWzNmKJ3SgtZmXEcSaW7L2FAvUsU',
     symbol: 'LIBRA',
     name: 'LIBRA Collapse',
-    cohortStatus: 'COLLAPSED_LIQUIDITY',
-  },
-  {
-    mint: 'FUAfBo2jgks6gB4Z4LfZkqSZgzNucisEHqnNebaRxM1P',
-    symbol: 'MELANIA',
-    name: 'MELANIA Crash',
-    cohortStatus: 'COLLAPSED_LIQUIDITY',
+    cohortStatus: 'DRAWDOWN_COLLAPSED',
   },
 ];

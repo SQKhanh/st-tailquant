@@ -29,7 +29,7 @@ export interface SolanaPoolSummary {
   isAnomalyFlagged: boolean;
   anomalyReason?: string;
   category?: 'bluechip' | 'trending' | 'new_longtail' | 'delisted_dead';
-  cohortStatus?: 'SURVIVOR' | 'DEAD_DELISTED' | 'COLLAPSED_LIQUIDITY';
+  cohortStatus?: 'SURVIVOR' | 'DEAD_DELISTED' | 'DRAWDOWN_COLLAPSED';
   isInactiveSource?: boolean;
 }
 
@@ -124,7 +124,7 @@ export interface BasketPoolRun {
   poolName: string;
   dex: string;
   category: 'bluechip' | 'trending' | 'new_longtail' | 'delisted_dead';
-  cohortStatus: 'SURVIVOR' | 'DEAD_DELISTED' | 'COLLAPSED_LIQUIDITY';
+  cohortStatus: 'SURVIVOR' | 'DEAD_DELISTED' | 'DRAWDOWN_COLLAPSED';
   isInactiveSource?: boolean;
   reserveUsd: number;
   volume24hUsd: number;
@@ -151,6 +151,9 @@ export interface BasketBacktestResult {
   unbiasedNetReturnPct: number;
   survivorOnlyNetReturnPct: number;
   survivorshipBiasGapPct: number;
+  unbiasedAssetReturnPct: number;
+  survivorAssetReturnPct: number;
+  assetSurvivorshipGapPct: number;
   totalCostDragUsd: number;
   totalFeeDragUsd: number;
   totalSlippageDragUsd: number;
@@ -193,6 +196,11 @@ export interface LpPoolEvaluation {
   expectedClmmIlHorizonPct: number;
   netCpmmEdgeVsHodlPct: number;
   netClmmEdgeVsHodlPct: number;
+  rebalanceDragPct: number;
+  netClmmEdgeAfterRebalancePct: number;
+  lowerBreachProbPct: number;
+  upperBreachProbPct: number;
+  outOfRangeProbPct: number;
   projectedNetUsd: number;
   actualDailyTurnoverPct: number;
   breakevenDailyTurnoverPct: number;
@@ -355,6 +363,8 @@ export interface WalletRiskReport {
   estimatedExitHaircutUsd: number;
   pricedTokenCount: number;
   unpricedTokenCount: number;
+  totalTokenAccounts?: number;
+  cgBalancesMerged?: boolean;
   hhiIndex: number; // 0..10000
   portfolioBetaVsSol: number;
   measuredBetaCoveragePct: number;

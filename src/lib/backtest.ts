@@ -470,6 +470,33 @@ export function compareAllStrategies(
     .sort((a, b) => b.netReturnPct - a.netReturnPct);
 }
 
+/**
+ * Strict economic cohort classifier so positively surging assets (+400% rallies) or healthy
+ * multi-million-dollar pools are NEVER mislabeled COLLAPSED.
+ */
+export function classifyCohortPool(
+  pool: SolanaPoolSummary,
+  underlyingReturnPct: number,
+  underlyingMaxDrawdownPct: number
+): BasketPoolRun['cohortStatus'] {
+  if (
+    pool.cohortStatus === 'DEAD_DELISTED' ||
+    (pool.isInactiveSource && pool.category === 'delisted_dead' && pool.cohortStatus !== 'DRAWDOWN_COLLAPSED')
+  ) {
+    return 'DEAD_DELISTED';
+  }
+  if (underlyingReturnPct > 0) {
+    return 'SURVIVOR';
+  }
+  const hasRealCollapse =
+    (underlyingReturnPct <= -35 && (underlyingMaxDrawdownPct >= 70 || pool.reserveUsd < 25_000)) ||
+    (pool.reserveUsd < 10_000 && underlyingReturnPct <= -10);
+  if (hasRealCollapse) {
+    return 'DRAWDOWN_COLLAPSED';
+  }
+  return 'SURVIVOR';
+}
+
 export function runBasketBacktest(
   entries: Array<{ pool: SolanaPoolSummary; bars: OhlcvBar[] }>,
   baseParams: Omit<BacktestParams, 'poolReserveUsd'>,
@@ -490,6 +517,9 @@ export function runBasketBacktest(
       unbiasedNetReturnPct: 0,
       survivorOnlyNetReturnPct: 0,
       survivorshipBiasGapPct: 0,
+      unbiasedAssetReturnPct: 0,
+      survivorAssetReturnPct: 0,
+      assetSurvivorshipGapPct: 0,
       totalCostDragUsd: 0,
       totalFeeDragUsd: 0,
       totalSlippageDragUsd: 0,
@@ -507,22 +537,12 @@ export function runBasketBacktest(
       feeBps: baseParams.feeBps > 0 ? baseParams.feeBps : pool.feeTierBps,
       poolReserveUsd: pool.reserveUsd,
     });
-    const isDeadDelisted =
-      pool.cohortStatus === 'DEAD_DELISTED' || pool.category === 'delisted_dead';
-    const isCollapsed =
-      pool.cohortStatus === 'COLLAPSED_LIQUIDITY' ||
-      pool.reserveUsd < 25_000 ||
-      (pool.category !== 'bluechip' &&
-        (res.underlyingMaxDrawdownPct >= 45 || res.underlyingReturnPct <= -35));
 
-    const cohortStatus: BasketPoolRun['cohortStatus'] = isDeadDelisted
-      ? pool.cohortStatus === 'COLLAPSED_LIQUIDITY'
-        ? 'COLLAPSED_LIQUIDITY'
-        : 'DEAD_DELISTED'
-      : isCollapsed
-        ? 'COLLAPSED_LIQUIDITY'
-        : 'SURVIVOR';
-
+    const cohortStatus = classifyCohortPool(
+      pool,
+      res.underlyingReturnPct,
+      res.underlyingMaxDrawdownPct
+    );
     const isDistressed = cohortStatus !== 'SURVIVOR';
     return {
       poolAddress: pool.address,
@@ -555,6 +575,13 @@ export function runBasketBacktest(
   const survivorOnlyNetReturnPct =
     survivorRuns.length > 0 ? avg(survivorRuns.map((r) => r.netReturnPct)) : unbiasedNetReturnPct;
   const survivorshipBiasGapPct = survivorOnlyNetReturnPct - unbiasedNetReturnPct;
+
+  const unbiasedAssetReturnPct = avg(runs.map((r) => r.underlyingReturnPct));
+  const survivorAssetReturnPct =
+    survivorRuns.length > 0
+      ? avg(survivorRuns.map((r) => r.underlyingReturnPct))
+      : unbiasedAssetReturnPct;
+  const assetSurvivorshipGapPct = survivorAssetReturnPct - unbiasedAssetReturnPct;
 
   const totalFeeDragUsd = runs.reduce((acc, r) => acc + r.result.feeDragUsd, 0);
   const totalSlippageDragUsd = runs.reduce((acc, r) => acc + r.result.slippageDragUsd, 0);
@@ -616,6 +643,9 @@ export function runBasketBacktest(
     unbiasedNetReturnPct,
     survivorOnlyNetReturnPct,
     survivorshipBiasGapPct,
+    unbiasedAssetReturnPct,
+    survivorAssetReturnPct,
+    assetSurvivorshipGapPct,
     totalCostDragUsd,
     totalFeeDragUsd,
     totalSlippageDragUsd,

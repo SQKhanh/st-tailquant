@@ -248,7 +248,7 @@ export function WalletRiskTab({
                 <span>Paper vs Net Exit</span>
                 <QuantTooltip
                   label="Paper Marks vs True Net Exit Value"
-                  summary="Subtracts constant-product exit impact (Value_i / Pool_TVL) across non-stablecoin tokens from paper portfolio marks."
+                  summary="Merges live Solana RPC balances + CoinGecko /wallets/balances (SOL always prioritized #1), subtracting constant-product pool exit impact from paper marks."
                   formula="True_Exit = ∑Value_i − Liquidity_Haircut"
                 />
               </div>
@@ -256,7 +256,7 @@ export function WalletRiskTab({
                 {fmtUsd(report.totalValueUsd)}
               </div>
               <div className="font-mono-num text-[11px] text-slate-400">
-                Exit {fmtUsd(report.trueExitValueUsd)} ({report.solBalance > 0 ? `${fmtNum(report.solBalance, 2)} SOL` : `${report.pricedTokenCount} priced`})
+                Exit {fmtUsd(report.trueExitValueUsd)} ({report.solBalance > 0 ? `${fmtNum(report.solBalance, 2)} SOL` : `${report.pricedTokenCount} priced`}) · {report.totalTokenAccounts ?? report.pricedTokenCount} accts
               </div>
             </div>
 

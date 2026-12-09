@@ -8,6 +8,7 @@ import type { ExecutionPacingSummary, ExitLadderRow } from '@/lib/execution';
 import { formatDurationHours } from '@/lib/execution';
 import { fmtPct, fmtPrice, fmtUsd, shortAddr } from '@/lib/format';
 import { PRESET_TOKENS } from '@/lib/presets';
+import { getUsEquitySessionStatus } from '@/lib/rwa-session';
 import type {
   DerivativesDivergenceReport,
   SlippageTierPoint,
@@ -23,6 +24,8 @@ interface ExecutionApiResponse {
   poolReserveUsd: number;
   direction: 'buy' | 'sell';
   referencePriceUsd: number;
+  referenceSource?: string;
+  referenceFetchedAtMs?: number;
   baselineJupiterPriceUsd: number;
   crossVenueBasisBps: number;
   slippageCurve: SlippageTierPoint[];
@@ -62,6 +65,7 @@ export function ExecutionTab({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<ExecutionApiResponse | null>(null);
+  const [loadedAtMs, setLoadedAtMs] = useState<number>(0);
 
   useEffect(() => {
     if (selectedMintOverride && selectedPoolOverride) {
@@ -89,6 +93,7 @@ export function ExecutionTab({
         if (!isActive()) return;
         if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
         setData(json);
+        setLoadedAtMs(Date.now());
         setError(null);
       } catch (e) {
         if (isActive()) {
@@ -115,6 +120,11 @@ export function ExecutionTab({
   }, [loadExecution]);
 
   const deriv = data?.derivatives;
+  const equitySession = getUsEquitySessionStatus(loadedAtMs > 0 ? new Date(loadedAtMs) : undefined);
+  const dataAgeSec =
+    data?.referenceFetchedAtMs && loadedAtMs > 0
+      ? Math.max(0, Math.round((loadedAtMs - data.referenceFetchedAtMs) / 1000))
+      : data?.provenance?.ageSeconds ?? 0;
   const derivBadgeColor =
     deriv?.regime === 'CROWDED_LONG'
       ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
@@ -230,18 +240,21 @@ export function ExecutionTab({
 
                 {/* Transparent Cross-Venue Basis Strip */}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800 bg-[#090d16] px-2.5 py-1.5 font-mono-num text-[11px]">
-                  <span className="inline-flex items-center gap-1 text-slate-400">
-                    Cross-Venue Basis vs CoinGecko ({fmtPrice(data.referencePriceUsd)})
+                  <div className="flex flex-wrap items-center gap-1.5 text-slate-400">
+                    <span>Cross-Venue Basis vs CG ({fmtPrice(data.referencePriceUsd)})</span>
                     <QuantTooltip
                       label="Cross-Venue Basis"
-                      summary="Difference between Jupiter $100 quote effective price and CoinGecko global reference spot."
+                      summary="Difference between Jupiter $100 quote effective price and CoinGecko spot (fresh /simple/price for SOL; aggregated DEX spot for altcoins)."
                       formula="(Jup_$100 − CG_Spot) / CG_Spot × 10,000"
                     />
-                  </span>
+                    <span className="whitespace-nowrap rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-400">
+                      Updated {dataAgeSec}s ago
+                    </span>
+                  </div>
                   <span
-                    className={
+                    className={`shrink-0 ${
                       Math.abs(data.crossVenueBasisBps) > 40 ? 'text-amber-400' : 'text-cyan-300'
-                    }
+                    }`}
                   >
                     {data.crossVenueBasisBps > 0 ? '+' : ''}
                     {data.crossVenueBasisBps.toFixed(1)} bps
@@ -665,15 +678,31 @@ export function ExecutionTab({
           {/* Tokenized Stocks & RWA Board */}
           <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
-                <Building2 className="h-3.5 w-3.5 text-cyan-400" />
-                Tokenized Stocks &amp; RWA Liquidity Monitor (Cross-Checked on Solana)
-                <QuantTooltip
-                  label="Solana RWA Arbitrage Premium"
-                  summary="Compares live Solana onchain DEX prices for bridged xStocks against CoinGecko global RWA spot prices."
-                  formula="Premium_bps = (Solana_DEX − Global_Spot) / Global_Spot × 10,000"
-                />
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  <Building2 className="h-3.5 w-3.5 text-cyan-400" />
+                  Tokenized Stocks &amp; RWA Liquidity Monitor (Cross-Checked on Solana)
+                  <QuantTooltip
+                    label="Solana RWA Arbitrage Premium & US Market Session"
+                    summary="Compares live Solana DEX prices for bridged xStocks against CoinGecko global RWA spot and tracks NYSE/Nasdaq hours (weekend/after-hours divergence raises snap-back risk)."
+                    formula="Premium_bps = (Solana_DEX − Global_Spot) / Global_Spot × 10,000"
+                  />
+                </h3>
+                <span
+                  title={equitySession.riskNote}
+                  className={`rounded border px-2 py-0.5 font-mono-num text-[10px] font-semibold ${
+                    equitySession.badgeTone === 'emerald'
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                      : equitySession.badgeTone === 'cyan'
+                        ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
+                        : equitySession.badgeTone === 'rose'
+                          ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                          : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                  }`}
+                >
+                  US Session: {equitySession.label} ({equitySession.etTimeFormatted})
+                </span>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 {onJumpToBacktest && (
                   <button

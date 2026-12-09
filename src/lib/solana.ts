@@ -1,7 +1,18 @@
 import { withTtlCache } from './cache';
-import { getBatchSolanaTokenPrices, getPoolOhlcv, getTokenMetadataBatch } from './coingecko';
+import {
+  getBatchSolanaTokenPrices,
+  getFreshSolSpotUsd,
+  getPoolOhlcv,
+  getTokenMetadataBatch,
+  getWalletAnalystBalances,
+} from './coingecko';
 import { PRESET_POOLS, SOL_MINT } from './presets';
-import { buildWalletRiskReport, classifyHoldingBucket, computeEmpiricalBeta } from './wallet-risk';
+import {
+  buildWalletRiskReport,
+  classifyHoldingBucket,
+  computeEmpiricalBeta,
+  prioritizeWalletMintsForPricing,
+} from './wallet-risk';
 
 const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const TOKEN_2022_PROGRAM_ID = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
@@ -132,8 +143,8 @@ export async function scanSolanaWalletRisk(address: string) {
     throw new Error('Invalid Solana base58 wallet address');
   }
 
-  return withTtlCache(`wallet:${clean}`, 45_000, async () => {
-    const [balRes, classicRes, tok22Res] = await Promise.all([
+  return withTtlCache(`wallet:v2:${clean}`, 45_000, async () => {
+    const [balRes, classicRes, tok22Res, cgBalancesRes, freshSolRes] = await Promise.all([
       rpcCall<{ value: number }>('getBalance', [clean]),
       rpcCall<{ value: ParsedTokenAccountItem[] }>('getTokenAccountsByOwner', [
         clean,
@@ -145,10 +156,17 @@ export async function scanSolanaWalletRisk(address: string) {
         { programId: TOKEN_2022_PROGRAM_ID },
         { encoding: 'jsonParsed' },
       ]).catch(() => ({ value: [] as ParsedTokenAccountItem[] })),
+      getWalletAnalystBalances(clean).catch(() => ({ data: { totalValueUsd: 0, balances: [] } })),
+      getFreshSolSpotUsd().catch(() => null),
     ]);
 
     const solBalance = (balRes?.value ?? 0) / 1e9;
     const mintAmounts = new Map<string, number>();
+
+    // Insert native SOL FIRST before token iteration (plus explicit prioritization below!)
+    if (solBalance > 0) {
+      mintAmounts.set(SOL_MINT, solBalance);
+    }
 
     for (const item of [...(classicRes?.value || []), ...(tok22Res?.value || [])]) {
       const info = item.account?.data?.parsed?.info;
@@ -159,22 +177,39 @@ export async function scanSolanaWalletRisk(address: string) {
       }
     }
 
-    // Add native SOL into holdings map cleanly
-    if (solBalance > 0) {
-      mintAmounts.set(SOL_MINT, (mintAmounts.get(SOL_MINT) ?? 0) + solBalance);
+    const cgBalances = cgBalancesRes.data.balances || [];
+    const cgPriceFallback: Record<string, { priceUsd: number; symbol: string; name: string }> = {};
+    for (const b of cgBalances) {
+      if (b.mint && b.priceUsd > 0) {
+        cgPriceFallback[b.mint] = { priceUsd: b.priceUsd, symbol: b.symbol, name: b.name };
+      }
     }
 
-    // Cap batch pricing to top 90 mints by UI balance / known mints to keep latency fast
-    const allMints = Array.from(mintAmounts.keys()).slice(0, 90);
+    // Prioritize SOL, stables, LSTs, and CoinGecko high-value balances BEFORE slicing!
+    const allMints = prioritizeWalletMintsForPricing(
+      Array.from(mintAmounts.keys()),
+      cgBalances.map((b) => b.mint),
+      150
+    );
     const prices = await getBatchSolanaTokenPrices(allMints);
+    if (freshSolRes?.data?.priceUsd && freshSolRes.data.priceUsd > 0) {
+      prices[SOL_MINT] = {
+        ...(prices[SOL_MINT] || { marketCapUsd: 0, volume24hUsd: 0, change24hPct: 0 }),
+        priceUsd: freshSolRes.data.priceUsd,
+      };
+    }
 
-    // Sort mints by USD value so we pull token metadata & onchain authorities for top holdings
+    // Sort all discovered mints by true USD value (using batch prices OR CoinGecko /balances price fallback)
     const sortedMints = [...mintAmounts.entries()]
-      .map(([mint, uiAmount]) => ({
-        mint,
-        uiAmount,
-        valueUsd: uiAmount * (prices[mint]?.priceUsd ?? 0),
-      }))
+      .map(([mint, uiAmount]) => {
+        const px = prices[mint]?.priceUsd ?? cgPriceFallback[mint]?.priceUsd ?? 0;
+        return {
+          mint,
+          uiAmount,
+          priceUsd: px,
+          valueUsd: uiAmount * px,
+        };
+      })
       .sort((a, b) => b.valueUsd - a.valueUsd);
 
     const topMints = sortedMints.slice(0, 15).map((x) => x.mint);
@@ -230,14 +265,15 @@ export async function scanSolanaWalletRisk(address: string) {
     }
 
     const holdingsInput = sortedMints.map((item) => {
-      const p = prices[item.mint]?.priceUsd ?? 0;
+      const p = item.priceUsd;
       const m = metaMap[item.mint];
+      const cgMeta = cgPriceFallback[item.mint];
       const auth = authMap[item.mint];
       const isSol = item.mint === SOL_MINT;
       return {
         mint: item.mint,
-        symbol: isSol ? 'SOL' : m?.symbol || item.mint.slice(0, 6),
-        name: isSol ? 'Solana (Native + WSOL)' : m?.name || 'Solana SPL Token',
+        symbol: isSol ? 'SOL' : m?.symbol || cgMeta?.symbol || item.mint.slice(0, 6),
+        name: isSol ? 'Solana (Native + WSOL)' : m?.name || cgMeta?.name || 'Solana SPL Token',
         uiAmount: item.uiAmount,
         priceUsd: p,
         poolReserveUsd: isSol ? 50_000_000 : m?.reserveUsd ?? null,
@@ -247,7 +283,10 @@ export async function scanSolanaWalletRisk(address: string) {
       };
     });
 
-    const report = buildWalletRiskReport(clean, solBalance, holdingsInput);
+    const report = buildWalletRiskReport(clean, solBalance, holdingsInput, {
+      totalTokenAccounts: mintAmounts.size,
+      cgBalancesMerged: cgBalances.length > 0,
+    });
     return report;
   });
 }

@@ -604,14 +604,13 @@ export async function getDeadSolanaCohort(
         const mapped = rawTop ? mapRawPool(rawTop, 'delisted_dead') : null;
         const isListedInactive =
           Boolean(inactiveDir.inactiveByMint[cand.mint]) || cand.cohortStatus === 'DEAD_DELISTED';
-        const cohortStatus = isListedInactive ? 'DEAD_DELISTED' : 'COLLAPSED_LIQUIDITY';
 
         const pool: SolanaPoolSummary = mapped
           ? {
               ...mapped,
               name: mapped.name || `${cand.symbol} / SOL`,
               category: 'delisted_dead',
-              cohortStatus,
+              cohortStatus: isListedInactive ? 'DEAD_DELISTED' : 'DRAWDOWN_COLLAPSED',
               isInactiveSource: true,
               feeTierBps: mapped.feeTierBps || 25,
             }
@@ -636,7 +635,7 @@ export async function getDeadSolanaCohort(
               feeTierBps: 25,
               isAnomalyFlagged: false,
               category: 'delisted_dead',
-              cohortStatus,
+              cohortStatus: isListedInactive ? 'DEAD_DELISTED' : 'DRAWDOWN_COLLAPSED',
               isInactiveSource: true,
             };
 
@@ -744,4 +743,90 @@ export async function getWalletAnalystPnl(
     }
   );
   return { data: res.data, cached: res.cached };
+}
+
+export async function getFreshSolSpotUsd() {
+  return withTtlCache('cg:fresh:sol:v1', 20_000, async () => {
+    try {
+      const simple = await cgFetch<{
+        solana?: { usd?: number; last_updated_at?: number };
+      }>('/simple/price?ids=solana&vs_currencies=usd&include_last_updated_at=true');
+      const px = Number(simple.solana?.usd || 0);
+      const updatedMs = simple.solana?.last_updated_at
+        ? simple.solana.last_updated_at * 1000
+        : Date.now();
+      if (px > 0) {
+        return {
+          priceUsd: px,
+          source: 'coingecko:/simple/price?ids=solana',
+          updatedAtMs: updatedMs,
+        };
+      }
+    } catch {
+      // Fallback cleanly to deep Orca SOL/USDC pool spot
+    }
+    const pool = await getPoolDetails('Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE');
+    return {
+      priceUsd: pool.data.basePriceUsd,
+      source: 'coingecko:/pools/SOL-USDC',
+      updatedAtMs: Date.now(),
+    };
+  });
+}
+
+export interface WalletBalanceEntry {
+  mint: string;
+  symbol: string;
+  name: string;
+  amount: number;
+  priceUsd: number;
+  valueUsd: number;
+}
+
+export async function getWalletAnalystBalances(address: string) {
+  return withTtlCache<{ totalValueUsd: number; balances: WalletBalanceEntry[] }>(
+    `walletbals:${address.trim()}`,
+    45_000,
+    async () => {
+      try {
+        const raw = await cgFetch<{
+          data?: {
+            attributes?: {
+              total_value_usd?: string | number;
+              balances?: Array<{
+                token_address?: string;
+                address?: string;
+                symbol?: string;
+                name?: string;
+                amount?: string | number;
+                price_usd?: string | number;
+                value_usd?: string | number;
+              }>;
+            };
+          };
+        }>(`/onchain/wallets/${encodeURIComponent(address.trim())}/balances?networks=solana`);
+
+        const a = raw.data?.attributes;
+        if (!a) return { totalValueUsd: 0, balances: [] };
+        const balances: WalletBalanceEntry[] = (a.balances || [])
+          .map((b) => ({
+            mint: String(b.token_address || b.address || '').trim(),
+            symbol: String(b.symbol || 'TOKEN').toUpperCase(),
+            name: String(b.name || b.symbol || 'Solana Token'),
+            amount: Number(b.amount || 0) || 0,
+            priceUsd: Number(b.price_usd || 0) || 0,
+            valueUsd: Number(b.value_usd || 0) || 0,
+          }))
+          .filter((b) => Boolean(b.mint))
+          .sort((x, y) => y.valueUsd - x.valueUsd);
+
+        return {
+          totalValueUsd: Number(a.total_value_usd || 0) || 0,
+          balances,
+        };
+      } catch {
+        return { totalValueUsd: 0, balances: [] };
+      }
+    }
+  );
 }

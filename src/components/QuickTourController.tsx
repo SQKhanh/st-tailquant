@@ -62,9 +62,9 @@ export function QuickTourButton({
           {
             element: '[data-tour="lp-shock"]',
             popover: {
-              title: '2/4 · Concentrated LP Lab & Shock Simulator',
+              title: '2/4 · Concentrated LP Lab, Breach Prob & Toxic Alert',
               description:
-                'Drag the Spot Price-Shock slider (0ms recompute) to compare 50/50 HODL vs Full-Range CPMM vs Concentrated CLMM [Pa, Pb], grounded in 168h realized volatility and Top-10 Whale control.',
+                'Drag the Spot Price-Shock slider (0ms recompute) to expose 100% Toxic Asset Conversion below Pa, lognormal Out-of-Range Breach probability, and post-rebalance net LP edge vs HODL.',
               side: 'bottom',
               align: 'start',
               onPrevClick: () => switchAndStep('backtester', 'prev', d),
@@ -74,9 +74,9 @@ export function QuickTourButton({
           {
             element: '[data-tour="execution-ladder"]',
             popover: {
-              title: '3/4 · Per-Step Jupiter & Almgren-Chriss Frontier',
+              title: '3/4 · Per-Step Jupiter, Drift Frontier & RWA Sessions',
               description:
-                'Queries real Jupiter quotes at every TWAP clip size (1x/4x/10x/25x), models Almgren-Chriss 90% Price-Drift risk, and replays historical win-rate across 720 CoinGecko hourly candles alongside Perp Basis & 7 live Solana RWAs.',
+                'Queries real Jupiter quotes at every TWAP step (1x/4x/10x/25x), models Almgren-Chriss 90% Price-Drift risk, replays 720 CoinGecko hourly bars, and monitors NYSE/Nasdaq session spread risk on 7 Solana xStocks.',
               side: 'top',
               align: 'start',
               onPrevClick: () => switchAndStep('lp', 'prev', d),

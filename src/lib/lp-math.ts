@@ -122,6 +122,34 @@ export function computeRealizedVolatility(rawBars: OhlcvBar[]): {
 }
 
 /**
+ * Exact lognormal end-of-horizon range breach probabilities [lowerRatio, upperRatio].
+ */
+export function computeOutOfRangeBreachProb(
+  annualizedVol: number,
+  horizonDays: number,
+  lowerRatio: number,
+  upperRatio: number
+): {
+  lowerBreachProbPct: number;
+  upperBreachProbPct: number;
+  outOfRangeProbPct: number;
+} {
+  const tau = Math.max(1 / 365, horizonDays / 365);
+  const sigmaT = Math.max(0.005, annualizedVol * Math.sqrt(tau));
+  const drift = -0.5 * sigmaT * sigmaT;
+  const pa = Math.min(Math.max(0.02, lowerRatio), 0.999);
+  const pb = Math.max(upperRatio, 1.001);
+
+  const zLow = (Math.log(pa) - drift) / sigmaT;
+  const zHigh = (Math.log(pb) - drift) / sigmaT;
+  const lowerBreachProbPct = Math.min(100, Math.max(0, normalCdf(zLow) * 100));
+  const upperBreachProbPct = Math.min(100, Math.max(0, (1 - normalCdf(zHigh)) * 100));
+  const outOfRangeProbPct = Math.min(100, lowerBreachProbPct + upperBreachProbPct);
+
+  return { lowerBreachProbPct, upperBreachProbPct, outOfRangeProbPct };
+}
+
+/**
  * Numerical expectation under lognormal price dynamics over horizonDays.
  */
 export function expectedHorizonImpermanentLoss(
@@ -133,6 +161,9 @@ export function expectedHorizonImpermanentLoss(
   expectedCpmmIlPct: number;
   expectedClmmIlPct: number;
   timeInRangeProbPct: number;
+  lowerBreachProbPct: number;
+  upperBreachProbPct: number;
+  outOfRangeProbPct: number;
 } {
   const tau = Math.max(1 / 365, horizonDays / 365);
   const sigmaT = Math.max(0.005, annualizedVol * Math.sqrt(tau));
@@ -158,17 +189,15 @@ export function expectedHorizonImpermanentLoss(
     normSum += w;
   }
 
-  // Average probability that price remains inside [lowerRatio, upperRatio] over horizon [0, tau]
-  const zLow = (Math.log(lowerRatio) - drift) / sigmaT;
-  const zHigh = (Math.log(upperRatio) - drift) / sigmaT;
-  const endInRange = Math.max(0, normalCdf(zHigh) - normalCdf(zLow));
-  // Average time-in-range across [0, tau] approximates 0.5 * (1 + P_end_in_range)
+  const breach = computeOutOfRangeBreachProb(annualizedVol, horizonDays, lowerRatio, upperRatio);
+  const endInRange = Math.max(0, 1 - breach.outOfRangeProbPct / 100);
   const timeInRangeProbPct = Math.min(100, Math.max(5, 0.5 * (1 + endInRange) * 100));
 
   return {
     expectedCpmmIlPct: (expCpmm / normSum) * 100,
     expectedClmmIlPct: (expClmm / normSum) * 100,
     timeInRangeProbPct,
+    ...breach,
   };
 }
 
@@ -226,6 +255,9 @@ export function simulateLpScenario(params: {
   clmmValueUsd: number;
   clmmPnlUsd: number;
   clmmIlUsd: number;
+  clmmBasePct: number;
+  clmmQuotePct: number;
+  compositionAlert: string;
 } {
   const {
     capitalUsd,
@@ -237,7 +269,9 @@ export function simulateLpScenario(params: {
     horizonDays,
   } = params;
   const r = Math.max(0.05, 1 + shockPct / 100);
-  const inRange = r > lowerRatio && r < upperRatio;
+  const pa = Math.min(lowerRatio, 0.999);
+  const pb = Math.max(upperRatio, 1.001);
+  const inRange = r > pa && r < pb;
 
   // 50/50 HODL benchmark
   const hodlValueUsd = capitalUsd * ((1 + r) / 2);
@@ -252,8 +286,8 @@ export function simulateLpScenario(params: {
   const cpmmPnlUsd = cpmmValueUsd - capitalUsd;
 
   // Concentrated CLMM matching initial range deposit weights (x0, y0)
-  const sqrtPa = Math.sqrt(Math.min(lowerRatio, 0.999));
-  const sqrtPb = Math.sqrt(Math.max(upperRatio, 1.001));
+  const sqrtPa = Math.sqrt(pa);
+  const sqrtPb = Math.sqrt(pb);
   const x0 = 1 - 1 / sqrtPb;
   const y0 = 1 - sqrtPa;
   const v0 = Math.max(1e-9, x0 + y0);
@@ -264,6 +298,30 @@ export function simulateLpScenario(params: {
   const clmmFees = capitalUsd * (effectiveRangeFeeAprPct / 100) * (horizonDays / 365);
   const clmmValueUsd = clmmPrincipal + clmmFees;
   const clmmPnlUsd = clmmValueUsd - capitalUsd;
+
+  let clmmBasePct = 50;
+  let clmmQuotePct = 50;
+  if (r <= pa) {
+    clmmBasePct = 100;
+    clmmQuotePct = 0;
+  } else if (r >= pb) {
+    clmmBasePct = 0;
+    clmmQuotePct = 100;
+  } else {
+    const sqrtP = Math.sqrt(r);
+    const valBase = (1 / sqrtP - 1 / sqrtPb) * r;
+    const valQuote = sqrtP - sqrtPa;
+    const tot = Math.max(1e-9, valBase + valQuote);
+    clmmBasePct = (valBase / tot) * 100;
+    clmmQuotePct = (valQuote / tot) * 100;
+  }
+
+  const compositionAlert =
+    r <= pa
+      ? 'TOXIC CONVERSION: 100% BASE ASSET (0% USDC · Fee accrual halted)'
+      : r >= pb
+        ? 'UPPER EXIT: 100% QUOTE / USDC (Zero base upside · Fee accrual halted)'
+        : `${clmmBasePct.toFixed(0)}% Base / ${clmmQuotePct.toFixed(0)}% Quote (Active fees)`;
 
   return {
     priceRatio: r,
@@ -276,6 +334,9 @@ export function simulateLpScenario(params: {
     clmmValueUsd,
     clmmPnlUsd,
     clmmIlUsd,
+    clmmBasePct,
+    clmmQuotePct,
+    compositionAlert,
   };
 }
 
@@ -288,8 +349,14 @@ export function evaluateLpPools(
   upperRatio: number
 ): LpPoolEvaluation[] {
   const effMult = clmmEfficiencyMultiplier(lowerRatio, upperRatio);
-  const { expectedCpmmIlPct, expectedClmmIlPct, timeInRangeProbPct } =
-    expectedHorizonImpermanentLoss(annualizedVol, horizonDays, lowerRatio, upperRatio);
+  const {
+    expectedCpmmIlPct,
+    expectedClmmIlPct,
+    timeInRangeProbPct,
+    lowerBreachProbPct,
+    upperBreachProbPct,
+    outOfRangeProbPct,
+  } = expectedHorizonImpermanentLoss(annualizedVol, horizonDays, lowerRatio, upperRatio);
 
   return pools.map((p) => {
     const feeRate = p.feeTierBps / 10_000;
@@ -306,9 +373,18 @@ export function evaluateLpPools(
     const activeIlPct = isConcentrated ? expectedClmmIlPct : expectedCpmmIlPct;
     const netCpmmEdgeVsHodlPct = fullRangeFeeAprPct * (horizonDays / 365) + expectedCpmmIlPct;
     const netClmmEdgeVsHodlPct = expectedFeeReturnHorizonPct + activeIlPct;
-    const projectedNetUsd = capitalUsd * (netClmmEdgeVsHodlPct / 100);
+
+    // Estimated rebalance swap slippage + Solana priority-fee overhead over horizon when concentrated
+    const expectedRebalances = isConcentrated
+      ? Math.max(0.25, (outOfRangeProbPct / 100) * Math.max(1, horizonDays / 10))
+      : 0;
+    const singleRebalCostPct = Math.min(1.5, Math.max(0.08, p.feeTierBps / 100 / 2 + 0.05));
+    const rebalanceDragPct = expectedRebalances * singleRebalCostPct;
+    const netClmmEdgeAfterRebalancePct = netClmmEdgeVsHodlPct - rebalanceDragPct;
+
+    const projectedNetUsd = capitalUsd * (netClmmEdgeAfterRebalancePct / 100);
     const breakevenDailyTurnoverPct = computeBreakevenTurnoverPct(
-      activeIlPct,
+      activeIlPct - rebalanceDragPct,
       p.feeTierBps,
       appliedMult,
       appliedTimeProb * 100,
@@ -333,6 +409,11 @@ export function evaluateLpPools(
       expectedClmmIlHorizonPct: expectedClmmIlPct,
       netCpmmEdgeVsHodlPct,
       netClmmEdgeVsHodlPct,
+      rebalanceDragPct,
+      netClmmEdgeAfterRebalancePct,
+      lowerBreachProbPct,
+      upperBreachProbPct,
+      outOfRangeProbPct,
       projectedNetUsd,
       actualDailyTurnoverPct,
       breakevenDailyTurnoverPct,

@@ -39,6 +39,51 @@ export function classifyHoldingBucket(mint: string, symbol: string): WalletHoldi
   return 'LONG_TAIL';
 }
 
+const SOL_PRIMARY_MINT = 'So11111111111111111111111111111111111111112';
+
+/**
+ * Guarantee native/wrapped SOL, settlement stables, LSTs, RWAs, and CoinGecko high-value
+ * wallet balances are ALWAYS prioritized BEFORE any batch pricing cap. Prevents the
+ * insertion-order slice bug that dropped 114.79 SOL from 250-token wallets.
+ */
+export function prioritizeWalletMintsForPricing(
+  rpcMints: string[],
+  cgHighValueMints: string[] = [],
+  limit = 150
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (m: string) => {
+    if (!m || seen.has(m) || out.length >= limit) return;
+    seen.add(m);
+    out.push(m);
+  };
+
+  const rpcSet = new Set(rpcMints);
+  // Tier 1: SOL & Liquid Staking + Settlement Stablecoins present in RPC wallet
+  if (rpcSet.has(SOL_PRIMARY_MINT)) push(SOL_PRIMARY_MINT);
+  for (const m of STABLE_MINTS) {
+    if (rpcSet.has(m)) push(m);
+  }
+  for (const m of SOL_LST_MINTS) {
+    if (rpcSet.has(m)) push(m);
+  }
+  // Tier 2: Highest-USD mints pre-sorted by CoinGecko /wallets/balances
+  for (const m of cgHighValueMints) {
+    if (rpcSet.has(m)) push(m);
+  }
+  // Tier 3: Tokenized RWAs present in wallet
+  for (const m of RWA_MINTS) {
+    if (rpcSet.has(m)) push(m);
+  }
+  // Tier 4: Remaining SPL/Token-2022 accounts
+  for (const m of rpcMints) {
+    push(m);
+  }
+
+  return out;
+}
+
 /**
  * Empirical OLS Beta vs SOL computed from aligned daily CoinGecko OHLCV log returns:
  * beta_i = Cov(r_i, r_SOL) / Var(r_SOL)
@@ -132,7 +177,8 @@ export function buildWalletRiskReport(
     mintAuthorityActive: boolean | null;
     freezeAuthorityActive: boolean | null;
     measuredBeta?: number | null;
-  }>
+  }>,
+  meta?: { totalTokenAccounts?: number; cgBalancesMerged?: boolean }
 ): WalletRiskReport {
   const enriched = rawHoldings
     .map((h) => ({
@@ -246,6 +292,8 @@ export function buildWalletRiskReport(
     estimatedExitHaircutUsd,
     pricedTokenCount: priced.length,
     unpricedTokenCount: unpricedCount,
+    totalTokenAccounts: meta?.totalTokenAccounts ?? enriched.length,
+    cgBalancesMerged: meta?.cgBalancesMerged ?? false,
     hhiIndex,
     portfolioBetaVsSol,
     measuredBetaCoveragePct: Math.min(100, measuredWeightPct),

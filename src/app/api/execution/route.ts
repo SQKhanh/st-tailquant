@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   getBatchSolanaTokenPrices,
   getDerivativesTickers,
+  getFreshSolSpotUsd,
   getPoolDetails,
   getPoolOhlcv,
   getPoolTrades,
@@ -16,22 +17,41 @@ import {
 } from '@/lib/execution';
 import { auditJupiterSlippageCurve } from '@/lib/jupiter';
 import { PRESET_TOKENS, SOL_MINT, USDC_MINT } from '@/lib/presets';
+import {
+  checkRateLimit,
+  clampNumber,
+  getClientIpKey,
+  isValidBase58,
+  sanitizeErrorMessage,
+} from '@/lib/security';
 import { getTokenMintAuthorities } from '@/lib/solana';
 
 export async function GET(req: NextRequest) {
   try {
+    const rl = checkRateLimit(`exec:${getClientIpKey(req)}`, 120, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded — please retry shortly' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
+
     const sp = req.nextUrl.searchParams;
-    const mint = sp.get('mint') || SOL_MINT;
-    const preset = PRESET_TOKENS.find((t) => t.mint === mint);
-    const pool = sp.get('pool') || preset?.defaultPool || 'Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE';
+    const rawMint = sp.get('mint')?.trim() || SOL_MINT;
+    if (!isValidBase58(rawMint)) {
+      return NextResponse.json({ error: 'Invalid base58 mint parameter' }, { status: 400 });
+    }
+    const preset = PRESET_TOKENS.find((t) => t.mint === rawMint);
+    const rawPool = sp.get('pool')?.trim() || preset?.defaultPool || 'Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE';
+    if (!isValidBase58(rawPool)) {
+      return NextResponse.json({ error: 'Invalid base58 pool parameter' }, { status: 400 });
+    }
     const direction = sp.get('direction') === 'sell' ? 'sell' : 'buy';
+    const effectiveMint = rawMint === USDC_MINT ? SOL_MINT : rawMint;
 
-    // If USDC is passed by mistake, switch to SOL
-    const effectiveMint = mint === USDC_MINT ? SOL_MINT : mint;
-
-    const customOrderUsd = Number(sp.get('customOrderUsd') || 0);
-    const hasCustomOrder =
-      Number.isFinite(customOrderUsd) && customOrderUsd >= 10 && customOrderUsd <= 500_000;
+    const customParam = sp.get('customOrderUsd');
+    const customOrderUsd = customParam ? clampNumber(customParam, 10, 500_000, 0) : 0;
+    const hasCustomOrder = customOrderUsd >= 10;
     const chartTiersUsd = hasCustomOrder
       ? Array.from(new Set([100, 1000, 5000, 25000, Math.round(customOrderUsd)])).sort(
           (a, b) => a - b
@@ -39,35 +59,53 @@ export async function GET(req: NextRequest) {
       : [100, 1000, 5000, 25000];
 
     const targetTwapUsd = hasCustomOrder ? Math.round(customOrderUsd) : 25_000;
-    // Query REAL Jupiter quotes for EVERY Exit Ladder step size (1x, 4x, 10x, 25x) in addition to standard chart tiers!
     const perStepClipTiersUsd = LADDER_CLIP_STEPS.map((c) => Math.max(10, Math.round(targetTwapUsd / c)));
     const allOrderTiersUsd = Array.from(new Set([...chartTiersUsd, ...perStepClipTiersUsd])).sort(
       (a, b) => a - b
     );
 
-    const [prices, authInfo, poolRes, tradesRes, rwaRes, derivRes, ohlcvHourRes, ohlcvDayRes] =
-      await Promise.all([
-        getBatchSolanaTokenPrices([effectiveMint, SOL_MINT]),
-        preset
-          ? Promise.resolve({ decimals: preset.decimals, mintAuthorityActive: false, freezeAuthorityActive: false })
-          : getTokenMintAuthorities(effectiveMint).catch(() => ({
-              decimals: 6,
-              mintAuthorityActive: null,
-              freezeAuthorityActive: null,
-            })),
-        getPoolDetails(pool).catch(() => null),
-        getPoolTrades(pool, 50).catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
-        getTokenizedStocksBoard().catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
-        getDerivativesTickers().catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
-        getPoolOhlcv(pool, 'hour', 1, 720).catch(() => ({ data: [] })),
-        getPoolOhlcv(pool, 'day', 1, 90).catch(() => ({ data: [] })),
-      ]);
+    const [
+      prices,
+      freshSolRes,
+      authInfo,
+      poolRes,
+      tradesRes,
+      rwaRes,
+      derivRes,
+      ohlcvHourRes,
+      ohlcvDayRes,
+    ] = await Promise.all([
+      getBatchSolanaTokenPrices([effectiveMint, SOL_MINT]),
+      getFreshSolSpotUsd().catch(() => null),
+      preset
+        ? Promise.resolve({ decimals: preset.decimals, mintAuthorityActive: false, freezeAuthorityActive: false })
+        : getTokenMintAuthorities(effectiveMint).catch(() => ({
+            decimals: 6,
+            mintAuthorityActive: null,
+            freezeAuthorityActive: null,
+          })),
+      getPoolDetails(rawPool).catch(() => null),
+      getPoolTrades(rawPool, 50).catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
+      getTokenizedStocksBoard().catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
+      getDerivativesTickers().catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
+      getPoolOhlcv(rawPool, 'hour', 1, 720).catch(() => ({ data: [] })),
+      getPoolOhlcv(rawPool, 'day', 1, 90).catch(() => ({ data: [] })),
+    ]);
 
+    const freshSolSpot = freshSolRes?.data?.priceUsd || prices[SOL_MINT]?.priceUsd || poolRes?.data?.basePriceUsd || 0;
     const refPrice =
-      prices[effectiveMint]?.priceUsd ||
-      poolRes?.data?.basePriceUsd ||
-      1;
-    const solSpot = prices[SOL_MINT]?.priceUsd || refPrice;
+      effectiveMint === SOL_MINT && freshSolRes?.data?.priceUsd
+        ? freshSolRes.data.priceUsd
+        : prices[effectiveMint]?.priceUsd || poolRes?.data?.basePriceUsd || 1;
+    const referenceFetchedAtMs =
+      effectiveMint === SOL_MINT && freshSolRes?.data?.updatedAtMs
+        ? freshSolRes.data.updatedAtMs
+        : Date.now();
+    const referenceSource =
+      effectiveMint === SOL_MINT && freshSolRes?.data?.source
+        ? freshSolRes.data.source
+        : 'coingecko:/onchain/pools+simple';
+
     const decimals = authInfo.decimals ?? 6;
     const baseSymbol =
       preset?.symbol || poolRes?.data?.baseSymbol || effectiveMint.slice(0, 6);
@@ -99,7 +137,7 @@ export async function GET(req: NextRequest) {
     const tradeFlow = analyzeTradeFlow(tradesRes.data);
     let derivatives = analyzeDerivativesDivergence(derivRes.data, baseSymbol, refPrice);
     if (derivatives.venueCount === 0 && derivRes.data.length > 0) {
-      derivatives = analyzeDerivativesDivergence(derivRes.data, 'SOL', solSpot, {
+      derivatives = analyzeDerivativesDivergence(derivRes.data, 'SOL', freshSolSpot || refPrice, {
         requestedSymbol: baseSymbol,
         isSolanaBenchmark: true,
       });
@@ -108,11 +146,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       mint: effectiveMint,
       symbol: baseSymbol,
-      poolAddress: pool,
+      poolAddress: rawPool,
       poolName: poolRes?.data?.name || 'Solana Pool',
       poolReserveUsd: poolRes?.data?.reserveUsd ?? 0,
       direction,
       referencePriceUsd: refPrice,
+      referenceSource,
+      referenceFetchedAtMs,
       baselineJupiterPriceUsd: jupCurveRes.data.baselineJupiterPriceUsd,
       crossVenueBasisBps: jupCurveRes.data.crossVenueBasisBps,
       slippageCurve: chartCurve,
@@ -125,16 +165,17 @@ export async function GET(req: NextRequest) {
       tokenizedStocks: rwaRes.data,
       provenance: {
         sources: [
-          'CoinGecko Analyst API (/simple/token_price, /pools/{pool}/trades, /ohlcv/hour?limit=720, /ohlcv/day?limit=90, /derivatives, /coins/markets?category=tokenized-stock)',
+          'CoinGecko Analyst API (/simple/price, /simple/token_price, /pools/{pool}/trades, /ohlcv/hour?limit=720, /ohlcv/day?limit=90, /derivatives, /coins/markets?category=tokenized-stock)',
           'Jupiter Quote API v1 (lite-api.jup.ag/swap/v1/quote — live per-step ladder quotes)',
         ],
         cached: jupCurveRes.cached,
         ageSeconds: jupCurveRes.ageSeconds,
+        fetchedAtMs: Date.now(),
       },
     });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Execution audit failed' },
+      { error: sanitizeErrorMessage(err, 'Execution audit failed') },
       { status: 500 }
     );
   }

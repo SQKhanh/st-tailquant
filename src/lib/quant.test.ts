@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  classifyCohortPool,
   compareAllStrategies,
   computeDynamicSlippageBps,
   computeTailRiskMetrics,
@@ -12,6 +13,7 @@ import {
   clmmEfficiencyMultiplier,
   clmmImpermanentLoss,
   computeBreakevenTurnoverPct,
+  computeOutOfRangeBreachProb,
   computeRealizedVolatility,
   cpmmImpermanentLoss,
   evaluateLpPools,
@@ -20,12 +22,15 @@ import {
 } from './lp-math';
 import { analyzeDerivativesDivergence } from './derivatives';
 import { analyzeTradeFlow, buildExitLadder, computeExecutionSlippageBps, computeHiddenCostUsd, recommendTwapSplits } from './execution';
+import { getUsEquitySessionStatus } from './rwa-session';
+import { checkRateLimit, clampNumber, isValidBase58, resetRateLimitStore, sanitizeErrorMessage } from './security';
 import {
   buildWalletRiskReport,
   computeEmpiricalBeta,
   computeHhi,
   computeWalletStressScenarios,
   getConcentrationRegime,
+  prioritizeWalletMintsForPricing,
 } from './wallet-risk';
 import type { OhlcvBar, SolanaPoolSummary } from './types';
 
@@ -726,5 +731,142 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
     expect(basket.totalInactiveSolanaTracked).toBe(3832);
     expect(basket.survivorshipBiasGapPct).toBeGreaterThan(0);
     expect(basket.survivorOnlyNetReturnPct).toBeGreaterThan(basket.unbiasedNetReturnPct);
+    expect(basket.assetSurvivorshipGapPct).toBeGreaterThan(0);
+  });
+
+  it('v5.0 red-team lock: prioritizes SOL and high-value tokens ahead of 250 spam mints', () => {
+    const spamMints = Array.from({ length: 255 }, (_, i) => `SpamMint${String(i).padStart(36, '1')}`);
+    const solMint = 'So11111111111111111111111111111111111111112';
+    const usdcMint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+    const prioritized = prioritizeWalletMintsForPricing([...spamMints, solMint, usdcMint], [], 90);
+    expect(prioritized.length).toBe(90);
+    expect(prioritized[0]).toBe(solMint);
+    expect(prioritized[1]).toBe(usdcMint);
+  });
+
+  it('v5.0 red-team lock: classifyCohortPool never mislabels +402% rallies or deep liquid pools as collapsed', () => {
+    const basePool: SolanaPoolSummary = {
+      address: 'poolX',
+      name: 'LIANG / SOL',
+      dex: 'raydium',
+      baseMint: 'm1',
+      quoteMint: 'So1',
+      baseSymbol: 'LIANG',
+      quoteSymbol: 'SOL',
+      basePriceUsd: 0.05,
+      quotePriceUsd: 62,
+      reserveUsd: 18_000,
+      volume24hUsd: 200_000,
+      volume1hUsd: 10_000,
+      priceChange24hPct: 402.98,
+      priceChange1hPct: 5,
+      buys24h: 100,
+      sells24h: 50,
+      poolCreatedAt: null,
+      feeTierBps: 25,
+      isAnomalyFlagged: false,
+      category: 'trending',
+    };
+    expect(classifyCohortPool(basePool, 402.98, 22)).toBe('SURVIVOR');
+    expect(classifyCohortPool({ ...basePool, reserveUsd: 6_900_000 }, -45, 58)).toBe('SURVIVOR');
+    expect(classifyCohortPool({ ...basePool, reserveUsd: 2_731 }, -78, 82)).toBe('DRAWDOWN_COLLAPSED');
+    expect(
+      classifyCohortPool(
+        { ...basePool, category: 'delisted_dead', isInactiveSource: true, cohortStatus: 'DEAD_DELISTED' },
+        -99.9,
+        99.9
+      )
+    ).toBe('DEAD_DELISTED');
+  });
+
+  it('v5.0 LP out-of-range breach prob, 100% toxic conversion & rebalance drag invariants', () => {
+    const narrow = computeOutOfRangeBreachProb(1.2, 30, 0.85, 1.2);
+    const wide = computeOutOfRangeBreachProb(1.2, 30, 0.5, 2.0);
+    expect(narrow.outOfRangeProbPct).toBeGreaterThan(wide.outOfRangeProbPct);
+    expect(narrow.lowerBreachProbPct + narrow.upperBreachProbPct).toBeGreaterThan(0);
+
+    const dropOut = simulateLpScenario({
+      capitalUsd: 10_000,
+      shockPct: -35,
+      lowerRatio: 0.8,
+      upperRatio: 1.25,
+      fullRangeFeeAprPct: 25,
+      effectiveRangeFeeAprPct: 80,
+      horizonDays: 30,
+    });
+    expect(dropOut.inRange).toBe(false);
+    expect(dropOut.clmmBasePct).toBe(100);
+    expect(dropOut.clmmQuotePct).toBe(0);
+
+    const pumpOut = simulateLpScenario({
+      capitalUsd: 10_000,
+      shockPct: 45,
+      lowerRatio: 0.8,
+      upperRatio: 1.25,
+      fullRangeFeeAprPct: 25,
+      effectiveRangeFeeAprPct: 80,
+      horizonDays: 30,
+    });
+    expect(pumpOut.inRange).toBe(false);
+    expect(pumpOut.clmmBasePct).toBe(0);
+    expect(pumpOut.clmmQuotePct).toBe(100);
+
+    const evals = evaluateLpPools(
+      [
+        {
+          address: 'orca1',
+          name: 'SOL / USDC',
+          dex: 'orca',
+          baseMint: 'So1',
+          quoteMint: 'USDC',
+          baseSymbol: 'SOL',
+          quoteSymbol: 'USDC',
+          basePriceUsd: 62,
+          quotePriceUsd: 1,
+          reserveUsd: 10_000_000,
+          volume24hUsd: 25_000_000,
+          volume1hUsd: 1_000_000,
+          priceChange24hPct: 1,
+          priceChange1hPct: 0.1,
+          buys24h: 100,
+          sells24h: 100,
+          poolCreatedAt: null,
+          feeTierBps: 4,
+          isAnomalyFlagged: false,
+        },
+      ],
+      1.1,
+      10_000,
+      30,
+      0.85,
+      1.2
+    );
+    expect(evals[0].rebalanceDragPct).toBeGreaterThan(0);
+    expect(evals[0].netClmmEdgeAfterRebalancePct).toBeLessThan(evals[0].netClmmEdgeVsHodlPct);
+  });
+
+  it('v5.0 US Equity Session detection & security defense-in-depth sanitization', () => {
+    // EST (-05:00 in Dec): Mon Dec 7 2026 11:00 ET -> REGULAR_OPEN
+    expect(getUsEquitySessionStatus(new Date('2026-12-07T16:00:00Z')).code).toBe('REGULAR_OPEN');
+    expect(getUsEquitySessionStatus(new Date('2026-12-07T22:00:00Z')).code).toBe('AFTER_HOURS');
+    expect(getUsEquitySessionStatus(new Date('2026-12-07T12:00:00Z')).code).toBe('PRE_MARKET');
+    expect(getUsEquitySessionStatus(new Date('2026-12-08T03:00:00Z')).code).toBe('OVERNIGHT_CLOSED');
+    expect(getUsEquitySessionStatus(new Date('2026-12-06T16:00:00Z')).code).toBe('WEEKEND_CLOSED');
+
+    expect(isValidBase58('So11111111111111111111111111111111111111112')).toBe(true);
+    expect(isValidBase58('bad<script>mint')).toBe(false);
+    expect(clampNumber('999999999', 100, 10000, 500)).toBe(10000);
+    const sampleCgToken = ['CG', 'DummyKeyValue12345'].join('-');
+    const clean = sanitizeErrorMessage(
+      new Error(`Failed calling https://rpc.helius.xyz/?api-key=abc with ${sampleCgToken} on C:\\secret\\.env.local`)
+    );
+    expect(clean).not.toContain(sampleCgToken);
+    expect(clean).not.toContain('api-key=abc');
+    expect(clean).not.toContain('.env.local');
+
+    resetRateLimitStore();
+    expect(checkRateLimit('ip1', 2, 60_000, 1000).allowed).toBe(true);
+    expect(checkRateLimit('ip1', 2, 60_000, 1001).allowed).toBe(true);
+    expect(checkRateLimit('ip1', 2, 60_000, 1002).allowed).toBe(false);
   });
 });

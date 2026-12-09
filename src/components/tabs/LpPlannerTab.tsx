@@ -286,39 +286,45 @@ export function LpPlannerTab({
 
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
               <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
-                <span>Exp. {horizonDays}d CLMM IL</span>
+                <span>Exp. {horizonDays}d CLMM IL &amp; Breach</span>
                 <QuantTooltip
-                  label="Expected Concentrated Impermanent Loss"
-                  summary="Numerical expectation of exact CLMM divergence loss integrated over lognormal volatility."
-                  formula="CPMM 2x move = −5.72%; CLMM scales faster out-of-range"
+                  label="Expected IL & Out-of-Range Breach Probability"
+                  summary="Numerical expectation of exact CLMM divergence loss plus lognormal end-of-horizon range breach probability (downside Pa / upside Pb)."
+                  formula="P_out = N(z_low) + (1 − N(z_high))"
                 />
               </div>
               <div className="mt-1 font-mono-num text-lg font-semibold text-rose-400">
                 {topCleanEval ? fmtPct(topCleanEval.expectedClmmIlHorizonPct) : '—'}
               </div>
               <div className="font-mono-num text-[11px] text-slate-400">
-                Full-range CPMM: {topCleanEval ? fmtPct(topCleanEval.expectedCpmmIlHorizonPct) : '—'}
+                {topCleanEval
+                  ? `Breach ${topCleanEval.outOfRangeProbPct.toFixed(0)}% (↓${topCleanEval.lowerBreachProbPct.toFixed(0)}% ↑${topCleanEval.upperBreachProbPct.toFixed(0)}%)`
+                  : '—'}
               </div>
             </div>
 
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
               <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
-                <span>Net Edge vs HODL</span>
+                <span>Post-Rebal Edge vs HODL</span>
                 <QuantTooltip
-                  label="Net LP Edge vs 50/50 HODL"
-                  summary="Projected fee yield over horizon minus expected impermanent loss relative to holding."
-                  formula="Edge = Expected_Fees_% + Expected_IL_%"
+                  label="Net LP Edge After Rebalance Drag"
+                  summary="Projected fee yield minus expected impermanent loss minus Solana rebalance swap/priority-fee overhead."
+                  formula="Net = Fees + IL − Rebal_Drag"
                 />
               </div>
               <div
                 className={`mt-1 font-mono-num text-lg font-semibold ${
-                  (topCleanEval?.netClmmEdgeVsHodlPct ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  (topCleanEval?.netClmmEdgeAfterRebalancePct ?? 0) >= 0
+                    ? 'text-emerald-400'
+                    : 'text-rose-400'
                 }`}
               >
-                {topCleanEval ? fmtPct(topCleanEval.netClmmEdgeVsHodlPct) : '—'}
+                {topCleanEval ? fmtPct(topCleanEval.netClmmEdgeAfterRebalancePct) : '—'}
               </div>
               <div className="font-mono-num text-[11px] text-slate-400">
-                Est. Net: {topCleanEval ? fmtUsd(topCleanEval.projectedNetUsd) : '$0'}
+                {topCleanEval
+                  ? `Net ${fmtUsd(topCleanEval.projectedNetUsd)} · Rebal -${topCleanEval.rebalanceDragPct.toFixed(2)}%`
+                  : '$0'}
               </div>
             </div>
 
@@ -448,6 +454,18 @@ export function LpPlannerTab({
                   </div>
                 </div>
               </div>
+              <div
+                className={`mt-3 rounded-lg border px-3 py-2 font-mono-num text-[11px] ${
+                  scenario.clmmBasePct >= 99.9
+                    ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                    : scenario.clmmQuotePct >= 99.9
+                      ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                      : 'border-slate-800 bg-[#0b101b] text-cyan-300'
+                }`}
+              >
+                CLMM Inventory Composition at {scenario.priceRatio.toFixed(2)}x:{' '}
+                {scenario.compositionAlert}
+              </div>
             </div>
           )}
 
@@ -522,10 +540,10 @@ export function LpPlannerTab({
                         </td>
                         <td
                           className={`py-2 pr-3 text-right font-semibold ${
-                            ev.netClmmEdgeVsHodlPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                            ev.netClmmEdgeAfterRebalancePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
                           }`}
                         >
-                          {fmtPct(ev.netClmmEdgeVsHodlPct)}
+                          {fmtPct(ev.netClmmEdgeAfterRebalancePct)}
                         </td>
                         <td className="py-2 text-right font-sans">
                           {ev.isAnomalyFlagged ? (

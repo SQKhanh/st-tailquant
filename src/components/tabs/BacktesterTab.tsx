@@ -257,7 +257,10 @@ export function BacktesterTab({
             </button>
             <button
               type="button"
-              onClick={() => setMode('basket')}
+              onClick={() => {
+                setMode('basket');
+                setTimeframe('day');
+              }}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 mode === 'basket'
                   ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/50'
@@ -608,15 +611,11 @@ export function BacktesterTab({
             <KpiCard
               label="Survivorship Bias Gap"
               value={fmtPct(basket.survivorshipBiasGapPct)}
-              sub={
-                basket.survivorshipBiasGapPct > 0
-                  ? 'Survivor-only backtests overstate net alpha'
-                  : 'Volatile collapsed tail skewed cohort (check DD)'
-              }
-              tone={basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
+              sub={`Asset B&H Gap ${fmtPct(basket.assetSurvivorshipGapPct)} (Surv ${fmtPct(basket.survivorAssetReturnPct)} vs All ${fmtPct(basket.unbiasedAssetReturnPct)})`}
+              tone={basket.survivorshipBiasGapPct > 0 || basket.assetSurvivorshipGapPct > 0 ? 'rose' : 'amber'}
               tooltip={{
                 summary:
-                  'Return distortion between surviving pools and the full unbiased universe including CoinGecko delisted & collapsed tokens.',
+                  'Return distortion between surviving pools and the full unbiased universe including CoinGecko delisted & collapsed tokens (shown for both Strategy & Buy-and-Hold).',
                 formula: 'Gap = Survivor_Only_Return − Unbiased_Cohort_Return',
               }}
             />
@@ -850,7 +849,7 @@ export function BacktesterTab({
                         <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
                           <ShieldAlert className="h-3 w-3" /> DEAD / DELISTED
                         </span>
-                      ) : r.cohortStatus === 'COLLAPSED_LIQUIDITY' ? (
+                      ) : r.cohortStatus === 'DRAWDOWN_COLLAPSED' ? (
                         <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
                           <ShieldAlert className="h-3 w-3" /> COLLAPSED
                         </span>
