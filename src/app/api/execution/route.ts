@@ -3,11 +3,17 @@ import {
   getBatchSolanaTokenPrices,
   getDerivativesTickers,
   getPoolDetails,
+  getPoolOhlcv,
   getPoolTrades,
   getTokenizedStocksBoard,
 } from '@/lib/coingecko';
 import { analyzeDerivativesDivergence } from '@/lib/derivatives';
-import { analyzeTradeFlow, buildExitLadder, recommendTwapSplits } from '@/lib/execution';
+import {
+  analyzeTradeFlow,
+  buildExitLadder,
+  LADDER_CLIP_STEPS,
+  recommendTwapSplits,
+} from '@/lib/execution';
 import { auditJupiterSlippageCurve } from '@/lib/jupiter';
 import { PRESET_TOKENS, SOL_MINT, USDC_MINT } from '@/lib/presets';
 import { getTokenMintAuthorities } from '@/lib/solana';
@@ -24,27 +30,38 @@ export async function GET(req: NextRequest) {
     const effectiveMint = mint === USDC_MINT ? SOL_MINT : mint;
 
     const customOrderUsd = Number(sp.get('customOrderUsd') || 0);
-    const orderTiersUsd =
-      Number.isFinite(customOrderUsd) && customOrderUsd >= 10 && customOrderUsd <= 500_000
-        ? Array.from(new Set([100, 1000, 5000, 25000, Math.round(customOrderUsd)])).sort(
-            (a, b) => a - b
-          )
-        : [100, 1000, 5000, 25000];
+    const hasCustomOrder =
+      Number.isFinite(customOrderUsd) && customOrderUsd >= 10 && customOrderUsd <= 500_000;
+    const chartTiersUsd = hasCustomOrder
+      ? Array.from(new Set([100, 1000, 5000, 25000, Math.round(customOrderUsd)])).sort(
+          (a, b) => a - b
+        )
+      : [100, 1000, 5000, 25000];
 
-    const [prices, authInfo, poolRes, tradesRes, rwaRes, derivRes] = await Promise.all([
-      getBatchSolanaTokenPrices([effectiveMint, SOL_MINT]),
-      preset
-        ? Promise.resolve({ decimals: preset.decimals, mintAuthorityActive: false, freezeAuthorityActive: false })
-        : getTokenMintAuthorities(effectiveMint).catch(() => ({
-            decimals: 6,
-            mintAuthorityActive: null,
-            freezeAuthorityActive: null,
-          })),
-      getPoolDetails(pool).catch(() => null),
-      getPoolTrades(pool, 50).catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
-      getTokenizedStocksBoard().catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
-      getDerivativesTickers().catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
-    ]);
+    const targetTwapUsd = hasCustomOrder ? Math.round(customOrderUsd) : 25_000;
+    // Query REAL Jupiter quotes for EVERY Exit Ladder step size (1x, 4x, 10x, 25x) in addition to standard chart tiers!
+    const perStepClipTiersUsd = LADDER_CLIP_STEPS.map((c) => Math.max(10, Math.round(targetTwapUsd / c)));
+    const allOrderTiersUsd = Array.from(new Set([...chartTiersUsd, ...perStepClipTiersUsd])).sort(
+      (a, b) => a - b
+    );
+
+    const [prices, authInfo, poolRes, tradesRes, rwaRes, derivRes, ohlcvHourRes, ohlcvDayRes] =
+      await Promise.all([
+        getBatchSolanaTokenPrices([effectiveMint, SOL_MINT]),
+        preset
+          ? Promise.resolve({ decimals: preset.decimals, mintAuthorityActive: false, freezeAuthorityActive: false })
+          : getTokenMintAuthorities(effectiveMint).catch(() => ({
+              decimals: 6,
+              mintAuthorityActive: null,
+              freezeAuthorityActive: null,
+            })),
+        getPoolDetails(pool).catch(() => null),
+        getPoolTrades(pool, 50).catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
+        getTokenizedStocksBoard().catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
+        getDerivativesTickers().catch(() => ({ data: [], cached: false, ageSeconds: 0 })),
+        getPoolOhlcv(pool, 'hour', 1, 720).catch(() => ({ data: [] })),
+        getPoolOhlcv(pool, 'day', 1, 90).catch(() => ({ data: [] })),
+      ]);
 
     const refPrice =
       prices[effectiveMint]?.priceUsd ||
@@ -60,12 +77,25 @@ export async function GET(req: NextRequest) {
       targetDecimals: decimals,
       referencePriceUsd: refPrice,
       direction,
-      orderTiersUsd,
+      orderTiersUsd: allOrderTiersUsd,
     });
 
-    const targetTwapUsd = orderTiersUsd[orderTiersUsd.length - 1] || 25_000;
-    const twap = recommendTwapSplits(jupCurveRes.data.points, targetTwapUsd, 25);
-    const exitLadder = buildExitLadder(jupCurveRes.data.points, targetTwapUsd, twap.optimalSlices);
+    const allPoints = jupCurveRes.data.points;
+    const chartTierSet = new Set(chartTiersUsd);
+    const chartCurve = allPoints.filter((p) => chartTierSet.has(Math.round(p.orderUsd)));
+
+    const twap = recommendTwapSplits(allPoints, targetTwapUsd, 25);
+    const { rows: exitLadder, pacing: executionPacing } = buildExitLadder(
+      allPoints,
+      targetTwapUsd,
+      twap.optimalSlices,
+      {
+        barsHourly: ohlcvHourRes.data,
+        barsDaily: ohlcvDayRes.data,
+        poolVolume24hUsd: poolRes?.data?.volume24hUsd ?? 0,
+        direction,
+      }
+    );
     const tradeFlow = analyzeTradeFlow(tradesRes.data);
     let derivatives = analyzeDerivativesDivergence(derivRes.data, baseSymbol, refPrice);
     if (derivatives.venueCount === 0 && derivRes.data.length > 0) {
@@ -85,16 +115,18 @@ export async function GET(req: NextRequest) {
       referencePriceUsd: refPrice,
       baselineJupiterPriceUsd: jupCurveRes.data.baselineJupiterPriceUsd,
       crossVenueBasisBps: jupCurveRes.data.crossVenueBasisBps,
-      slippageCurve: jupCurveRes.data.points,
+      slippageCurve: chartCurve,
+      allQuotedTiers: allPoints,
       twapRecommendation: twap,
       exitLadder,
+      executionPacing,
       tradeFlow,
       derivatives,
       tokenizedStocks: rwaRes.data,
       provenance: {
         sources: [
-          'CoinGecko Analyst API (/simple/token_price, /pools/{pool}/trades, /derivatives, /coins/markets?category=tokenized-stock)',
-          'Jupiter Quote API v1 (lite-api.jup.ag/swap/v1/quote)',
+          'CoinGecko Analyst API (/simple/token_price, /pools/{pool}/trades, /ohlcv/hour?limit=720, /ohlcv/day?limit=90, /derivatives, /coins/markets?category=tokenized-stock)',
+          'Jupiter Quote API v1 (lite-api.jup.ag/swap/v1/quote — live per-step ladder quotes)',
         ],
         cached: jupCurveRes.cached,
         ageSeconds: jupCurveRes.ageSeconds,

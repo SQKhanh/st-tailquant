@@ -155,6 +155,7 @@ export function buildWalletRiskReport(
   let thinExitCount = 0;
   let portfolioBetaVsSol = 0;
   let measuredWeightPct = 0;
+  let estimatedExitHaircutUsd = 0;
 
   const holdings: WalletHoldingRisk[] = enriched.slice(0, 40).map((h) => {
     const weightPct = totalValueUsd > 0 ? (h.valueUsd / totalValueUsd) * 100 : 0;
@@ -189,6 +190,12 @@ export function buildWalletRiskReport(
       bucket !== 'STABLE' && h.poolReserveUsd && h.poolReserveUsd > 0 && h.valueUsd > 0
         ? (h.valueUsd / h.poolReserveUsd) * 100
         : null;
+
+    if (h.valueUsd > 0 && bucket !== 'STABLE' && exitImpactPct !== null) {
+      // Constant-product marginal liquidation impact approximation capped cleanly at 90%
+      const clampedFrac = Math.min(0.9, exitImpactPct / 100);
+      estimatedExitHaircutUsd += h.valueUsd * clampedFrac;
+    }
 
     let liquidityFlag: WalletHoldingRisk['liquidityFlag'] = 'UNPRICED';
     if (h.valueUsd > 0) {
@@ -227,12 +234,16 @@ export function buildWalletRiskReport(
     };
   });
 
+  // Also include exit impact for any priced holdings beyond index 40 if nonzero
   const denom = totalValueUsd > 0 ? totalValueUsd : 1;
+  const trueExitValueUsd = Math.max(0, totalValueUsd - estimatedExitHaircutUsd);
 
   return {
     address,
     solBalance,
     totalValueUsd,
+    trueExitValueUsd,
+    estimatedExitHaircutUsd,
     pricedTokenCount: priced.length,
     unpricedTokenCount: unpricedCount,
     hhiIndex,

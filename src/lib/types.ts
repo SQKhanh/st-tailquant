@@ -28,7 +28,9 @@ export interface SolanaPoolSummary {
   feeTierBps: number;
   isAnomalyFlagged: boolean;
   anomalyReason?: string;
-  category?: 'bluechip' | 'trending' | 'new_longtail';
+  category?: 'bluechip' | 'trending' | 'new_longtail' | 'delisted_dead';
+  cohortStatus?: 'SURVIVOR' | 'DEAD_DELISTED' | 'COLLAPSED_LIQUIDITY';
+  isInactiveSource?: boolean;
 }
 
 export type BacktestStrategyId = 'ema_breakout' | 'zscore_reversion' | 'volume_regime';
@@ -121,7 +123,9 @@ export interface BasketPoolRun {
   poolAddress: string;
   poolName: string;
   dex: string;
-  category: 'bluechip' | 'trending' | 'new_longtail';
+  category: 'bluechip' | 'trending' | 'new_longtail' | 'delisted_dead';
+  cohortStatus: 'SURVIVOR' | 'DEAD_DELISTED' | 'COLLAPSED_LIQUIDITY';
+  isInactiveSource?: boolean;
   reserveUsd: number;
   volume24hUsd: number;
   underlyingReturnPct: number;
@@ -138,8 +142,11 @@ export interface BasketPoolRun {
 export interface BasketBacktestResult {
   strategy: BacktestStrategyId;
   poolCount: number;
+  survivorCount: number;
   distressedCount: number;
+  deadDelistedCount: number;
   distressedRatePct: number;
+  totalInactiveSolanaTracked?: number;
   unbiasedGrossReturnPct: number;
   unbiasedNetReturnPct: number;
   survivorOnlyNetReturnPct: number;
@@ -317,10 +324,35 @@ export interface WalletHoldingRisk {
   freezeAuthorityActive: boolean | null;
 }
 
+export interface WalletPnlTokenStat {
+  network: string;
+  address: string;
+  symbol: string;
+  name: string;
+  realizedPnlUsd: number;
+  unrealizedPnlUsd: number | null;
+  avgBuyPriceUsd: number | null;
+  avgSellPriceUsd: number | null;
+  buyCount: number;
+  sellCount: number;
+  totalBuyUsd: number;
+  totalSellUsd: number;
+}
+
+export interface WalletHistoricalPnlSummary {
+  walletAddress: string;
+  totalRealizedPnlUsd: number;
+  totalUnrealizedPnlUsd: number;
+  totalTokensTraded: number;
+  tokenStats: WalletPnlTokenStat[];
+}
+
 export interface WalletRiskReport {
   address: string;
   solBalance: number;
   totalValueUsd: number;
+  trueExitValueUsd: number;
+  estimatedExitHaircutUsd: number;
   pricedTokenCount: number;
   unpricedTokenCount: number;
   hhiIndex: number; // 0..10000

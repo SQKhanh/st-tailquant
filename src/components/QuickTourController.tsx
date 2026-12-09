@@ -51,9 +51,9 @@ export function QuickTourButton({
           {
             element: '[data-tour="backtester-kpi"]',
             popover: {
-              title: '1/4 · Survivorship-Bias-Free Backtester & VaR',
+              title: '1/4 · Dead & Delisted Cohort Backtester',
               description:
-                'Every PnL card exposes Gross vs Fee + Dynamic Slippage Drag, 95% VaR & 99% CVaR on real CoinGecko OHLCV. Toggle "Basket (6 Live Pools)" to expose survivorship bias across distressed pools.',
+                'Every PnL card exposes Gross vs Fee + Slippage Drag, 95% VaR & 99% CVaR on CoinGecko OHLCV. Toggle "Unbiased Cohort (Live + Dead)" to include delisted Solana tokens (status=inactive & include_inactive_source=true).',
               side: 'bottom',
               align: 'start',
               onNextClick: () => switchAndStep('lp', 'next', d),
@@ -64,7 +64,7 @@ export function QuickTourButton({
             popover: {
               title: '2/4 · Concentrated LP Lab & Shock Simulator',
               description:
-                'Drag the live Spot Price-Shock slider to compare 50/50 HODL vs Full-Range CPMM vs Concentrated CLMM [Pa, Pb] in real time, grounded in 168h realized volatility and Top-10 Whale control.',
+                'Drag the Spot Price-Shock slider (0ms recompute) to compare 50/50 HODL vs Full-Range CPMM vs Concentrated CLMM [Pa, Pb], grounded in 168h realized volatility and Top-10 Whale control.',
               side: 'bottom',
               align: 'start',
               onPrevClick: () => switchAndStep('backtester', 'prev', d),
@@ -74,9 +74,9 @@ export function QuickTourButton({
           {
             element: '[data-tour="execution-ladder"]',
             popover: {
-              title: '3/4 · Jupiter Exit Ladder, Perp Basis & RWAs',
+              title: '3/4 · Per-Step Jupiter & Almgren-Chriss Frontier',
               description:
-                'Separates Cross-Venue Basis from Size-Induced Market Impact. Compare 1-clip vs 5/10/25-clip TWAP splits using live Jupiter quotes, inspect global Perp Funding & Solana xStocks arbitrage below.',
+                'Queries real Jupiter quotes at every TWAP clip size (1x/4x/10x/25x), models Almgren-Chriss 90% Price-Drift risk, and replays historical win-rate across 720 CoinGecko hourly candles alongside Perp Basis & 7 live Solana RWAs.',
               side: 'top',
               align: 'start',
               onPrevClick: () => switchAndStep('lp', 'prev', d),
@@ -86,9 +86,9 @@ export function QuickTourButton({
           {
             element: '[data-tour="wallet-stress"]',
             popover: {
-              title: '4/4 · Empirical 30d Beta Wallet Stress & Blinks',
+              title: '4/4 · Empirical 30d Beta, Wallet PnL & Blinks',
               description:
-                'Measures real 30-day OLS Beta vs SOL from CoinGecko daily OHLCV across live Solana RPC holdings, runs correlated crash stress scenarios, and builds executable Solana Blink swap transactions below.',
+                'Combines CoinGecko Wallet Analyst Realized/Unrealized PnL, True Exit Value vs Paper Marks, 30d OLS Beta vs SOL crash scenarios, and executable Solana Blinks v2.1.3 swap transactions.',
               side: 'bottom',
               align: 'start',
               onPrevClick: () => switchAndStep('execution', 'prev', d),

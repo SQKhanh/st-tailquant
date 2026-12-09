@@ -264,7 +264,7 @@ export function BacktesterTab({
                   : 'bg-[#172033] text-slate-400 hover:text-slate-200'
               }`}
             >
-              Survivorship-Bias-Free Basket (6 Live Pools)
+              Unbiased Cohort (Live + Dead)
             </button>
 
             <div className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#0b101b] p-0.5">
@@ -584,25 +584,25 @@ export function BacktesterTab({
         {mode === 'basket' && basket && (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <KpiCard
-              label="Unbiased Net Return"
+              label="Unbiased Cohort Return"
               value={fmtPct(basket.unbiasedNetReturnPct)}
-              sub={`Gross ${fmtPct(basket.unbiasedGrossReturnPct)} across ${basket.poolCount} pools`}
+              sub={`Gross ${fmtPct(basket.unbiasedGrossReturnPct)} across ${basket.poolCount} live + dead assets`}
               tone={basket.unbiasedNetReturnPct >= 0 ? 'emerald' : 'rose'}
               tooltip={{
                 summary:
-                  'Equal-weighted strategy return across blue-chips, trending, and newly launched micro-cap pools combined.',
-                formula: 'Includes distressed pools with >40% DD or <$50K TVL',
+                  'Equal-weighted strategy return across surviving blue-chips, live trending pools, AND CoinGecko delisted/collapsed Solana tokens.',
+                formula: 'Includes include_inactive_source=true & <$25K TVL',
               }}
             />
             <KpiCard
               label="Survivor-Only Illusion"
               value={fmtPct(basket.survivorOnlyNetReturnPct)}
-              sub={`If ignoring ${basket.distressedCount} distressed pools`}
+              sub={`Across ${basket.survivorCount} surviving pools (ignoring ${basket.distressedCount} dead/collapsed)`}
               tone="amber"
               tooltip={{
                 summary:
-                  'What naive backtesters report when filtering only active high-liquidity survivors.',
-                formula: 'Avg(Net_Return for non-distressed pools)',
+                  'What naive backtesters report when filtering only surviving high-liquidity pools and ignoring delisted crashes.',
+                formula: 'Avg(Net_Return for SURVIVOR pools)',
               }}
             />
             <KpiCard
@@ -610,25 +610,29 @@ export function BacktesterTab({
               value={fmtPct(basket.survivorshipBiasGapPct)}
               sub={
                 basket.survivorshipBiasGapPct > 0
-                  ? 'Survivor bias overstates net return'
-                  : 'Volatile distressed tail drove skew (check DD)'
+                  ? 'Survivor-only backtests overstate net alpha'
+                  : 'Volatile collapsed tail skewed cohort (check DD)'
               }
               tone={basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
               tooltip={{
                 summary:
-                  'Return distortion between surviving pools and the full unbiased universe including failed/volatile pools.',
-                formula: 'Gap = Survivor_Only_Return − Unbiased_Return',
+                  'Return distortion between surviving pools and the full unbiased universe including CoinGecko delisted & collapsed tokens.',
+                formula: 'Gap = Survivor_Only_Return − Unbiased_Cohort_Return',
               }}
             />
             <KpiCard
-              label="Distressed Pool Rate"
-              value={`${basket.distressedRatePct.toFixed(1)}%`}
-              sub={`${basket.distressedCount}/${basket.poolCount} pools >40% DD or <$50K TVL`}
+              label="Dead & Collapsed Cohort"
+              value={`${basket.distressedCount}/${basket.poolCount} (${basket.distressedRatePct.toFixed(0)}%)`}
+              sub={
+                basket.totalInactiveSolanaTracked
+                  ? `${basket.deadDelistedCount} CG delisted · ${basket.totalInactiveSolanaTracked.toLocaleString()} inactive SOL tracked`
+                  : `${basket.deadDelistedCount} delisted + collapsed pools`
+              }
               tone="rose"
               tooltip={{
                 summary:
-                  'Share of sampled Solana pools experiencing >40% underlying drawdown or thin <$50K liquidity.',
-                formula: 'Distressed = Asset_DD ≥ 40% OR TVL < $50K',
+                  'Share of tested universe composed of CoinGecko delisted tokens (status=inactive) and liquidity-collapsed pools (<$25K TVL or -35%+ crash).',
+                formula: 'Source: CoinGecko /coins/list?status=inactive',
               }}
             />
             <KpiCard
@@ -763,10 +767,10 @@ export function BacktesterTab({
         <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Multi-Pool Basket Breakdown (Blue-Chips + Trending + Newly Launched Long-Tail)
+              Unbiased Cohort Breakdown (Live Blue-Chips + Trending + Dead/Delisted Solana Tokens)
             </h3>
             <span className="text-[11px] text-slate-400">
-              Source: CoinGecko Analyst `/trending_pools`, `/new_pools`, `/ohlcv`
+              Source: CoinGecko `/coins/list?status=inactive` + `include_inactive_source=true` + `/trending_pools`
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -807,10 +811,12 @@ export function BacktesterTab({
                             ? 'bg-cyan-500/15 text-cyan-300'
                             : r.category === 'trending'
                               ? 'bg-amber-500/15 text-amber-300'
-                              : 'bg-rose-500/15 text-rose-300'
+                              : r.category === 'delisted_dead'
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : 'bg-slate-700/60 text-slate-300'
                         }`}
                       >
-                        {r.category}
+                        {r.category === 'delisted_dead' ? 'inactive_src' : r.category}
                       </span>
                     </td>
                     <td className="py-2 pr-3 text-right text-slate-300">
@@ -840,13 +846,17 @@ export function BacktesterTab({
                       -{r.maxDrawdownPct.toFixed(2)}%
                     </td>
                     <td className="py-2 text-right font-sans">
-                      {r.isDistressed ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] text-rose-300">
-                          <ShieldAlert className="h-3 w-3" /> Distressed
+                      {r.cohortStatus === 'DEAD_DELISTED' ? (
+                        <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
+                          <ShieldAlert className="h-3 w-3" /> DEAD / DELISTED
+                        </span>
+                      ) : r.cohortStatus === 'COLLAPSED_LIQUIDITY' ? (
+                        <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                          <ShieldAlert className="h-3 w-3" /> COLLAPSED
                         </span>
                       ) : (
                         <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                          Active
+                          SURVIVOR
                         </span>
                       )}
                     </td>

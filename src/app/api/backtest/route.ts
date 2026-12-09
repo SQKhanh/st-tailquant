@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { compareAllStrategies, runBacktest, runBasketBacktest } from '@/lib/backtest';
 import {
+  getDeadSolanaCohort,
   getPoolDetails,
   getPoolOhlcv,
   getSolanaPoolsDiscovery,
@@ -36,9 +37,16 @@ export async function GET(req: NextRequest) {
     const slippageMultiplier = Math.min(5, Math.max(1, Number(sp.get('stressMultiplier') || 1)));
 
     if (mode === 'basket') {
-      const discovery = await getSolanaPoolsDiscovery();
-      // Mix 2 bluechips + 2 trending + 2 newly launched long-tail pools (survivorship-bias-free!)
-      const candidates: Array<{ pool: SolanaPoolSummary; targetBucket: string }> = [];
+      const [discovery, deadCohortRes] = await Promise.all([
+        getSolanaPoolsDiscovery(),
+        getDeadSolanaCohort(timeframe, aggregate, limit).catch(() => ({
+          data: { totalInactiveGlobal: 0, totalInactiveSolana: 0, entries: [] },
+        })),
+      ]);
+
+      // Build an 8-asset Survivorship-Bias-Free Cohort:
+      // 3 healthy surviving blue-chips + 2 live trending/micro pools + up to 4 dead/delisted/collapsed CoinGecko inactive-source assets
+      const liveCandidates: Array<{ pool: SolanaPoolSummary; targetBucket: string }> = [];
       const seen = new Set<string>();
       const pushUnique = (list: SolanaPoolSummary[], maxCount: number, targetBucket: string) => {
         let added = 0;
@@ -46,60 +54,78 @@ export async function GET(req: NextRequest) {
           if (added >= maxCount) break;
           if (!seen.has(p.address) && p.reserveUsd >= 500) {
             seen.add(p.address);
-            candidates.push({ pool: p, targetBucket });
+            liveCandidates.push({
+              pool: { ...p, cohortStatus: p.category === 'bluechip' ? 'SURVIVOR' : undefined },
+              targetBucket,
+            });
             added++;
           }
         }
       };
 
-      pushUnique(discovery.data.bluechips, 2, 'bluechip');
-      pushUnique(discovery.data.trending, 3, 'trending');
-      pushUnique(discovery.data.microLongTail, 5, 'new_longtail');
-      pushUnique(discovery.data.newPools, 3, 'new_longtail');
+      pushUnique(discovery.data.bluechips, 3, 'bluechip');
+      pushUnique(discovery.data.trending, 2, 'trending');
+      pushUnique(discovery.data.newPools, 1, 'new_longtail');
 
       const ohlcvSettled = await Promise.allSettled(
-        candidates.map(async (c) => {
+        liveCandidates.map(async (c) => {
           const primary = await getPoolOhlcv(c.pool.address, timeframe, aggregate, limit);
           if (primary.data.length >= 12) return primary;
-          // Brand-new pools (<12h old) fallback to 5-minute OHLCV so newly launched long-tail pools are never dropped!
           return getPoolOhlcv(c.pool.address, 'minute', 5, 144);
         })
       );
 
       const entries: Array<{ pool: SolanaPoolSummary; bars: OhlcvBar[] }> = [];
       const bucketCount: Record<string, number> = { bluechip: 0, trending: 0, new_longtail: 0 };
-      for (let i = 0; i < candidates.length; i++) {
+      const maxPerBucket: Record<string, number> = { bluechip: 3, trending: 1, new_longtail: 1 };
+      for (let i = 0; i < liveCandidates.length; i++) {
         const res = ohlcvSettled[i];
-        const bucket = candidates[i].targetBucket;
+        const bucket = liveCandidates[i].targetBucket;
         if (
-          bucketCount[bucket] < 2 &&
+          bucketCount[bucket] < (maxPerBucket[bucket] ?? 1) &&
           res.status === 'fulfilled' &&
           res.value.data.length >= 8
         ) {
-          entries.push({ pool: candidates[i].pool, bars: res.value.data });
+          entries.push({ pool: liveCandidates[i].pool, bars: res.value.data });
           bucketCount[bucket] += 1;
         }
       }
 
-      const basket = runBasketBacktest(entries, {
-        strategy,
-        capitalUsd,
-        positionPct,
-        feeBps,
-        stopLossPct,
-        timeframeSeconds,
-        slippageMultiplier,
-      });
+      // Append verified dead/delisted & collapsed tokens (up to 4) with include_inactive_source=true
+      let deadAdded = 0;
+      for (const deadEntry of deadCohortRes.data.entries) {
+        if (deadAdded >= 4) break;
+        if (!seen.has(deadEntry.pool.address)) {
+          seen.add(deadEntry.pool.address);
+          entries.push(deadEntry);
+          deadAdded += 1;
+        }
+      }
+
+      const basket = runBasketBacktest(
+        entries,
+        {
+          strategy,
+          capitalUsd,
+          positionPct,
+          feeBps,
+          stopLossPct,
+          timeframeSeconds,
+          slippageMultiplier,
+        },
+        { totalInactiveSolanaTracked: deadCohortRes.data.totalInactiveSolana }
+      );
 
       return NextResponse.json({
         mode: 'basket',
         timeframe: timeframeLabel,
         basket,
         provenance: {
-          source: 'CoinGecko Analyst API',
+          source: 'CoinGecko Analyst API (Live + Dead/Inactive Historical Source)',
           endpoints: [
+            `/coins/list?status=inactive&include_platform=true (${deadCohortRes.data.totalInactiveSolana.toLocaleString()} Solana delisted coins)`,
+            `/onchain/networks/solana/tokens/{mint}/ohlcv/{timeframe}?include_inactive_source=true`,
             `/onchain/networks/solana/trending_pools`,
-            `/onchain/networks/solana/new_pools`,
             `/onchain/networks/solana/pools/{pool}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}`,
           ],
           poolsTested: entries.length,

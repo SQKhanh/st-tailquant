@@ -16,10 +16,15 @@ import {
 import { QuantTooltip } from '@/components/QuantTooltip';
 import { fmtNum, fmtPrice, fmtUsd, shortAddr } from '@/lib/format';
 import { PRESET_TOKENS, PRESET_WALLETS } from '@/lib/presets';
-import type { WalletRiskReport, WalletStressScenario } from '@/lib/types';
+import type {
+  WalletHistoricalPnlSummary,
+  WalletRiskReport,
+  WalletStressScenario,
+} from '@/lib/types';
 
 interface WalletApiResponse {
   report: WalletRiskReport;
+  historicalPnl?: WalletHistoricalPnlSummary | null;
   stressScenarios?: WalletStressScenario[];
   provenance?: { sources: string[]; cached: boolean; ageSeconds: number };
   error?: string;
@@ -239,14 +244,19 @@ export function WalletRiskTab({
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                Priced Portfolio USD
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+                <span>Paper vs Net Exit</span>
+                <QuantTooltip
+                  label="Paper Marks vs True Net Exit Value"
+                  summary="Subtracts constant-product exit impact (Value_i / Pool_TVL) across non-stablecoin tokens from paper portfolio marks."
+                  formula="True_Exit = ∑Value_i − Liquidity_Haircut"
+                />
               </div>
               <div className="mt-1 font-mono-num text-lg font-semibold text-slate-100">
                 {fmtUsd(report.totalValueUsd)}
               </div>
               <div className="font-mono-num text-[11px] text-slate-400">
-                {fmtNum(report.solBalance, 2)} SOL · {report.pricedTokenCount} priced assets
+                Exit {fmtUsd(report.trueExitValueUsd)} ({report.solBalance > 0 ? `${fmtNum(report.solBalance, 2)} SOL` : `${report.pricedTokenCount} priced`})
               </div>
             </div>
 
@@ -369,6 +379,123 @@ export function WalletRiskTab({
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* CoinGecko Wallet Analyst Historical PnL & Attribution */}
+          {data?.historicalPnl && (
+            <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
+                    Historical Onchain Wallet PnL &amp; Token Attribution
+                    <QuantTooltip
+                      label="CoinGecko Wallet Analyst PnL"
+                      summary="Direct realized and unrealized trade PnL attribution computed by CoinGecko Analyst across historical Solana swaps."
+                      formula="Endpoint: /onchain/wallets/{address}/pnl?networks=solana"
+                    />
+                  </h3>
+                  {data.historicalPnl.totalTokensTraded === 0 && (
+                    <span className="rounded border border-slate-700 bg-[#0b101b] px-2 py-0.5 text-[10px] text-slate-400">
+                      Program Authority / Zero Historical DEX Swaps
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] text-slate-400">
+                  Source: CoinGecko Analyst `/onchain/wallets/&#123;addr&#125;/pnl`
+                </span>
+              </div>
+
+              <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400">Realized PnL</div>
+                  <div
+                    className={`mt-0.5 font-mono-num text-base font-semibold ${
+                      data.historicalPnl.totalRealizedPnlUsd >= 0
+                        ? 'text-emerald-400'
+                        : 'text-rose-400'
+                    }`}
+                  >
+                    {fmtUsd(data.historicalPnl.totalRealizedPnlUsd)}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400">Unrealized PnL</div>
+                  <div
+                    className={`mt-0.5 font-mono-num text-base font-semibold ${
+                      data.historicalPnl.totalUnrealizedPnlUsd >= 0
+                        ? 'text-emerald-400'
+                        : 'text-rose-400'
+                    }`}
+                  >
+                    {fmtUsd(data.historicalPnl.totalUnrealizedPnlUsd)}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400">Lifetime Tokens Traded</div>
+                  <div className="mt-0.5 font-mono-num text-base font-semibold text-cyan-300">
+                    {data.historicalPnl.totalTokensTraded.toLocaleString()}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400">Est. Exit Haircut</div>
+                  <div className="mt-0.5 font-mono-num text-base font-semibold text-amber-400">
+                    -{fmtUsd(report.estimatedExitHaircutUsd)}
+                  </div>
+                </div>
+              </div>
+
+              {data.historicalPnl.tokenStats.length > 0 && (
+                <div className="max-h-44 overflow-x-auto overflow-y-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-[#111827] text-[10px] uppercase text-slate-400">
+                      <tr className="border-b border-slate-800">
+                        <th className="py-1.5 pr-3">Token</th>
+                        <th className="py-1.5 pr-3 text-right">Realized PnL</th>
+                        <th className="py-1.5 pr-3 text-right">Unrealized</th>
+                        <th className="py-1.5 pr-3 text-right">Avg Buy / Sell</th>
+                        <th className="py-1.5 pr-3 text-right">Volume</th>
+                        <th className="py-1.5 text-right">Swaps (B / S)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60 font-mono-num text-[11px]">
+                      {data.historicalPnl.tokenStats.map((ts) => (
+                        <tr key={ts.address} className="hover:bg-slate-800/30">
+                          <td className="py-1.5 pr-3 font-sans font-semibold text-slate-200">
+                            {ts.symbol}
+                          </td>
+                          <td
+                            className={`py-1.5 pr-3 text-right ${
+                              ts.realizedPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                            }`}
+                          >
+                            {fmtUsd(ts.realizedPnlUsd)}
+                          </td>
+                          <td
+                            className={`py-1.5 pr-3 text-right ${
+                              (ts.unrealizedPnlUsd ?? 0) >= 0
+                                ? 'text-slate-300'
+                                : 'text-rose-400'
+                            }`}
+                          >
+                            {ts.unrealizedPnlUsd !== null ? fmtUsd(ts.unrealizedPnlUsd) : '—'}
+                          </td>
+                          <td className="py-1.5 pr-3 text-right text-slate-300">
+                            {ts.avgBuyPriceUsd ? fmtPrice(ts.avgBuyPriceUsd) : '—'} /{' '}
+                            {ts.avgSellPriceUsd ? fmtPrice(ts.avgSellPriceUsd) : '—'}
+                          </td>
+                          <td className="py-1.5 pr-3 text-right text-slate-300">
+                            {fmtUsd(ts.totalBuyUsd + ts.totalSellUsd, true)}
+                          </td>
+                          <td className="py-1.5 text-right text-slate-400">
+                            {ts.buyCount.toLocaleString()}B / {ts.sellCount.toLocaleString()}S
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 

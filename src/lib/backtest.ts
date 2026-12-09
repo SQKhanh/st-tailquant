@@ -472,7 +472,8 @@ export function compareAllStrategies(
 
 export function runBasketBacktest(
   entries: Array<{ pool: SolanaPoolSummary; bars: OhlcvBar[] }>,
-  baseParams: Omit<BacktestParams, 'poolReserveUsd'>
+  baseParams: Omit<BacktestParams, 'poolReserveUsd'>,
+  meta?: { totalInactiveSolanaTracked?: number }
 ): BasketBacktestResult {
   const validEntries = entries.filter((e) => e.bars.length >= 6);
   const count = validEntries.length;
@@ -480,8 +481,11 @@ export function runBasketBacktest(
     return {
       strategy: baseParams.strategy,
       poolCount: 0,
+      survivorCount: 0,
       distressedCount: 0,
+      deadDelistedCount: 0,
       distressedRatePct: 0,
+      totalInactiveSolanaTracked: meta?.totalInactiveSolanaTracked,
       unbiasedGrossReturnPct: 0,
       unbiasedNetReturnPct: 0,
       survivorOnlyNetReturnPct: 0,
@@ -503,15 +507,30 @@ export function runBasketBacktest(
       feeBps: baseParams.feeBps > 0 ? baseParams.feeBps : pool.feeTierBps,
       poolReserveUsd: pool.reserveUsd,
     });
-    const isDistressed =
-      res.underlyingMaxDrawdownPct >= 40 ||
-      pool.reserveUsd < 50_000 ||
-      res.underlyingReturnPct <= -35;
+    const isDeadDelisted =
+      pool.cohortStatus === 'DEAD_DELISTED' || pool.category === 'delisted_dead';
+    const isCollapsed =
+      pool.cohortStatus === 'COLLAPSED_LIQUIDITY' ||
+      pool.reserveUsd < 25_000 ||
+      (pool.category !== 'bluechip' &&
+        (res.underlyingMaxDrawdownPct >= 45 || res.underlyingReturnPct <= -35));
+
+    const cohortStatus: BasketPoolRun['cohortStatus'] = isDeadDelisted
+      ? pool.cohortStatus === 'COLLAPSED_LIQUIDITY'
+        ? 'COLLAPSED_LIQUIDITY'
+        : 'DEAD_DELISTED'
+      : isCollapsed
+        ? 'COLLAPSED_LIQUIDITY'
+        : 'SURVIVOR';
+
+    const isDistressed = cohortStatus !== 'SURVIVOR';
     return {
       poolAddress: pool.address,
       poolName: pool.name,
       dex: pool.dex,
       category: pool.category ?? 'trending',
+      cohortStatus,
+      isInactiveSource: Boolean(pool.isInactiveSource),
       reserveUsd: pool.reserveUsd,
       volume24hUsd: pool.volume24hUsd,
       underlyingReturnPct: res.underlyingReturnPct,
@@ -527,6 +546,7 @@ export function runBasketBacktest(
   });
 
   const distressedRuns = runs.filter((r) => r.isDistressed);
+  const deadDelistedRuns = runs.filter((r) => r.cohortStatus === 'DEAD_DELISTED');
   const survivorRuns = runs.filter((r) => !r.isDistressed);
 
   const avg = (arr: number[]) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
@@ -540,8 +560,8 @@ export function runBasketBacktest(
   const totalSlippageDragUsd = runs.reduce((acc, r) => acc + r.result.slippageDragUsd, 0);
   const totalCostDragUsd = totalFeeDragUsd + totalSlippageDragUsd;
 
-  // Build right-aligned equity curve across maxLen bars so pools with shorter histories
-  // hold idle cash (perPoolCapital) prior to launch and final bar matches return % identically.
+  // Build aligned equity curve: newly launched pools hold idle cash pre-launch;
+  // dead/delisted pools freeze at terminal realized equity after ceasing to trade.
   const maxLen = Math.max(...runs.map((r) => r.result.equityCurve.length));
   const longestRun = runs.reduce((best, r) =>
     r.result.equityCurve.length > best.result.equityCurve.length ? r : best
@@ -553,6 +573,10 @@ export function runBasketBacktest(
   for (let idx = 0; idx < maxLen; idx++) {
     const sampleAt = (r: BasketPoolRun, key: 'netEquity' | 'grossEquity') => {
       const len = r.result.equityCurve.length;
+      if (r.isInactiveSource && len < maxLen) {
+        const clampedIdx = Math.min(idx, len - 1);
+        return r.result.equityCurve[clampedIdx]?.[key] ?? perPoolCapital;
+      }
       const offset = maxLen - len;
       if (idx < offset) return perPoolCapital;
       return r.result.equityCurve[idx - offset]?.[key] ?? perPoolCapital;
@@ -583,8 +607,11 @@ export function runBasketBacktest(
   return {
     strategy: baseParams.strategy,
     poolCount: runs.length,
+    survivorCount: survivorRuns.length,
     distressedCount: distressedRuns.length,
+    deadDelistedCount: deadDelistedRuns.length,
     distressedRatePct: (distressedRuns.length / runs.length) * 100,
+    totalInactiveSolanaTracked: meta?.totalInactiveSolanaTracked,
     unbiasedGrossReturnPct,
     unbiasedNetReturnPct,
     survivorOnlyNetReturnPct,

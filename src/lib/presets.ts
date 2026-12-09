@@ -141,6 +141,11 @@ export const PRESET_WALLETS: PresetWallet[] = [
     description: 'Active router/protocol account (SOL + 30 SPL + Token-2022)',
   },
   {
+    label: 'Active Whale Trader ($5M PnL)',
+    address: 'AW4jYyLFbstpitrYET5o5KMfvHcXGAJG5ZrEkUaUtyyK',
+    description: 'High-volume Solana trader tracked by CoinGecko Wallet PnL ($5.03M realized)',
+  },
+  {
     label: 'Orca Protocol Treasury',
     address: '7VHUFJHWu2CuExkJcJrzhQPJ2oygupTWkL2A2For4BmE',
     description: 'Diversified DeFi treasury (~125 SOL + 225 SPL accounts)',
@@ -154,5 +159,38 @@ export const PRESET_WALLETS: PresetWallet[] = [
     label: 'Ecosystem Validator',
     address: 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg',
     description: 'Compact Solana ecosystem account (7 SPL tokens)',
+  },
+];
+
+// Confirmed collapsed / delisted-cohort Solana mints kept by CoinGecko (with live dynamic /coins/list?status=inactive augmentation)
+export const DEAD_COHORT_SEED_MINTS: Array<{
+  mint: string;
+  symbol: string;
+  name: string;
+  cohortStatus: 'DEAD_DELISTED' | 'COLLAPSED_LIQUIDITY';
+}> = [
+  {
+    mint: 'CVU6QRwpHz94UGyPFFehm1G1sFYRH7xDk9UhZ9RApump',
+    symbol: '000',
+    name: '000 Capital (CG Delisted)',
+    cohortStatus: 'DEAD_DELISTED',
+  },
+  {
+    mint: 'oxynABVJXUEc9PLNx4m1XVdiFtRhStzRXG1G6qosni1',
+    symbol: '0XY',
+    name: '0xy Protocol (CG Delisted)',
+    cohortStatus: 'DEAD_DELISTED',
+  },
+  {
+    mint: 'Bo9jh3wsmcC2AjakLWzNmKJ3SgtZmXEcSaW7L2FAvUsU',
+    symbol: 'LIBRA',
+    name: 'LIBRA Collapse',
+    cohortStatus: 'COLLAPSED_LIQUIDITY',
+  },
+  {
+    mint: 'FUAfBo2jgks6gB4Z4LfZkqSZgzNucisEHqnNebaRxM1P',
+    symbol: 'MELANIA',
+    name: 'MELANIA Crash',
+    cohortStatus: 'COLLAPSED_LIQUIDITY',
   },
 ];

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import type { ExitLadderRow } from '@/lib/execution';
 import { fmtNum, fmtPct, fmtPrice, fmtUsd } from '@/lib/format';
 import type { BacktestTrade, EquityPoint, IlCurvePoint, SlippageTierPoint } from '@/lib/types';
 
@@ -567,6 +568,160 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
                 className="fill-slate-400 font-mono-num text-[11px]"
               >
                 {fmtUsd(t.orderUsd, true)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+export function ExecutionFrontierChart({
+  rows,
+  hourlyVolPct,
+}: {
+  rows: ExitLadderRow[];
+  hourlyVolPct: number;
+}) {
+  if (!rows || rows.length === 0) return null;
+
+  const width = 620;
+  const height = 180;
+  const padL = 56;
+  const padR = 20;
+  const padT = 18;
+  const padB = 34;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const allVals = rows.flatMap((r) => [
+    r.totalSlippageCostUsd,
+    r.bestCase90CostUsd,
+    r.worstCase90CostUsd,
+    0,
+  ]);
+  const rawMin = Math.min(...allVals);
+  const rawMax = Math.max(25, ...allVals);
+  const pad = Math.max(10, (rawMax - rawMin) * 0.12);
+  const minY = rawMin < 0 ? rawMin - pad : 0;
+  const maxY = rawMax + pad;
+  const yRange = Math.max(1, maxY - minY);
+
+  const yAt = (usd: number) => padT + (1 - (usd - minY) / yRange) * plotH;
+  const baseline1Clip = rows[0]?.totalSlippageCostUsd ?? 0;
+
+  return (
+    <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-slate-300">
+          Almgren-Chriss Execution Frontier: Guaranteed Impact ($) vs 90% Drift Cone
+        </span>
+        <span className="font-mono-num text-[11px] text-cyan-300">
+          1h Realized σ: {hourlyVolPct.toFixed(2)}%
+        </span>
+      </div>
+
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
+        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+          const val = minY + t * yRange;
+          const y = yAt(val);
+          return (
+            <g key={t}>
+              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="#1e293b" strokeWidth="1" />
+              <text
+                x={padL - 8}
+                y={y + 3}
+                textAnchor="end"
+                className="fill-slate-500 font-mono-num text-[10px]"
+              >
+                {val < 0 ? `-${fmtUsd(Math.abs(val), true)}` : fmtUsd(val, true)}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Zero net-shortfall line if negative drift best-case reaches below 0 */}
+        {minY < 0 && (
+          <line
+            x1={padL}
+            x2={width - padR}
+            y1={yAt(0)}
+            y2={yAt(0)}
+            stroke="#475569"
+            strokeDasharray="3 3"
+          />
+        )}
+
+        {/* 1-Clip immediate baseline reference */}
+        <line
+          x1={padL}
+          x2={width - padR}
+          y1={yAt(baseline1Clip)}
+          y2={yAt(baseline1Clip)}
+          stroke="#f59e0b"
+          strokeWidth="1.2"
+          strokeDasharray="5 4"
+        />
+
+        {rows.map((r, idx) => {
+          const cx = padL + ((idx + 0.5) / rows.length) * plotW;
+          const yTop = yAt(r.worstCase90CostUsd);
+          const yBot = yAt(r.bestCase90CostUsd);
+          const yExp = yAt(r.totalSlippageCostUsd);
+          const coneW = Math.min(44, (plotW / rows.length) * 0.36);
+
+          return (
+            <g key={r.clips}>
+              {/* 90% Price-Drift Cone vertical bar */}
+              {r.almgrenDrift90Usd > 0 && (
+                <>
+                  <rect
+                    x={cx - coneW / 2}
+                    y={Math.min(yTop, yBot)}
+                    width={coneW}
+                    height={Math.max(4, Math.abs(yBot - yTop))}
+                    rx="4"
+                    fill="rgba(34, 211, 238, 0.14)"
+                    stroke="#06b6d4"
+                    strokeOpacity="0.45"
+                    strokeWidth="1"
+                  />
+                  <line
+                    x1={cx - coneW * 0.35}
+                    x2={cx + coneW * 0.35}
+                    y1={yTop}
+                    y2={yTop}
+                    stroke="#22d3ee"
+                    strokeWidth="1.4"
+                  />
+                </>
+              )}
+
+              {/* Deterministic Jupiter slippage cost dot */}
+              <circle
+                cx={cx}
+                cy={yExp}
+                r="5"
+                fill={r.clips === 1 ? '#f59e0b' : '#10b981'}
+                stroke="#090d16"
+                strokeWidth="1.5"
+              />
+              <text
+                x={cx}
+                y={yExp - 9}
+                textAnchor="middle"
+                className="fill-slate-200 font-mono-num text-[10px]"
+              >
+                {fmtUsd(r.totalSlippageCostUsd, true)}
+              </text>
+              <text
+                x={cx}
+                y={height - 12}
+                textAnchor="middle"
+                className="fill-slate-400 font-mono-num text-[10px]"
+              >
+                {r.clips}× ({r.scheduleDurationHours === 0 ? 'Now' : `${r.scheduleDurationHours}h`})
               </text>
             </g>
           );

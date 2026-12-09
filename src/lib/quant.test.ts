@@ -293,7 +293,7 @@ describe('Execution Slippage, Microstructure & Wallet HHI', () => {
       { orderUsd: 25000, inputAmountUi: 25000, expectedOutUi: 250, jupiterOutUi: 250, effectivePrice: 1, referencePrice: 1, slippageBps: 264.8, hiddenCostUsd: 662.0, jupiterPriceImpactPct: 0.1, routeLabels: ['Orca'] },
     ];
     const flatTwap = recommendTwapSplits(flatHighTiers, 25_000, 25);
-    const flatLadder = buildExitLadder(flatHighTiers, 25_000, flatTwap.optimalSlices);
+    const { rows: flatLadder } = buildExitLadder(flatHighTiers, 25_000, flatTwap.optimalSlices);
     const matchingRow = flatLadder.find((r) => r.clips === flatTwap.optimalSlices);
     expect(matchingRow).toBeDefined();
     expect(flatTwap.estimatedSavedUsd).toBeCloseTo(matchingRow!.savingsVsSingleClipUsd, 6);
@@ -567,7 +567,7 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
     expect(emp).not.toBeNull();
     expect(emp!.beta).toBeCloseTo(2.0, 2);
 
-    const ladder = buildExitLadder(
+    const { rows: ladder, pacing } = buildExitLadder(
       [
         {
           orderUsd: 1000,
@@ -582,6 +582,30 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
           routeLabels: ['Orca'],
         },
         {
+          orderUsd: 2500,
+          inputAmountUi: 2500,
+          expectedOutUi: 250,
+          jupiterOutUi: 249.1,
+          effectivePrice: 10.036,
+          referencePrice: 10,
+          slippageBps: 36,
+          hiddenCostUsd: 9,
+          jupiterPriceImpactPct: 0.36,
+          routeLabels: ['Whirlpool'],
+        },
+        {
+          orderUsd: 6250,
+          inputAmountUi: 6250,
+          expectedOutUi: 625,
+          jupiterOutUi: 620.0,
+          effectivePrice: 10.08,
+          referencePrice: 10,
+          slippageBps: 80,
+          hiddenCostUsd: 50,
+          jupiterPriceImpactPct: 0.8,
+          routeLabels: ['Raydium', 'Orca'],
+        },
+        {
           orderUsd: 25000,
           inputAmountUi: 25000,
           expectedOutUi: 2500,
@@ -594,9 +618,113 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
           routeLabels: ['Raydium'],
         },
       ],
-      25_000
+      25_000,
+      undefined,
+      {
+        barsHourly: Array.from({ length: 120 }, (_, i) => ({
+          timestamp: 1790000000 + i * 3600,
+          open: 10,
+          high: 10.2,
+          low: 9.8,
+          close: 10 * (1 + 0.015 * Math.sin(i / 4)),
+          volume: 10_000,
+        })),
+        poolVolume24hUsd: 240_000,
+        direction: 'buy',
+      }
     );
     expect(ladder.length).toBe(4);
-    expect(ladder[3].savingsVsSingleClipUsd).toBeGreaterThan(300);
+    expect(ladder.every((r) => r.hasLiveJupiterQuote)).toBe(true);
+    expect(ladder[3].savingsVsSingleClipUsd).toBeGreaterThan(400);
+    expect(ladder[0].almgrenDrift90Usd).toBe(0);
+    expect(ladder[3].almgrenDrift90Usd).toBeGreaterThan(ladder[1].almgrenDrift90Usd);
+    expect(ladder[3].historicalReplaySampleCount).toBeGreaterThan(50);
+    expect(ladder[3].historicalReplayWinRatePct).not.toBeNull();
+    expect(pacing.participationPacing.length).toBe(3);
+  });
+
+  it('v4.0 dead/delisted cohort cleanly separates survivors and produces non-zero survivorship bias gap', () => {
+    // 1 healthy trending survivor (steady climb -> positive EMA strategy PnL) vs 1 CoinGecko delisted rug (initial pop -> -95% collapse)
+    const survivorBars = Array.from({ length: 45 }, (_, i) => {
+      const p = 100 * Math.pow(1.012, i);
+      return { timestamp: 1790000000 + i * 86400, open: p, high: p * 1.01, low: p * 0.99, close: p, volume: 1_000_000 };
+    });
+    const deadBars = Array.from({ length: 45 }, (_, i) => {
+      const p = i < 15 ? 10 * Math.pow(1.04, i) : 10 * Math.pow(1.04, 14) * Math.pow(0.84, i - 14);
+      return { timestamp: 1790000000 + i * 86400, open: p, high: p * 1.02, low: p * 0.96, close: p, volume: 20_000 };
+    });
+
+    const basket = runBasketBacktest(
+      [
+        {
+          pool: {
+            address: 'surv1',
+            name: 'SOL / USDC',
+            dex: 'orca',
+            baseMint: 'So1',
+            quoteMint: 'USDC',
+            baseSymbol: 'SOL',
+            quoteSymbol: 'USDC',
+            basePriceUsd: 150,
+            quotePriceUsd: 1,
+            reserveUsd: 20_000_000,
+            volume24hUsd: 50_000_000,
+            volume1hUsd: 2_000_000,
+            priceChange24hPct: 2,
+            priceChange1hPct: 0.2,
+            buys24h: 1000,
+            sells24h: 900,
+            poolCreatedAt: null,
+            feeTierBps: 4,
+            isAnomalyFlagged: false,
+            category: 'bluechip',
+            cohortStatus: 'SURVIVOR',
+          },
+          bars: survivorBars,
+        },
+        {
+          pool: {
+            address: 'dead1',
+            name: '0XY / USDC',
+            dex: 'raydium',
+            baseMint: '0xy',
+            quoteMint: 'USDC',
+            baseSymbol: '0XY',
+            quoteSymbol: 'USDC',
+            basePriceUsd: 0.00001,
+            quotePriceUsd: 1,
+            reserveUsd: 1200,
+            volume24hUsd: 50,
+            volume1hUsd: 0,
+            priceChange24hPct: -92,
+            priceChange1hPct: 0,
+            buys24h: 1,
+            sells24h: 25,
+            poolCreatedAt: null,
+            feeTierBps: 25,
+            isAnomalyFlagged: false,
+            category: 'delisted_dead',
+            cohortStatus: 'DEAD_DELISTED',
+            isInactiveSource: true,
+          },
+          bars: deadBars,
+        },
+      ],
+      {
+        strategy: 'ema_breakout',
+        capitalUsd: 10_000,
+        positionPct: 80,
+        feeBps: 10,
+        stopLossPct: 8,
+      },
+      { totalInactiveSolanaTracked: 3832 }
+    );
+
+    expect(basket.survivorCount).toBe(1);
+    expect(basket.deadDelistedCount).toBe(1);
+    expect(basket.distressedCount).toBe(1);
+    expect(basket.totalInactiveSolanaTracked).toBe(3832);
+    expect(basket.survivorshipBiasGapPct).toBeGreaterThan(0);
+    expect(basket.survivorOnlyNetReturnPct).toBeGreaterThan(basket.unbiasedNetReturnPct);
   });
 });

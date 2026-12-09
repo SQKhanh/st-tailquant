@@ -2,9 +2,10 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Activity, ArrowLeftRight, ArrowRight, Building2, Radio, Split } from 'lucide-react';
-import { SlippageCurveChart } from '@/components/QuantCharts';
+import { ExecutionFrontierChart, SlippageCurveChart } from '@/components/QuantCharts';
 import { QuantTooltip } from '@/components/QuantTooltip';
-import type { ExitLadderRow } from '@/lib/execution';
+import type { ExecutionPacingSummary, ExitLadderRow } from '@/lib/execution';
+import { formatDurationHours } from '@/lib/execution';
 import { fmtPct, fmtPrice, fmtUsd, shortAddr } from '@/lib/format';
 import { PRESET_TOKENS } from '@/lib/presets';
 import type {
@@ -31,6 +32,7 @@ interface ExecutionApiResponse {
     estimatedSavedUsd: number;
   };
   exitLadder?: ExitLadderRow[];
+  executionPacing?: ExecutionPacingSummary;
   tradeFlow: TradeFlowSummary;
   derivatives?: DerivativesDivergenceReport;
   tokenizedStocks: TokenizedStockRow[];
@@ -311,25 +313,38 @@ export function ExecutionTab({
             </div>
           </div>
 
-          {/* Stairwell Exit Ladder Liquidation Simulator */}
+          {/* Stairwell + Almgren-Chriss Exit Ladder Liquidation Simulator */}
           {data.exitLadder && data.exitLadder.length > 0 && (
             <div
               data-tour="execution-ladder"
-              className="rounded-xl border border-slate-800 bg-[#111827] p-4"
+              className="space-y-3 rounded-xl border border-slate-800 bg-[#111827] p-4"
             >
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
-                  Exit Ladder Liquidation Simulator (Consistent TWAP vs 1-Clip Size Impact)
+                  Per-Step Jupiter Exit Ladder &amp; Almgren-Chriss Drift Lab
                   <QuantTooltip
-                    label="Exit Ladder Simulator"
-                    summary="Simulates splitting the top order tier across 1, 5, 10, or 25 TWAP child clips using identical interpolated Jupiter size impact."
-                    formula="Matches Optimal TWAP card savings 1:1"
+                    label="Per-Step Exit Ladder & Drift Cone"
+                    summary="Queries real Jupiter v1 quotes at each child clip size (1x, 4x, 10x, 25x) and weighs deterministic slippage savings against 90% Almgren-Chriss price-drift risk and trailing CoinGecko hourly replay."
+                    formula="Drift_90% = 1.645 × σ_1h × √(τ / 3)"
                   />
                 </h3>
-                <span className="text-[11px] text-slate-400">
-                  Interpolated over live Jupiter v1 size impact
-                </span>
+                {data.executionPacing && (
+                  <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
+                    <span className="text-slate-400">
+                      Vol Pacing ({fmtUsd(data.executionPacing.avgDailyVolumeUsd, true)}/d):
+                    </span>
+                    {data.executionPacing.participationPacing.map((p) => (
+                      <span
+                        key={p.capPct}
+                        className="rounded border border-slate-700 bg-[#0b101b] px-1.5 py-0.5 text-[10px] text-cyan-300"
+                      >
+                        {p.capPct}% cap → {p.durationLabel}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {data.exitLadder.map((row) => {
                   const isRecommended =
@@ -337,32 +352,66 @@ export function ExecutionTab({
                   return (
                     <div
                       key={row.clips}
-                      className={`rounded-lg border p-3 ${
+                      className={`flex flex-col justify-between rounded-lg border p-3 ${
                         isRecommended
                           ? 'border-emerald-500/50 bg-emerald-500/10'
                           : 'border-slate-800 bg-[#0b101b]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-200">
-                        <span className="truncate">{row.label}</span>
-                        <span className="shrink-0 font-mono-num text-amber-400">
-                          {row.estimatedSlippageBps.toFixed(1)} bps
-                        </span>
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-200">
+                          <span className="truncate">{row.label}</span>
+                          <span className="shrink-0 font-mono-num text-amber-400">
+                            {row.estimatedSlippageBps.toFixed(1)} bps
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex items-baseline justify-between font-mono-num text-xs">
+                          <span className="text-rose-400">
+                            Cost: {fmtUsd(row.totalSlippageCostUsd)}
+                          </span>
+                          <span className="text-emerald-400">
+                            {row.savingsVsSingleClipUsd > 0
+                              ? `Saves ${fmtUsd(row.savingsVsSingleClipUsd)}`
+                              : 'Baseline 1-shot'}
+                          </span>
+                        </div>
                       </div>
-                      <div className="mt-1.5 flex items-baseline justify-between font-mono-num text-xs">
-                        <span className="text-rose-400">
-                          Cost: {fmtUsd(row.totalSlippageCostUsd)}
-                        </span>
-                        <span className="text-emerald-400">
-                          {row.savingsVsSingleClipUsd > 0
-                            ? `Saves ${fmtUsd(row.savingsVsSingleClipUsd)}`
-                            : 'Baseline 1-shot'}
-                        </span>
+
+                      <div className="mt-2.5 space-y-1 border-t border-slate-800/80 pt-2 font-mono-num text-[10px]">
+                        <div className="flex items-center justify-between text-slate-400">
+                          <span>Window: {formatDurationHours(row.scheduleDurationHours)}</span>
+                          <span className="text-cyan-300">
+                            {row.almgrenDrift90Usd > 0
+                              ? `90% Drift ±${fmtUsd(row.almgrenDrift90Usd, true)}`
+                              : 'Zero Wait Risk'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={
+                              row.hasLiveJupiterQuote ? 'text-emerald-300' : 'text-slate-400'
+                            }
+                          >
+                            {row.hasLiveJupiterQuote
+                              ? `Live Jup (${row.routeLabels[0] || 'AMM'})`
+                              : 'Interpolated'}
+                          </span>
+                          <span className="text-slate-300">
+                            {row.historicalReplayWinRatePct !== null
+                              ? `Replay ${row.historicalReplayWinRatePct.toFixed(0)}% win (${row.historicalReplaySampleCount}w)`
+                              : 'Instant Baseline'}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
+
+              <ExecutionFrontierChart
+                rows={data.exitLadder}
+                hourlyVolPct={data.executionPacing?.hourlyVolPct ?? 1.2}
+              />
             </div>
           )}
 

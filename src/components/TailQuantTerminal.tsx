@@ -91,31 +91,31 @@ export function TailQuantTerminal() {
   return (
     <QuantTooltipGroup>
       <div className="flex min-h-screen w-full flex-col overflow-x-hidden bg-[#090d16] text-slate-200">
-        {/* Institutional Header (Compact on Mobile 390px, Full Telemetry on Desktop) */}
+        {/* Institutional Header (Single-Row Desktop, Compact Mobile 390px) */}
         <header className="border-b border-slate-800 bg-[#0b101b]/95 backdrop-blur">
-          <div className="mx-auto flex max-w-7xl flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 sm:h-9 sm:w-9">
+          <div className="mx-auto flex max-w-7xl flex-col gap-2 px-3 py-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3 sm:px-4 sm:py-2.5">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 sm:h-9 sm:w-9">
                   <Activity className="h-4 w-4 sm:h-5 sm:w-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h1 className="text-sm font-bold tracking-tight text-white sm:text-base">
                       TailQuant
                     </h1>
                     <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold uppercase text-emerald-300">
-                      v3.0
+                      v4.0
                     </span>
                   </div>
-                  <p className="hidden text-[11px] text-slate-400 sm:block">
-                    Numbers Verified · Survivorship Bias Exposed · Perp Basis, Execution &amp; 30d Beta Risk Quantified
+                  <p className="hidden truncate text-[11px] text-slate-400 lg:block">
+                    Verified Math · Dead Cohort · Per-Step Jupiter · 30d β Risk
                   </p>
                 </div>
               </div>
 
               {/* Mobile-only compact action buttons */}
-              <div className="flex items-center gap-1.5 sm:hidden">
+              <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
                 <QuickTourButton onSelectTab={setActiveTab} />
                 <Link
                   href="/methodology"
@@ -127,15 +127,15 @@ export function TailQuantTerminal() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[10px] sm:gap-2 sm:text-[11px]">
-              <div className="hidden items-center gap-2 sm:flex">
+            <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[10px] lg:flex-nowrap lg:whitespace-nowrap sm:gap-1.5 sm:text-[11px]">
+              <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
                 <QuickTourButton onSelectTab={setActiveTab} />
                 <Link
                   href="/methodology"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 font-sans text-[11px] font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 font-sans text-[11px] font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
                 >
                   <BookOpen className="h-3.5 w-3.5" />
-                  Methodology &amp; Math
+                  Methodology
                 </Link>
               </div>
               <StatusBadge
