@@ -209,69 +209,73 @@ export default function ExecutiveRiskBriefPage() {
     <div className="print-surface min-h-screen bg-[#090d16] text-slate-200">
       <div className="mx-auto max-w-5xl px-4 py-8">
         {/* Header */}
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
+        <header className="mb-8 flex flex-col gap-4 border-b border-slate-800 pb-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
                 <Activity className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-xl font-bold tracking-tight text-white">
-                  TailQuant v6.0 — 60-Second Executive Risk Memo
+                <h1 className="text-lg font-bold tracking-tight text-white sm:text-xl">
+                  TailQuant v6.1 — 60-Second Executive Risk Memo
                 </h1>
                 <p className="text-xs text-slate-400">
                   &ldquo;The numbers must be right and the risk visible.&rdquo; · 4 Live Institutional Proofs
+                  {data.slot && (
+                    <span className="ml-2 font-mono-num text-[11px] text-emerald-300">
+                      · Slot #{data.slot.toLocaleString()}
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            {data.slot && (
-              <span className="rounded border border-slate-700 bg-[#111827] px-2.5 py-1 font-mono-num text-[11px] text-emerald-300">
-                Solana Slot #{data.slot.toLocaleString()}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={handleCopyMarkdown}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40"
-            >
-              {copiedMemo ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedMemo ? 'Copied Memo' : 'Copy Markdown'}
-            </button>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 disabled:opacity-40"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Export CSV
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-40"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              Print / PDF
-            </button>
-            <Link
-              href="/methodology"
-              className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20"
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              Methodology
-            </Link>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Open Terminal
-            </Link>
+          <div className="flex w-full flex-col gap-1.5 print:hidden lg:w-auto lg:flex-row lg:items-center lg:gap-2">
+            <div className="grid grid-cols-3 gap-1.5 lg:flex lg:items-center lg:gap-2">
+              <button
+                type="button"
+                onClick={handleCopyMarkdown}
+                disabled={loading}
+                className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-md border border-slate-700 bg-[#111827] px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40 sm:px-2.5 sm:text-xs"
+              >
+                {copiedMemo ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedMemo ? 'Copied' : 'Copy MD'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={loading}
+                className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-md border border-slate-700 bg-[#111827] px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 disabled:opacity-40 sm:px-2.5 sm:text-xs"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                disabled={loading}
+                className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-md border border-slate-700 bg-[#111827] px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-40 sm:px-2.5 sm:text-xs"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>Print / PDF</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 lg:flex lg:items-center lg:gap-2">
+              <Link
+                href="/methodology"
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20 sm:text-xs"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                Methodology
+              </Link>
+              <Link
+                href="/"
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-emerald-500 px-3.5 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 sm:text-xs"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Open Terminal
+              </Link>
+            </div>
           </div>
         </header>
 
@@ -455,9 +459,13 @@ export default function ExecutiveRiskBriefPage() {
                   <StatBox
                     label={
                       <>
-                        Portfolio HHI / 30d <span className="normal-case">β</span>
+                        <span className="uppercase">Portfolio HHI / 30d </span>
+                        <span className="normal-case" style={{ textTransform: 'none' }}>
+                          β
+                        </span>
                       </>
                     }
+                    uppercaseLabel={false}
                     value={`${fmtNum(data.wallet.report.hhiIndex, 0)} · ${data.wallet.report.portfolioBetaVsSol.toFixed(2)}x`}
                     tone="amber"
                   />
@@ -497,7 +505,7 @@ export default function ExecutiveRiskBriefPage() {
                 </span>
               </div>
               <span className="font-mono-num text-[11px] text-slate-500">
-                27/27 Quantitative Invariants Unit-Tested (<code className="text-slate-400">npm test</code>)
+                28/28 Quantitative Invariants Unit-Tested (<code className="text-slate-400">npm test</code>)
               </span>
             </footer>
           </div>
@@ -511,10 +519,12 @@ function StatBox({
   label,
   value,
   tone,
+  uppercaseLabel = true,
 }: {
   label: React.ReactNode;
   value: string;
   tone: 'emerald' | 'rose' | 'amber' | 'cyan';
+  uppercaseLabel?: boolean;
 }) {
   const cls =
     tone === 'emerald'
@@ -526,7 +536,13 @@ function StatBox({
           : 'text-amber-400';
   return (
     <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
-      <div className="text-[10px] uppercase tracking-wider text-slate-400">{label}</div>
+      <div
+        className={`text-[10px] tracking-wider text-slate-400 ${
+          uppercaseLabel ? 'uppercase' : ''
+        }`}
+      >
+        {label}
+      </div>
       <div className={`mt-1 font-mono-num text-sm font-bold sm:text-base ${cls}`}>{value}</div>
     </div>
   );

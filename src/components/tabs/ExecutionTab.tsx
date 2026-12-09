@@ -566,11 +566,11 @@ export function ExecutionTab({
                               )}
                             </div>
                           </td>
-                          <td className="py-2 pr-3 text-right text-slate-300">
+                          <td className="py-2 pr-3 text-right whitespace-nowrap text-slate-300">
                             {row.reserveUsd > 0 ? fmtUsd(row.reserveUsd, true) : '—'}
                           </td>
                           <td
-                            className={`py-2 pr-3 text-right font-semibold ${
+                            className={`py-2 pr-3 text-right whitespace-nowrap font-semibold ${
                               row.singleClipImpactBps <= 15
                                 ? 'text-emerald-400'
                                 : row.singleClipImpactBps <= 75
@@ -583,20 +583,20 @@ export function ExecutionTab({
                               (-{fmtUsd(row.singleClipCostUsd)})
                             </span>
                           </td>
-                          <td className="py-2 pr-3 text-right text-slate-200">
+                          <td className="py-2 pr-3 text-right whitespace-nowrap text-slate-200">
                             {row.optimalSlices}×{' '}
                             <span className="text-[10px] text-emerald-400">
                               {row.savingsUsd > 0.5 ? `saves ${fmtUsd(row.savingsUsd)}` : '1-clip ok'}
                             </span>
                           </td>
-                          <td className="py-2 pr-3 text-right text-slate-300">
+                          <td className="py-2 pr-3 text-right whitespace-nowrap text-slate-300">
                             {row.hourlyVolPct.toFixed(2)}%
                           </td>
-                          <td className="py-2 pr-3 text-right text-amber-300">
+                          <td className="py-2 pr-3 text-right whitespace-nowrap text-amber-300">
                             {row.almgrenDrift90Usd > 0 ? `±${fmtUsd(row.almgrenDrift90Usd)}` : '$0.00'}
                           </td>
                           <td
-                            className={`py-2 pr-3 text-right ${
+                            className={`py-2 pr-3 text-right whitespace-nowrap ${
                               Math.abs(row.crossVenueBasisBps) > 40 ? 'text-amber-400' : 'text-cyan-300'
                             }`}
                           >

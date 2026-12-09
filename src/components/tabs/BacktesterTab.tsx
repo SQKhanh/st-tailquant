@@ -22,6 +22,7 @@ import { QuantTooltip } from '@/components/QuantTooltip';
 import { buildBacktestTradesCsv, buildCohortSummaryCsv } from '@/lib/export-utils';
 import { fmtNum, fmtPct, fmtPrice, fmtUsd, shortAddr } from '@/lib/format';
 import { PRESET_POOLS } from '@/lib/presets';
+import { classifyPoolSearchQuery } from '@/lib/security';
 import type {
   BacktestResult,
   BacktestStrategyId,
@@ -167,16 +168,28 @@ export function BacktesterTab({
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    const q = searchQ.trim();
-    if (q.length < 2) return;
-    if (mode === 'basket' && SOLANA_B58_RE.test(q)) {
-      injectCustomPool(q);
+    const verdict = classifyPoolSearchQuery(searchQ);
+    if (verdict.kind === 'empty') return;
+    if (verdict.kind === 'malformed_address') {
+      setSearchResults([]);
+      setInjectNotice(verdict.warning || 'Invalid Solana pool address or ticker.');
+      return;
+    }
+    if (verdict.kind === 'base58_pool') {
+      if (mode === 'basket') {
+        injectCustomPool(verdict.cleaned);
+      } else {
+        setInjectNotice(null);
+        setPoolAddress(verdict.cleaned);
+        setSearchResults([]);
+        setSearchQ('');
+      }
       return;
     }
     setInjectNotice(null);
     setSearching(true);
     try {
-      const res = await fetch(`/api/pools?q=${encodeURIComponent(q)}`);
+      const res = await fetch(`/api/pools?q=${encodeURIComponent(verdict.cleaned)}`);
       const j = (await res.json()) as { results?: SolanaPoolSummary[] };
       setSearchResults(j.results || []);
     } finally {
@@ -549,6 +562,12 @@ export function BacktesterTab({
                 {data.skippedCustomPools.map((a) => shortAddr(a)).join(', ')}
               </span>
             )}
+          </div>
+        )}
+
+        {injectNotice && mode === 'single' && (
+          <div className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
+            {injectNotice}
           </div>
         )}
 

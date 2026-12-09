@@ -7,6 +7,30 @@ export function isValidBase58(val: string | null | undefined): val is string {
   return BASE58_RE.test(val.trim());
 }
 
+export function classifyPoolSearchQuery(raw: string): {
+  kind: 'empty' | 'base58_pool' | 'ticker_search' | 'malformed_address';
+  cleaned: string;
+  warning?: string;
+} {
+  const cleaned = raw.trim();
+  if (cleaned.length < 2) return { kind: 'empty', cleaned };
+  if (BASE58_RE.test(cleaned)) {
+    return { kind: 'base58_pool', cleaned };
+  }
+  const hasInvalidChars = /[-_!@#$%^&*<>?;:'"\\|`~=+]/.test(cleaned.replace(/^\$/, ''));
+  const looksLikeBrokenAddress =
+    /^0x/i.test(cleaned) || (cleaned.length >= 20 && !/\s|\//.test(cleaned));
+  if (hasInvalidChars || looksLikeBrokenAddress) {
+    return {
+      kind: 'malformed_address',
+      cleaned,
+      warning:
+        'Invalid Solana pool address — paste a 32–44 char base58 pool address or search a clean ticker (e.g. BONK, NVDAx, WIF).',
+    };
+  }
+  return { kind: 'ticker_search', cleaned };
+}
+
 export function clampNumber(
   raw: string | number | null | undefined,
   min: number,

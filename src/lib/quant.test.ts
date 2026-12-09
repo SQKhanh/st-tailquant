@@ -32,7 +32,7 @@ import {
 } from './export-utils';
 import { getUsEquitySessionStatus } from './rwa-session';
 import { fmtNum, fmtPct, fmtUsd } from './format';
-import { checkRateLimit, clampNumber, isValidBase58, resetRateLimitStore, sanitizeErrorMessage } from './security';
+import { checkRateLimit, clampNumber, classifyPoolSearchQuery, isValidBase58, resetRateLimitStore, sanitizeErrorMessage } from './security';
 import {
   buildWalletRiskReport,
   computeEmpiricalBeta,
@@ -1142,7 +1142,7 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
     };
 
     const md = buildExecutiveBriefMarkdown(sample);
-    expect(md).toContain('# TailQuant v6.0 — Executive Quantitative Risk Memo');
+    expect(md).toContain('# TailQuant v6.1 — Executive Quantitative Risk Memo');
     expect(md).toContain('Data provided by CoinGecko API');
     expect(md).toContain('Proof 1');
     expect(md).toContain('Proof 2');
@@ -1153,5 +1153,16 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
     const briefCsv = buildExecutiveBriefCsv(sample);
     expect(briefCsv).toContain('proof2_lp,crash40InstantPnlUsd,-3760.00');
     expect(briefCsv).toContain('proof4_wallet,solBalance,114.7700');
+  });
+
+  it('v6.1 classifies malformed pool search strings separately from valid tickers and base58 pools', () => {
+    expect(classifyPoolSearchQuery('not-a-valid-pool').kind).toBe('malformed_address');
+    expect(classifyPoolSearchQuery('0x1234abcdef').kind).toBe('malformed_address');
+    expect(classifyPoolSearchQuery('bad_pool!!').kind).toBe('malformed_address');
+    expect(classifyPoolSearchQuery('EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx').kind).toBe('base58_pool');
+    expect(classifyPoolSearchQuery('BONK').kind).toBe('ticker_search');
+    expect(classifyPoolSearchQuery('$WIF').kind).toBe('ticker_search');
+    expect(classifyPoolSearchQuery('NVDAx').kind).toBe('ticker_search');
+    expect(classifyPoolSearchQuery('SOL / USDC').kind).toBe('ticker_search');
   });
 });

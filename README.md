@@ -21,7 +21,7 @@ TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical 
 
 ---
 
-## Core Risk Desk Modules (`v6.0`)
+## Core Risk Desk Modules (`v6.1`)
 
 1. **Tab 1 — Dead & Custom-Injected Cohort Backtester (`src/lib/backtest.ts`, `src/lib/export-utils.ts`)**
    - Evaluates systematic trading rules (`EMA 9/21 Breakout`, `Z-Score Reversion`, `Volume Regime Filter`) on real `24h`, `7d`, and `90d` CoinGecko OHLCV, showing **Gross PnL vs. Fee + Dynamic Slippage Drag vs. Realized Net PnL**, **`95% VaR`**, **`99% CVaR`**, **`1x/2x/3x` Illiquidity Stress**, and structured **Cohort CSV / Decision Log JSON** exports.
@@ -107,7 +107,7 @@ SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
 NEXT_PUBLIC_APP_URL=https://st-tailquant.vercel.app
 ```
 
-### 2. Verify Math/Security Tests (27 Vitest Specs), Lint & Build
+### 2. Verify Math/Security Tests (28 Vitest Specs), Lint & Build
 ```bash
 npm test
 npm run lint
