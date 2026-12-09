@@ -17,23 +17,23 @@
 
 **Data provided by [CoinGecko API](https://www.coingecko.com/en/api)** · On-chain DEX pool data by GeckoTerminal.
 
-TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical OHLCV, inactive coin directories, trade prints, holder distributions, wallet balances/PnL, derivatives tickers, tokenized equity spot) from **TailQuant's own quantitative analytical models** (`EMA/Z-Score/Volume` execution backtests, `60/40 Walk-Forward IS/OOS` & `3×3 Sensitivity`, `95% VaR / 99% CVaR`, Continuous 1st-Passage Breach Probabilities & `Milionis LVR` bleed, Almgren-Chriss execution drift cones, empirical `30d OLS β` regressions, executable RWA net arb spread, and portfolio `HHI`). Every model equation and assumption is published openly in [`/methodology`](src/app/methodology/page.tsx) and mechanically verified via `npm run check:arch` (**39 Vitest specs across 4 test files** + Dependency Cruiser + ESLint `max-lines <= 300`).
+TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical OHLCV, inactive coin directories, trade prints, holder distributions, wallet balances/PnL, derivatives tickers, tokenized equity spot) from **TailQuant's own quantitative analytical models** (`EMA/Z-Score/Volume` execution backtests, `DSR` / `MinBTL` / `MinTRL`, `Cornish-Fisher mVaR/mES` with `Maillard` monotonicity guard, `60/40 Walk-Forward IS/OOS` & `3×3 Sensitivity`, `Yang-Zhang` 14× vol, Continuous 1st-Passage Breach Probabilities & `Milionis σ*` / `0.5× Short-Perp Carry`, Almgren-Chriss drift cones, Cross-DEX net arb, lazy RWA `SOL Q25` crash-tail correlation matrix, empirical `30d OLS β` regressions, executable RWA net arb spread, and portfolio `HHI`). Every model equation and assumption is published openly in [`/methodology`](src/app/methodology/page.tsx) and mechanically verified via `npm run check:arch` (**47 Vitest specs across 6 test files** + Dependency Cruiser + ESLint `max-lines <= 300`).
 
 ---
 
-## Core Risk Desk Modules (`v7.0` Clean Modular Architecture)
+## Core Risk Desk Modules (`v8.0` Adaptive Dual-Theme Modular Architecture)
 
-1. **Tab 1 — Dead & Custom-Injected Cohort Backtester ([`src/domain/backtest/`](src/domain/backtest/engine.ts), [`src/domain/export/serializers.ts`](src/domain/export/serializers.ts))**
-   - Evaluates systematic rules (`EMA 9/21 Breakout`, `Z-Score Reversion`, `Volume Regime Filter`) with **Bar Close** or **Next-Bar Open** timing on `24h`, `7d`, and `90d` CoinGecko OHLCV, showing **Gross PnL vs. Fee + Slippage Drag vs. Realized Net PnL**, **`95% VaR`**, **`99% CVaR`**, **60/40 Walk-Forward IS/OOS Drift**, and a **3×3 Parameter Stability Neighborhood Grid**.
+1. **Tab 1 — Dead & Custom-Injected Cohort Backtester, DSR & Cornish-Fisher Tail Risk ([`src/domain/backtest/`](src/domain/backtest/engine.ts), [`src/domain/backtest/statistics.ts`](src/domain/backtest/statistics.ts))**
+   - Evaluates systematic rules (`EMA 9/21 Breakout`, `Z-Score Reversion`, `Volume Regime Filter`) with **Bar Close** or **Next-Bar Open** timing on `24h`, `7d`, and `90d` CoinGecko OHLCV, showing **Gross PnL vs. Fee + Slippage Drag vs. Realized Net PnL**, **Bailey–López de Prado Deflated Sharpe Ratio (`DSR`)**, **`MinBTL` / `MinTRL`**, **4-Moment Cornish-Fisher `mVaR/mES` + Maillard Monotonicity check**, **Seeded 500-iter Bootstrap 95% CIs**, **3-Regime PnL Attribution**, **60/40 Walk-Forward IS/OOS Drift**, and a **3×3 Parameter Stability Neighborhood Grid**.
    - **Unbiased Cohort (`Live + Dead + Paste-Any-Pool Injection`, default `90d`):** Queries live delisted Solana coins from `/coins/list?status=inactive&include_platform=true` and `include_inactive_source=true` candles alongside surviving blue-chips, plus arbitrary custom pool injection (`?customPools=...`).
 
-2. **Tab 2 — Concentrated LP Risk & LVR Lab ([`src/domain/lp/`](src/domain/lp/evaluator.ts))**
-   - Estimates annualized realized volatility from `168h` CoinGecko OHLCV and inspects Top-10 Whale concentration (`/top_holders`).
-   - Separates **Continuous First-Passage Touch Probability (Reflection Principle)** from Terminal Expiry Breach (`P_touch >= P_terminal`), isolates ongoing **LVR Arbitrage Bleed** from discrete Rebalance Drag, and halts fee accrual (`$0`) on out-of-range breach with **100% Toxic Base-Asset Conversion** warnings.
+2. **Tab 2 — Yang-Zhang Volatility, Concentrated LP Risk & `0.5×` Delta-Hedged Carry Lab ([`src/domain/lp/`](src/domain/lp/evaluator.ts), [`src/domain/lp/carry-hedging.ts`](src/domain/lp/carry-hedging.ts))**
+   - Compares **Close-to-Close (1×)** vs **Parkinson (5.2×)**, **Garman-Klass (7.4×)** & **Yang-Zhang (14×)** range volatility on `168h` CoinGecko OHLCV (with thin-pool zero-range fallback) alongside Top-10 Whale concentration (`/top_holders`).
+   - Solves **Milionis Break-Even Volatility `σ*`** vs realized `σ`, computes **Delta-Hedged LP Carry (`Fee_APR − LVR − Rebal + 0.5 × AnnPerpFunding`)**, separates **Continuous First-Passage Touch Probability (Reflection Principle)** from Terminal Expiry Breach (`P_touch >= P_terminal`), and halts fee accrual (`$0`) on out-of-range breach.
 
-3. **Tab 3 — Multi-Asset Execution Depth Matrix, Almgren-Chriss Frontier & RWA Net Arb ([`src/domain/execution/`](src/domain/execution/matrix.ts), [`src/domain/shared/rwa-session.ts`](src/domain/shared/rwa-session.ts))**
-   - **Multi-Asset Execution Depth Matrix (`/api/execution/matrix`):** Live side-by-side benchmark across **SOL, WIF, BONK, JUP & NVDAx** at custom notional tiers — ranking `1×` Impact, Optimal TWAP Splits & Savings, `1h` Realized Vol, `90%` Almgren-Chriss Drift Cone, and Fillability Tiers.
-   - Queries **real Jupiter Swap v1 routes at every Exit Ladder step**, runs rolling **720h Historical Replay**, and adjusts tokenized equity premiums for **Executable Net Arb Spread (`max(0, |Gross_bps| - RoundTrip_Cost_bps)`)** alongside live NYSE/Nasdaq session detection.
+3. **Tab 3 — Multi-Asset Execution Matrix, Cross-DEX Net Arb & Lazy RWA Crash-Tail Correlation ([`src/domain/execution/`](src/domain/execution/matrix.ts), [`src/domain/portfolio/correlation.ts`](src/domain/portfolio/correlation.ts))**
+   - **Multi-Asset Execution Depth Matrix (`/api/execution/matrix`) & Cross-DEX Dislocation Audit:** Benchmarks **SOL, WIF, BONK, JUP & NVDAx** and audits **Orca / Raydium / Meteora** spread dislocations net of LP fees, `$5K` depth impact & `2 bps` priority tips.
+   - **Lazy Crash-Tail Correlation Matrix (`/api/correlation`, Tab 3 only):** Fetches aligned 30d–90d daily returns only when Tab 3 opens, computing **Pearson (`ρ`)**, **Spearman Rank**, and conditional **SOL Bottom-25% Crash-Tail Beta (`Q25`)** across crypto & Solana xStocks (`NVDAx`, `TSLAx`, `AAPLx`, `COINx`, `SPYx`).
 
 4. **Tab 4 — Audited Wallet Integrity, Anti-Spoof Quarantine & Non-Custodial Blinks ([`src/domain/portfolio/`](src/domain/portfolio/risk-engine.ts), [`src/services/blink.service.ts`](src/services/blink.service.ts))**
    - Fuses Solana Mainnet RPC (`getBalance`, SPL, Token-2022, batched `getMultipleAccounts`) with CoinGecko `/onchain/wallets/{address}/balances` and `/pnl`, prioritizing core holdings ahead of batch caps while **Anti-Spoof & Unicode Homoglyph Defense** isolates Latin/Cyrillic/Greek lookalike ticks and `$0`-volume phantom airdrops.
@@ -70,6 +70,12 @@ TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical 
 
 ### 4. Whale Wallet Integrity, Anti-Spoof Quarantine, Historical PnL & Blinks
 ![TailQuant Wallet Risk & Blink](docs/screenshots/tab4-wallet-blink.png)
+
+### 5. Multi-DEX Arbitrage Dislocation & Lazy Crypto-vs-RWA Crash-Tail Correlation Matrix (`v8.0`)
+![TailQuant RWA Crash-Tail Matrix](docs/screenshots/v8-correlation-matrix.png)
+
+### 6. Dual-Theme Institutional Research Paper Mode (`Light Paper` `/brief` Executive Memo · `v8.0`)
+![TailQuant Light Paper Executive Brief](docs/screenshots/v8-brief-light.png)
 
 ---
 
@@ -120,7 +126,7 @@ SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
 NEXT_PUBLIC_APP_URL=https://st-tailquant.vercel.app
 ```
 
-### 2. Verify Architectural Boundaries & Math Tests (39 Vitest Specs), Lint & Build
+### 2. Verify Architectural Boundaries & Math Tests (47 Vitest Specs), Lint & Build
 ```bash
 npm run check:arch
 npm run build

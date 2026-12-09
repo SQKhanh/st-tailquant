@@ -112,7 +112,7 @@ export function TailQuantTerminal() {
                 <div className="flex items-center gap-2">
                   <span className="text-base font-bold tracking-tight text-tq-ink">TailQuant</span>
                   <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
-                    v7.0
+                    v8.0
                   </span>
                 </div>
                 <p className="text-[11px] text-tq-muted">
@@ -245,7 +245,7 @@ export function TailQuantTerminal() {
 
         <footer className="border-t border-tq-border/80 bg-tq-surface-alt py-4 text-xs text-slate-500">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4">
-            <span>TailQuant v7.0 — Analytical Research Desk Only (Not Financial Advice).</span>
+            <span>TailQuant v8.0 — Analytical Research Desk Only (Not Financial Advice).</span>
             <span>
               Powered by{' '}
               <a

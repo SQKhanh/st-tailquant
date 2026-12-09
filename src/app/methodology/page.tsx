@@ -1,38 +1,38 @@
 import Link from 'next/link';
 import { Activity, ArrowLeft, BookOpen, CheckCircle2, Database, Lock, ShieldAlert } from 'lucide-react';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 export default function MethodologyPage() {
   const formulas = [
     {
-      title: '1. Dead & Delisted Cohort Backtester + 60/40 Walk-Forward + 3×3 Stability',
-      source: 'src/domain/backtest/{engine,validation,basket}.ts · CoinGecko /coins/list?status=inactive',
+      title: '1. Dead & Delisted Cohort Backtester, DSR / MinBTL & Cornish-Fisher Tail Risk',
+      source: 'src/domain/backtest/{engine,validation,statistics,basket}.ts · CoinGecko /coins/list?status=inactive',
       equations: [
         'Exact PnL Accounting: Net_PnL = Gross_PnL − Fee_Drag − Slippage_Drag (strict cent-level identity)',
-        'Walk-Forward Validation (60/40 IS/OOS): splits chronological OHLCV into first 60% In-Sample vs unseen final 40% Out-of-Sample to flag data-snooped Sharpe cliff drops',
-        '3×3 Parameter Neighborhood Stability Grid: evaluates 9 local parameter perturbations on OOS bars to detect brittle spikes vs flat robust plateaus',
-        'Dynamic Liquidity Slippage: Slippage_bps = min(2500, (2 + 10,000 × Position_USD / Pool_Reserve_USD) × Stress_Multiplier)',
+        'Deflated Sharpe Ratio (Bailey & López de Prado 2014): DSR = Φ[(SR − E[max SR]) · √(T − 1) / √(1 − γ₃·SR + ((γ₄ − 1)/4)·SR²)] alongside MinBTL = 2·ln(N) / SR² and MinTRL sample sufficiency gate',
+        'Cornish-Fisher 4-Moment mVaR/mES (Boudt et al.) + Maillard (2018) Monotonicity Guard: adjusts Gaussian quantiles for empirical skewness γ₃ & excess kurtosis γ₄, falling back safely if df_CF/dz ≤ 0, plus seeded 500-iter Bootstrap 95% CIs',
+        'Walk-Forward (60/40 IS/OOS), 3×3 Stability & 3-Regime Attribution: partitions Trend (ER ≥ 0.30), Mean-Reverting & High-Vol Crash PnL cleanly without lookahead',
         'Strict Economic Classifier (classifyCohortPool): DEAD_DELISTED (status=inactive); DRAWDOWN_COLLAPSED only if Return ≤ −35% & (DD ≥ 70% OR TVL < $25K) or TVL < $10K',
       ],
     },
     {
-      title: '2. Continuous 1st-Passage CLMM Breach, Milionis LVR Bleed & Fee Halt',
-      source: 'src/domain/lp/{math,breach-lvr,evaluator}.ts · CoinGecko /pools + 168h OHLCV + /top_holders',
+      title: '2. Yang-Zhang Vol, Continuous 1st-Passage CLMM Breach, Milionis σ* & Hedged Carry',
+      source: 'src/domain/{shared/volatility,lp/carry-hedging,lp/evaluator}.ts · CoinGecko /pools + 168h OHLCV + /derivatives',
       equations: [
-        'CPMM Exact IL: IL_cpmm(r) = 2√r / (1 + r) − 1   (verified r = 2.0 → −5.7191%)',
+        'Range Volatility Hierarchy (buildVolatilityProfile): compares Close-to-Close (1×) vs Parkinson (5.2×), Garman-Klass (7.4×) & Yang-Zhang (14× drift & open-jump invariant), auto-falling back to C2C if >35% of thin-pool bars are zero-range',
         'Continuous 1st-Passage Barrier Prob (Reflection Principle): P_touch(τ) ≥ P_terminal(τ) captures intrahorizon path breaches that revert before expiry',
-        'LVR Arbitrage Bleed (Milionis et al.): Expected_LVR = (σ² × Eff × √τ / 8) × P_in_range, separated cleanly from discrete Rebalance Gas/Slippage Drag',
+        'Milionis Break-Even σ* & LVR Bleed: Expected_LVR = (σ² × Eff × √τ / 8) × P_in_range, solving Break-Even σ* = √(8 · EffectiveFeeAPR / max(1, M · TIR))',
+        'Delta-Hedged 0.5× Short-Perp Carry: Hedged_Carry = Fee_APR − LVR_APR − Rebal_APR + 0.5 × AnnPerpFunding (+funding pays short hedger; −funding deducts from short hedger)',
         'Simulated Breach Halt: strictly zeroes accrued fees ($0) out-of-range and warns on 100% Toxic Base-Asset Conversion when r ≤ Pa',
-        'Breakeven Daily Turnover = (|Expected_IL + Rebal_Drag| / Horizon_Days) / (Fee_Rate × CLMM_Efficiency × Time_In_Range)',
       ],
     },
     {
-      title: '3. Per-Step Jupiter Execution, Almgren-Chriss Drift & RWA Net Arb Spread',
-      source: 'src/domain/execution/{pacing,ladder,rwa-arb,matrix}.ts · Jupiter v1 + CoinGecko 720h OHLCV',
+      title: '3. Per-Step Jupiter Execution, Multi-DEX Net Arb & Lazy RWA Crash-Tail Correlation',
+      source: 'src/domain/{execution/cross-dex,execution/matrix,portfolio/correlation}.ts · Jupiter v1 + CoinGecko OHLCV',
       equations: [
-        'Fresh SOL Cross-Check: pulls /simple/price?ids=solana alongside CoinGecko onchain feeds',
-        'Cross-Venue Basis (bps) = (Jupiter_$100_Effective − CoinGecko_Spot) / CoinGecko_Spot × 10,000 (isolated from size impact)',
-        'Per-Step Live Quotes: queries Jupiter v1 for every ladder split (1×, 4×, 10×, 25×) keeping Optimal TWAP & Exit Ladder 100% locked',
-        'Almgren-Chriss 90% Drift Cone: Drift_90%(bps) = 1.64485 × σ_1h × √(τ / 3) × 10,000 over volume-paced schedule τ',
+        'Cross-DEX Dislocation Audit ($5K Clip): Net_Spread_bps = max(0, Gross_Spread_bps − Buy/Sell_Pool_Fees − Reserve_Impact_bps − 2 bps Priority Tip)',
+        'Per-Step Live Quotes & Almgren-Chriss Drift Cone: queries Jupiter v1 for every ladder split (1×, 4×, 10×, 25×) with Drift_90%(bps) = 1.64485 × σ_1h × √(τ / 3) × 10,000',
+        'Crash-Tail Dependence Matrix (/api/correlation, lazy Tab 3 only): compares 30d/60d/90d Pearson (ρ), Spearman Rank & conditional SOL Bottom-25% Crash-Tail Beta across Solana tokens & tokenized xStocks',
         'Executable RWA Net Arb Spread: Net_Arb = max(0, |Gross_Spread_bps| − RoundTrip_Swap_And_Priority_bps) paired with NYSE/Nasdaq session detection',
       ],
     },
@@ -82,7 +82,7 @@ export default function MethodologyPage() {
             <BookOpen className="h-6 w-6 text-cyan-400" />
             <div>
               <h1 className="text-xl font-bold text-white">
-                TailQuant v7.0 — Mathematical Methodology &amp; Verification
+                TailQuant v8.0 — Mathematical Methodology &amp; Verification
               </h1>
               <p className="text-xs text-slate-400">
                 Full formula transparency, non-custodial security controls &amp; explicit model boundaries
@@ -90,6 +90,7 @@ export default function MethodologyPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <Link
               href="/brief"
               className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
@@ -174,7 +175,7 @@ export default function MethodologyPage() {
               v1.
             </p>
             <p className="font-mono-num text-[11px] text-slate-400">
-              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (39 Vitest specs across 4 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
+              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (47 Vitest specs across 6 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
             </p>
           </section>
         </div>
