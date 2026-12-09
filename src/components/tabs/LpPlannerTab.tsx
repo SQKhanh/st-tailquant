@@ -1,28 +1,25 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Calculator, Layers, Sliders, Users } from 'lucide-react';
 import { ImpermanentLossChart } from '@/components/QuantCharts';
+import { QuantTooltip } from '@/components/QuantTooltip';
 import { fmtNum, fmtPct, fmtUsd, shortAddr } from '@/lib/format';
-import { simulateLpScenario } from '@/lib/lp-math';
+import { buildIlCurve, evaluateLpPools, simulateLpScenario } from '@/lib/lp-math';
 import { PRESET_TOKENS } from '@/lib/presets';
-import type {
-  IlCurvePoint,
-  LpPoolEvaluation,
-  SolanaPoolSummary,
-  WhaleHolderSummary,
-} from '@/lib/types';
+import type { SolanaPoolSummary, WhaleHolderSummary } from '@/lib/types';
 
 interface LpApiResponse {
   mint: string;
-  capitalUsd: number;
-  horizonDays: number;
-  range: { lowerPct: number; upperPct: number; lowerRatio: number; upperRatio: number };
   referencePool: SolanaPoolSummary;
-  volatility: { annualizedVolPct: number; dailyVolPct: number; ohlcvBars: number };
+  pools: SolanaPoolSummary[];
+  volatility: {
+    annualizedVol: number;
+    annualizedVolPct: number;
+    dailyVolPct: number;
+    ohlcvBars: number;
+  };
   whaleHolders: WhaleHolderSummary | null;
-  evaluations: LpPoolEvaluation[];
-  ilCurve: IlCurvePoint[];
   provenance?: { endpoints: string[]; cached: boolean; ageSeconds: number };
   error?: string;
 }
@@ -53,58 +50,74 @@ export function LpPlannerTab({
     }
   }, [selectedMintOverride]);
 
+  // Only fetch CoinGecko /pools, 168h OHLCV, and /top_holders when `mint` changes
+  // (slider adjustments recompute locally in 0ms -> zero net::ERR_ABORTED!)
   const fetchLp = useCallback(
-    async (signal?: AbortSignal) => {
+    async (isActive: () => boolean = () => true) => {
       try {
-        const qs = new URLSearchParams({
-          mint,
-          capitalUsd: String(capitalUsd),
-          horizonDays: String(horizonDays),
-          lowerPct: String(lowerPct),
-          upperPct: String(upperPct),
-        });
-        const res = await fetch(`/api/lp?${qs.toString()}`, { signal });
+        const res = await fetch(`/api/lp?mint=${encodeURIComponent(mint)}`);
         const json = (await res.json()) as LpApiResponse;
+        if (!isActive()) return;
         if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
         setData(json);
         setError(null);
       } catch (e) {
-        if ((e as Error).name !== 'AbortError') {
+        if (isActive()) {
           setError(e instanceof Error ? e.message : 'LP evaluation failed');
         }
       } finally {
-        setLoading(false);
+        if (isActive()) setLoading(false);
       }
     },
-    [mint, capitalUsd, horizonDays, lowerPct, upperPct]
+    [mint]
   );
 
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
     const t = setTimeout(() => {
+      if (!active) return;
       setLoading(true);
-      void fetchLp(controller.signal);
-    }, 0);
+      void fetchLp(() => active);
+    }, 80);
     return () => {
+      active = false;
       clearTimeout(t);
-      controller.abort();
     };
   }, [fetchLp]);
 
-  const topCleanEval = data?.evaluations.find((e) => !e.isAnomalyFlagged) ?? data?.evaluations[0];
+  const lowerRatio = Math.max(0.05, 1 + lowerPct / 100);
+  const upperRatio = 1 + upperPct / 100;
 
-  const scenario =
-    data && topCleanEval
-      ? simulateLpScenario({
-          capitalUsd,
-          shockPct,
-          lowerRatio: data.range.lowerRatio,
-          upperRatio: data.range.upperRatio,
-          fullRangeFeeAprPct: topCleanEval.fullRangeFeeAprPct,
-          effectiveRangeFeeAprPct: topCleanEval.effectiveRangeFeeAprPct,
-          horizonDays,
-        })
-      : null;
+  const evaluations = useMemo(() => {
+    if (!data?.pools?.length) return [];
+    const annVol =
+      data.volatility.annualizedVol ?? Math.max(0.05, data.volatility.annualizedVolPct / 100);
+    return evaluateLpPools(
+      data.pools,
+      annVol,
+      capitalUsd,
+      horizonDays,
+      lowerRatio,
+      upperRatio
+    );
+  }, [data, capitalUsd, horizonDays, lowerRatio, upperRatio]);
+
+  const ilCurve = useMemo(() => buildIlCurve(lowerRatio, upperRatio), [lowerRatio, upperRatio]);
+
+  const topCleanEval = evaluations.find((e) => !e.isAnomalyFlagged) ?? evaluations[0];
+
+  const scenario = useMemo(() => {
+    if (!topCleanEval) return null;
+    return simulateLpScenario({
+      capitalUsd,
+      shockPct,
+      lowerRatio,
+      upperRatio,
+      fullRangeFeeAprPct: topCleanEval.fullRangeFeeAprPct,
+      effectiveRangeFeeAprPct: topCleanEval.effectiveRangeFeeAprPct,
+      horizonDays,
+    });
+  }, [topCleanEval, capitalUsd, shockPct, lowerRatio, upperRatio, horizonDays]);
 
   return (
     <div className="space-y-4">
@@ -209,7 +222,7 @@ export function LpPlannerTab({
               className="w-full accent-cyan-400"
             />
           </div>
-          <div className="flex items-end">
+          <div className="col-span-2 flex items-end md:col-span-1">
             <button
               type="button"
               onClick={() => {
@@ -220,7 +233,7 @@ export function LpPlannerTab({
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
             >
               <Calculator className="h-3.5 w-3.5" />
-              {loading ? 'Recalculating...' : 'Recompute LP Risk'}
+              {loading ? 'Refreshing...' : 'Refresh Live Data'}
             </button>
           </div>
         </div>
@@ -236,8 +249,13 @@ export function LpPlannerTab({
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                Realized Volatility (Ann.)
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+                <span>Realized Vol (Ann.)</span>
+                <QuantTooltip
+                  label="Annualized Realized Volatility"
+                  summary="Measured sample volatility of hourly log returns from CoinGecko 168h OHLCV candles."
+                  formula="σ = std(ln(C_t/C_{t-1})) × √8760"
+                />
               </div>
               <div className="mt-1 font-mono-num text-lg font-semibold text-amber-400">
                 {data.volatility.annualizedVolPct.toFixed(1)}%
@@ -248,8 +266,13 @@ export function LpPlannerTab({
             </div>
 
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                Top Pool Effective APR
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+                <span>Range Fee APR</span>
+                <QuantTooltip
+                  label="CLMM Effective Range APR"
+                  summary="24h pool fee APR scaled by capital efficiency inside [Pa, Pb] and expected in-range probability."
+                  formula="APR = (Vol24×Fee/TVL)×365 × Eff × P_in_range"
+                />
               </div>
               <div className="mt-1 font-mono-num text-lg font-semibold text-emerald-400">
                 {topCleanEval ? `${topCleanEval.effectiveRangeFeeAprPct.toFixed(1)}%` : '—'}
@@ -262,8 +285,13 @@ export function LpPlannerTab({
             </div>
 
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                Expected {horizonDays}d CLMM IL
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+                <span>Exp. {horizonDays}d CLMM IL</span>
+                <QuantTooltip
+                  label="Expected Concentrated Impermanent Loss"
+                  summary="Numerical expectation of exact CLMM divergence loss integrated over lognormal volatility."
+                  formula="CPMM 2x move = −5.72%; CLMM scales faster out-of-range"
+                />
               </div>
               <div className="mt-1 font-mono-num text-lg font-semibold text-rose-400">
                 {topCleanEval ? fmtPct(topCleanEval.expectedClmmIlHorizonPct) : '—'}
@@ -274,8 +302,13 @@ export function LpPlannerTab({
             </div>
 
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                Net Edge vs HODL ({horizonDays}d)
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+                <span>Net Edge vs HODL</span>
+                <QuantTooltip
+                  label="Net LP Edge vs 50/50 HODL"
+                  summary="Projected fee yield over horizon minus expected impermanent loss relative to holding."
+                  formula="Edge = Expected_Fees_% + Expected_IL_%"
+                />
               </div>
               <div
                 className={`mt-1 font-mono-num text-lg font-semibold ${
@@ -289,9 +322,14 @@ export function LpPlannerTab({
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                Top-10 Whale Control
+            <div className="col-span-2 rounded-lg border border-slate-800 bg-[#111827] p-3 md:col-span-1">
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+                <span>Top-10 Whales</span>
+                <QuantTooltip
+                  label="Top-10 Supply Concentration"
+                  summary="Share of total supply held by the top 10 wallets from CoinGecko /top_holders."
+                  formula="> 50% indicates concentrated whale exit risk"
+                />
               </div>
               <div
                 className={`mt-1 font-mono-num text-lg font-semibold ${
@@ -310,7 +348,7 @@ export function LpPlannerTab({
 
           {/* Interactive Spot Shock Scenario Simulator */}
           {scenario && (
-            <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+            <div data-tour="lp-shock" className="rounded-xl border border-slate-800 bg-[#111827] p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Sliders className="h-4 w-4 text-cyan-400" />
@@ -318,23 +356,21 @@ export function LpPlannerTab({
                     Interactive Price-Shock Scenario Simulator ({horizonDays}d Fees + Exact IL)
                   </h3>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded px-2 py-0.5 font-mono-num text-[11px] font-semibold ${
-                      scenario.inRange
-                        ? 'bg-emerald-500/15 text-emerald-300'
-                        : 'bg-rose-500/20 text-rose-300'
-                    }`}
-                  >
-                    {scenario.inRange
-                      ? `IN RANGE (${scenario.priceRatio.toFixed(2)}x)`
-                      : `OUT OF RANGE (${scenario.priceRatio.toFixed(2)}x · 100% Single-Asset)`}
-                  </span>
-                </div>
+                <span
+                  className={`rounded px-2 py-0.5 font-mono-num text-[11px] font-semibold ${
+                    scenario.inRange
+                      ? 'bg-emerald-500/15 text-emerald-300'
+                      : 'bg-rose-500/20 text-rose-300'
+                  }`}
+                >
+                  {scenario.inRange
+                    ? `IN RANGE (${scenario.priceRatio.toFixed(2)}x)`
+                    : `OUT OF RANGE (${scenario.priceRatio.toFixed(2)}x · 100% Single-Asset)`}
+                </span>
               </div>
 
               <div className="mb-3 flex flex-wrap items-center gap-4">
-                <div className="min-w-[240px] flex-1">
+                <div className="min-w-[220px] flex-1">
                   <div className="mb-1 flex justify-between font-mono-num text-xs">
                     <span className="text-slate-400">Simulated Spot Price Move:</span>
                     <span className={shockPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
@@ -389,7 +425,11 @@ export function LpPlannerTab({
                     {fmtUsd(scenario.cpmmValueUsd)}
                   </div>
                   <div className="font-mono-num text-xs text-slate-400">
-                    Net PnL: <span className={scenario.cpmmPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{fmtUsd(scenario.cpmmPnlUsd)}</span> · IL {fmtUsd(scenario.cpmmIlUsd)}
+                    Net PnL:{' '}
+                    <span className={scenario.cpmmPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                      {fmtUsd(scenario.cpmmPnlUsd)}
+                    </span>{' '}
+                    · IL {fmtUsd(scenario.cpmmIlUsd)}
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
@@ -400,24 +440,29 @@ export function LpPlannerTab({
                     {fmtUsd(scenario.clmmValueUsd)}
                   </div>
                   <div className="font-mono-num text-xs text-slate-400">
-                    Net PnL: <span className={scenario.clmmPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{fmtUsd(scenario.clmmPnlUsd)}</span> · IL {fmtUsd(scenario.clmmIlUsd)}
+                    Net PnL:{' '}
+                    <span className={scenario.clmmPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                      {fmtUsd(scenario.clmmPnlUsd)}
+                    </span>{' '}
+                    · IL {fmtUsd(scenario.clmmIlUsd)}
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          <ImpermanentLossChart
-            curve={data.ilCurve}
-            lowerRatio={data.range.lowerRatio}
-            upperRatio={data.range.upperRatio}
-          />
+          <ImpermanentLossChart curve={ilCurve} lowerRatio={lowerRatio} upperRatio={upperRatio} />
 
           <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
                 <Layers className="h-3.5 w-3.5 text-cyan-400" />
                 Cross-DEX Pool Comparison &amp; Breakeven Turnover Hurdle
+                <QuantTooltip
+                  label="Breakeven Turnover Hurdle"
+                  summary="Minimum daily Volume/TVL ratio required for fee income to pay off expected impermanent loss."
+                  formula="Req_Turnover = (|IL| / Days) / (Fee × CLMM_Mult × InRange)"
+                />
               </h3>
               <span className="text-[11px] text-slate-400">
                 Source: CoinGecko `/tokens/{mint.slice(0, 6)}.../pools` + 168h OHLCV
@@ -433,14 +478,14 @@ export function LpPlannerTab({
                     <th className="py-2 pr-3 text-right">TVL</th>
                     <th className="py-2 pr-3 text-right">24h Vol</th>
                     <th className="py-2 pr-3 text-right">Range APR</th>
-                    <th className="py-2 pr-3 text-right">Turnover vs Req</th>
+                    <th className="py-2 pr-3 text-right">Turnover / Req</th>
                     <th className="py-2 pr-3 text-right">Exp {horizonDays}d IL</th>
                     <th className="py-2 pr-3 text-right">Net vs HODL</th>
                     <th className="py-2 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70 font-mono-num">
-                  {data.evaluations.map((ev) => {
+                  {evaluations.map((ev) => {
                     const clearsHurdle = ev.actualDailyTurnoverPct >= ev.breakevenDailyTurnoverPct;
                     return (
                       <tr key={ev.poolAddress} className="hover:bg-slate-800/30">
@@ -465,7 +510,8 @@ export function LpPlannerTab({
                             clearsHurdle ? 'text-emerald-400' : 'text-amber-400'
                           }`}
                         >
-                          {ev.actualDailyTurnoverPct.toFixed(0)}% / {ev.breakevenDailyTurnoverPct.toFixed(0)}%
+                          {ev.actualDailyTurnoverPct.toFixed(0)}% /{' '}
+                          {ev.breakevenDailyTurnoverPct.toFixed(0)}%
                         </td>
                         <td className="py-2 pr-3 text-right text-rose-400">
                           {fmtPct(
@@ -528,8 +574,12 @@ export function LpPlannerTab({
                     className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5 text-left transition hover:border-cyan-500/50"
                   >
                     <div className="flex items-center justify-between text-[10px] text-slate-400">
-                      <span>#{h.rank} {h.label || 'Whale'}</span>
-                      <span className="font-mono-num text-amber-300">{h.percentage.toFixed(2)}%</span>
+                      <span>
+                        #{h.rank} {h.label || 'Whale'}
+                      </span>
+                      <span className="font-mono-num text-amber-300">
+                        {h.percentage.toFixed(2)}%
+                      </span>
                     </div>
                     <div className="mt-1 font-mono-num text-xs font-semibold text-slate-200">
                       {shortAddr(h.address, 5, 5)}

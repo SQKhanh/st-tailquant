@@ -42,8 +42,9 @@ export async function GET(req: NextRequest) {
       getTokenTopHolders(mint).catch(() => null),
     ]);
     const vol = computeRealizedVolatility(ohlcvRes.data);
+    const activePools = poolsForTable.length > 0 ? poolsForTable : allPools.slice(0, 10);
     const evaluations = evaluateLpPools(
-      poolsForTable.length > 0 ? poolsForTable : allPools.slice(0, 10),
+      activePools,
       vol.annualizedVol,
       capitalUsd,
       horizonDays,
@@ -63,7 +64,9 @@ export async function GET(req: NextRequest) {
         upperRatio,
       },
       referencePool: selectedPool,
+      pools: activePools,
       volatility: {
+        annualizedVol: vol.annualizedVol,
         annualizedVolPct: vol.annualizedVol * 100,
         dailyVolPct: vol.dailyVol * 100,
         ohlcvBars: vol.barCount,

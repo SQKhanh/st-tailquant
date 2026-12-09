@@ -355,17 +355,23 @@ export async function getTokenMetadataBatch(
   return res.data;
 }
 
-// Well-known Solana RWA / xStock mints for live Solana onchain premium check
+// Verified Solana RWA / xStock & Ondo mints + dynamic resolution fallback via /coins/{id}
 const SOLANA_RWA_MINTS: Record<string, string> = {
   'nvidia-xstock': 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
-  'tesla-xstock': 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4kcpMHXjh37E',
+  'circle-xstock': 'XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1',
+  'strategy-pp-variable-xstock': 'Xs78JED6PFZxWc2wCEPspZW9kL3Se5J7L5TChKgsidH',
+  'microstrategy-xstock': 'XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ',
+  'spacex-xstocks': 'Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8',
+  'alphabet-xstock': 'XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN',
+  'circle-internet-group-ondo-tokenized-stock': '6xHEyem9hmkGtVq6XGCiQUGpPsHBaoYuYdFNZa5ondo',
+  'tesla-xstock': 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB',
+  'strategy-stretch-preferred-ondo-tokenized': 'y6kSRF4i9tfMMjZziPHtQE1PeUS6bWEHTzZMFgXondo',
   'apple-xstock': 'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp',
   'sp500-xstock': 'XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W',
-  'circle-xstock': 'XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1',
 };
 
 export async function getTokenizedStocksBoard() {
-  return withTtlCache('rwa:tokenized-stocks:v1', 90_000, async () => {
+  return withTtlCache('rwa:tokenized-stocks:v2', 90_000, async () => {
     const rows = await cgFetch<
       Array<{
         id: string;
@@ -379,10 +385,35 @@ export async function getTokenizedStocksBoard() {
       }>
     >('/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=15&page=1');
 
-    // Cross-check Solana onchain price for known xStock mints via CoinGecko simple/token_price
-    const rwaMints = Object.values(SOLANA_RWA_MINTS);
+    // Dynamically resolve any newly listed xStock/RWA coin not yet in SOLANA_RWA_MINTS
+    const unknownCandidates = (rows || []).filter(
+      (r) => !SOLANA_RWA_MINTS[r.id] && /xstock|ondo/i.test(r.id)
+    );
+    if (unknownCandidates.length > 0) {
+      const resolved = await Promise.allSettled(
+        unknownCandidates.slice(0, 4).map((c) =>
+          cgFetch<{ id: string; platforms?: Record<string, string> }>(
+            `/coins/${c.id}?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false`
+          )
+        )
+      );
+      for (const r of resolved) {
+        if (r.status === 'fulfilled' && r.value.platforms?.solana) {
+          SOLANA_RWA_MINTS[r.value.id] = r.value.platforms.solana;
+        }
+      }
+    }
+
+    // Cross-check Solana onchain price for all Solana RWA mints via CoinGecko simple/token_price
+    const rwaMints = Array.from(
+      new Set((rows || []).map((r) => SOLANA_RWA_MINTS[r.id]).filter(Boolean))
+    );
     const onchainPrices = await getBatchSolanaTokenPrices(rwaMints).catch(
-      () => ({} as Record<string, { priceUsd: number; marketCapUsd: number; volume24hUsd: number; change24hPct: number }>)
+      () =>
+        ({} as Record<
+          string,
+          { priceUsd: number; marketCapUsd: number; volume24hUsd: number; change24hPct: number }
+        >)
     );
 
     return (rows || []).map((r): TokenizedStockRow => {

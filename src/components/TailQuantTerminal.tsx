@@ -3,13 +3,13 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Activity, BarChart3, BookOpen, Layers, Shield, SlidersHorizontal } from 'lucide-react';
+import { QuantTooltipGroup } from '@/components/QuantTooltip';
+import { QuickTourButton, type TourTabId } from '@/components/QuickTourController';
 import { BacktesterTab } from '@/components/tabs/BacktesterTab';
 import { ExecutionTab } from '@/components/tabs/ExecutionTab';
 import { LpPlannerTab } from '@/components/tabs/LpPlannerTab';
 import { WalletRiskTab } from '@/components/tabs/WalletRiskTab';
 import type { SolanaPoolSummary } from '@/lib/types';
-
-type TabId = 'backtester' | 'lp' | 'execution' | 'wallet';
 
 interface HealthStatus {
   ok: boolean;
@@ -21,7 +21,7 @@ interface HealthStatus {
 }
 
 export function TailQuantTerminal() {
-  const [activeTab, setActiveTab] = useState<TabId>('backtester');
+  const [activeTab, setActiveTab] = useState<TourTabId>('backtester');
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [discoveryPools, setDiscoveryPools] = useState<{
     trending: SolanaPoolSummary[];
@@ -51,204 +51,251 @@ export function TailQuantTerminal() {
       .catch(() => null);
   }, []);
 
-  const tabs: Array<{ id: TabId; label: string; sub: string; icon: React.ReactNode }> = [
+  const tabs: Array<{
+    id: TourTabId;
+    label: string;
+    shortLabel: string;
+    sub: string;
+    icon: React.ReactNode;
+  }> = [
     {
       id: 'backtester',
       label: 'DEX Backtester',
+      shortLabel: 'Backtester',
       sub: 'Zero Survivorship Bias + VaR',
-      icon: <BarChart3 className="h-4 w-4" />,
+      icon: <BarChart3 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />,
     },
     {
       id: 'lp',
       label: 'LP Risk Lab',
+      shortLabel: 'LP Lab',
       sub: 'IL Shock + Whale Holders',
-      icon: <Layers className="h-4 w-4" />,
+      icon: <Layers className="h-3.5 w-3.5 sm:h-4 sm:w-4" />,
     },
     {
       id: 'execution',
       label: 'Execution, Perps & RWA',
+      shortLabel: 'Exec & RWA',
       sub: 'Jupiter + Funding + xStocks',
-      icon: <SlidersHorizontal className="h-4 w-4" />,
+      icon: <SlidersHorizontal className="h-3.5 w-3.5 sm:h-4 sm:w-4" />,
     },
     {
       id: 'wallet',
       label: 'Wallet Risk & Blink',
-      sub: 'HHI + Stress + Dry-Run Tx',
-      icon: <Shield className="h-4 w-4" />,
+      shortLabel: 'Wallet & Blink',
+      sub: 'HHI + 30d β Stress + Tx',
+      icon: <Shield className="h-3.5 w-3.5 sm:h-4 sm:w-4" />,
     },
   ];
 
   return (
-    <div className="flex min-h-screen w-full flex-col overflow-x-hidden bg-[#090d16] text-slate-200">
-      {/* Top Institutional Status Bar */}
-      <header className="border-b border-slate-800 bg-[#0b101b]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
-              <Activity className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-white">TailQuant</h1>
-                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold uppercase text-emerald-300">
-                  v2.0 Quant Workstation
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Numbers Verified · Survivorship Bias Exposed · Perp Basis, Execution &amp; Tail Risk Quantified
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
-            <Link
-              href="/methodology"
-              className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 font-sans text-[11px] font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              Methodology &amp; Math
-            </Link>
-            <StatusBadge
-              label="CoinGecko Analyst"
-              ok={health?.services?.coingecko?.ok}
-              detail={health?.services?.coingecko?.ok ? 'LIVE' : '...'}
-            />
-            <StatusBadge
-              label="Solana RPC"
-              ok={health?.services?.solanaRpc?.ok}
-              detail={
-                health?.services?.solanaRpc?.slot
-                  ? `#${health.services.solanaRpc.slot.toLocaleString()}`
-                  : '...'
-              }
-            />
-            <StatusBadge
-              label="Jupiter v1"
-              ok={health?.services?.jupiter?.ok}
-              detail={
-                health?.services?.jupiter?.solOutUsdc
-                  ? `SOL $${(health.services.jupiter.solOutUsdc * 10).toFixed(2)}`
-                  : '...'
-              }
-            />
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="mx-auto max-w-7xl px-4">
-          <nav className="grid grid-cols-2 gap-1.5 pb-2.5 md:grid-cols-4" aria-label="Quant Modules">
-            {tabs.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition ${
-                    isActive
-                      ? 'border-emerald-500/60 bg-[#131d2e] text-white shadow-sm'
-                      : 'border-slate-800/80 bg-[#0d1320] text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                  }`}
-                >
-                  <span className={isActive ? 'text-emerald-400' : 'text-slate-500'}>
-                    {tab.icon}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold">{tab.label}</div>
-                    <div className="truncate text-[10px] text-slate-500">{tab.sub}</div>
+    <QuantTooltipGroup>
+      <div className="flex min-h-screen w-full flex-col overflow-x-hidden bg-[#090d16] text-slate-200">
+        {/* Institutional Header (Compact on Mobile 390px, Full Telemetry on Desktop) */}
+        <header className="border-b border-slate-800 bg-[#0b101b]/95 backdrop-blur">
+          <div className="mx-auto flex max-w-7xl flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 sm:h-9 sm:w-9">
+                  <Activity className="h-4 w-4 sm:h-5 sm:w-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="text-sm font-bold tracking-tight text-white sm:text-base">
+                      TailQuant
+                    </h1>
+                    <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold uppercase text-emerald-300">
+                      v3.0
+                    </span>
                   </div>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      </header>
+                  <p className="hidden text-[11px] text-slate-400 sm:block">
+                    Numbers Verified · Survivorship Bias Exposed · Perp Basis, Execution &amp; 30d Beta Risk Quantified
+                  </p>
+                </div>
+              </div>
 
-      {/* Active Workspace */}
-      <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-4">
-        {activeTab === 'backtester' && (
-          <BacktesterTab
-            discoveryPools={discoveryPools}
-            selectedPoolOverride={jumpPool}
-            onJumpToLp={(mint) => {
-              setJumpMint(mint);
-              setActiveTab('lp');
-            }}
-            onJumpToExecution={(mint, pool) => {
-              setJumpMint(mint);
-              setJumpExecPool(pool);
-              setActiveTab('execution');
-            }}
-          />
-        )}
-        {activeTab === 'lp' && (
-          <LpPlannerTab
-            selectedMintOverride={jumpMint}
-            onScanHolderWallet={(addr) => {
-              setJumpWallet(addr);
-              setActiveTab('wallet');
-            }}
-          />
-        )}
-        {activeTab === 'execution' && (
-          <ExecutionTab
-            selectedMintOverride={jumpMint}
-            selectedPoolOverride={jumpExecPool}
-            onJumpToBacktest={(pool) => {
-              setJumpPool(pool);
-              setActiveTab('backtester');
-            }}
-          />
-        )}
-        {activeTab === 'wallet' && <WalletRiskTab selectedWalletOverride={jumpWallet} />}
-      </main>
+              {/* Mobile-only compact action buttons */}
+              <div className="flex items-center gap-1.5 sm:hidden">
+                <QuickTourButton onSelectTab={setActiveTab} />
+                <Link
+                  href="/methodology"
+                  className="inline-flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-semibold text-cyan-300"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>Math</span>
+                </Link>
+              </div>
+            </div>
 
-      {/* Attribution Footer */}
-      <footer className="border-t border-slate-800 bg-[#0b101b] py-3 text-xs text-slate-400">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span>
-              <a
-                href="https://www.coingecko.com/en/api"
-                target="_blank"
-                rel="noreferrer"
-                className="font-semibold text-emerald-400 hover:underline"
-              >
-                Data powered by CoinGecko API
-              </a>{' '}
-              · On-chain DEX data by GeckoTerminal
-            </span>
-            <span className="text-slate-600">|</span>
-            <span>Onchain State: Solana Mainnet RPC</span>
-            <span className="text-slate-600">|</span>
-            <span>Routing Quotes: Jupiter Swap v1 &amp; Solana Actions v2.1.3</span>
+            <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[10px] sm:gap-2 sm:text-[11px]">
+              <div className="hidden items-center gap-2 sm:flex">
+                <QuickTourButton onSelectTab={setActiveTab} />
+                <Link
+                  href="/methodology"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 font-sans text-[11px] font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  Methodology &amp; Math
+                </Link>
+              </div>
+              <StatusBadge
+                label="CoinGecko"
+                shortLabel="CG"
+                ok={health?.services?.coingecko?.ok}
+                detail={health?.services?.coingecko?.ok ? 'LIVE' : '...'}
+              />
+              <StatusBadge
+                label="Solana RPC"
+                shortLabel="RPC"
+                ok={health?.services?.solanaRpc?.ok}
+                detail={
+                  health?.services?.solanaRpc?.slot
+                    ? `#${health.services.solanaRpc.slot.toLocaleString()}`
+                    : '...'
+                }
+              />
+              <StatusBadge
+                label="Jupiter v1"
+                shortLabel="JUP"
+                ok={health?.services?.jupiter?.ok}
+                detail={
+                  health?.services?.jupiter?.solOutUsdc
+                    ? `$${(health.services.jupiter.solOutUsdc * 10).toFixed(2)}`
+                    : '...'
+                }
+              />
+            </div>
           </div>
-          <div className="font-mono-num text-[11px] text-slate-500">
-            Zero Simulated Data · All Calculations Tested
+
+          {/* Navigation Tabs */}
+          <div className="mx-auto max-w-7xl px-3 sm:px-4">
+            <nav
+              className="grid grid-cols-2 gap-1.5 pb-2 md:grid-cols-4 sm:pb-2.5"
+              aria-label="Quant Modules"
+            >
+              {tabs.map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition sm:gap-2.5 sm:px-3 sm:py-2 ${
+                      isActive
+                        ? 'border-emerald-500/60 bg-[#131d2e] text-white shadow-sm'
+                        : 'border-slate-800/80 bg-[#0d1320] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    <span className={isActive ? 'text-emerald-400' : 'text-slate-500'}>
+                      {tab.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-[11px] font-semibold sm:hidden">
+                        {tab.shortLabel}
+                      </div>
+                      <div className="hidden truncate text-xs font-semibold sm:block">
+                        {tab.label}
+                      </div>
+                      <div className="hidden truncate text-[10px] text-slate-500 sm:block">
+                        {tab.sub}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </nav>
           </div>
-        </div>
-      </footer>
-    </div>
+        </header>
+
+        {/* Active Workspace */}
+        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-3 py-3 sm:px-4 sm:py-4">
+          {activeTab === 'backtester' && (
+            <BacktesterTab
+              discoveryPools={discoveryPools}
+              selectedPoolOverride={jumpPool}
+              onJumpToLp={(mint) => {
+                setJumpMint(mint);
+                setActiveTab('lp');
+              }}
+              onJumpToExecution={(mint, pool) => {
+                setJumpMint(mint);
+                setJumpExecPool(pool);
+                setActiveTab('execution');
+              }}
+            />
+          )}
+          {activeTab === 'lp' && (
+            <LpPlannerTab
+              selectedMintOverride={jumpMint}
+              onScanHolderWallet={(addr) => {
+                setJumpWallet(addr);
+                setActiveTab('wallet');
+              }}
+            />
+          )}
+          {activeTab === 'execution' && (
+            <ExecutionTab
+              selectedMintOverride={jumpMint}
+              selectedPoolOverride={jumpExecPool}
+              onJumpToBacktest={(pool) => {
+                setJumpPool(pool);
+                setActiveTab('backtester');
+              }}
+            />
+          )}
+          {activeTab === 'wallet' && <WalletRiskTab selectedWalletOverride={jumpWallet} />}
+        </main>
+
+        {/* Attribution Footer */}
+        <footer className="border-t border-slate-800 bg-[#0b101b] py-3 text-xs text-slate-400">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>
+                <a
+                  href="https://www.coingecko.com/en/api"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-emerald-400 hover:underline"
+                >
+                  Data powered by CoinGecko API
+                </a>{' '}
+                · On-chain DEX data by GeckoTerminal
+              </span>
+              <span className="text-slate-600">|</span>
+              <span>Onchain State: Solana Mainnet RPC</span>
+              <span className="text-slate-600">|</span>
+              <span>Routing Quotes: Jupiter Swap v1 &amp; Solana Actions v2.1.3</span>
+            </div>
+            <div className="font-mono-num text-[11px] text-slate-500">
+              Zero Simulated Data · All Calculations Tested
+            </div>
+          </div>
+        </footer>
+      </div>
+    </QuantTooltipGroup>
   );
 }
 
 function StatusBadge({
   label,
+  shortLabel,
   ok,
   detail,
 }: {
   label: string;
+  shortLabel: string;
   ok?: boolean;
   detail: string;
 }) {
   return (
-    <div className="inline-flex items-center gap-1.5 rounded-md border border-slate-800 bg-[#111827] px-2.5 py-1">
+    <div className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#111827] px-2 py-0.5 sm:gap-1.5 sm:px-2.5 sm:py-1">
       <span
-        className={`h-2 w-2 rounded-full ${
+        className={`h-1.5 w-1.5 rounded-full sm:h-2 sm:w-2 ${
           ok === undefined ? 'bg-slate-500' : ok ? 'bg-emerald-400' : 'bg-rose-500'
         }`}
       />
-      <span className="text-slate-400">{label}:</span>
+      <span className="text-slate-400 sm:hidden">{shortLabel}:</span>
+      <span className="hidden text-slate-400 sm:inline">{label}:</span>
       <span className={ok ? 'text-emerald-300' : 'text-slate-300'}>{detail}</span>
     </div>
   );

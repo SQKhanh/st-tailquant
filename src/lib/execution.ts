@@ -1,8 +1,8 @@
 import type { SlippageTierPoint, TradeFlowSummary, TradePrint } from './types';
 
 /**
- * Execution shortfall in basis points relative to reference spot price.
- * Positive bps means trader receives less than spot reference (unfavorable slippage).
+ * Execution shortfall in basis points relative to reference price.
+ * Positive bps means unfavorable slippage/shortfall.
  */
 export function computeExecutionSlippageBps(
   effectiveQuotePrice: number,
@@ -13,11 +13,36 @@ export function computeExecutionSlippageBps(
 }
 
 export function computeHiddenCostUsd(orderUsd: number, slippageBps: number): number {
-  return Math.max(0, orderUsd) * (slippageBps / 10_000);
+  return Math.max(0, orderUsd) * (Math.max(0, slippageBps) / 10_000);
 }
 
 /**
- * Recommend optimal TWAP child clips to keep per-slice slippage <= targetBps (default 25 bps).
+ * Shared monotone piecewise-linear interpolator over measured Jupiter size-impact tiers.
+ * Used identically by BOTH Optimal TWAP and Exit Ladder so their numbers always agree 100%.
+ */
+export function interpolateImpactBps(tiers: SlippageTierPoint[], clipUsd: number): number {
+  const valid = tiers
+    .filter((t) => !t.error && t.orderUsd > 0)
+    .sort((a, b) => a.orderUsd - b.orderUsd);
+  if (valid.length === 0) return 0;
+  if (clipUsd <= valid[0].orderUsd) return Math.max(0, valid[0].slippageBps);
+  const last = valid[valid.length - 1];
+  if (clipUsd >= last.orderUsd) return Math.max(0, last.slippageBps);
+
+  for (let i = 1; i < valid.length; i++) {
+    if (clipUsd <= valid[i].orderUsd) {
+      const a = valid[i - 1];
+      const b = valid[i];
+      const frac = (clipUsd - a.orderUsd) / Math.max(1, b.orderUsd - a.orderUsd);
+      return Math.max(0, a.slippageBps + frac * (b.slippageBps - a.slippageBps));
+    }
+  }
+  return Math.max(0, last.slippageBps);
+}
+
+/**
+ * Recommend optimal TWAP child clips using ONLY real measured Jupiter size impact
+ * (zero fabricated fallback bps!). Guarantees exact consistency with buildExitLadder.
  */
 export function recommendTwapSplits(
   tiers: SlippageTierPoint[],
@@ -28,32 +53,37 @@ export function recommendTwapSplits(
   recommendedSliceUsd: number;
   estimatedSavedUsd: number;
 } {
-  const valid = tiers
-    .filter((t) => !t.error && t.orderUsd > 0)
-    .sort((a, b) => a.orderUsd - b.orderUsd);
+  const valid = tiers.filter((t) => !t.error && t.orderUsd > 0);
   if (valid.length === 0) {
     return { optimalSlices: 1, recommendedSliceUsd: targetOrderUsd, estimatedSavedUsd: 0 };
   }
 
-  const maxTier = valid[valid.length - 1];
-  const currentCostUsd = Math.max(0, maxTier.hiddenCostUsd);
-  if (maxTier.slippageBps <= targetBps) {
+  const singleClipBps = interpolateImpactBps(valid, targetOrderUsd);
+  const singleCostUsd = computeHiddenCostUsd(targetOrderUsd, singleClipBps);
+  if (singleClipBps <= targetBps) {
     return { optimalSlices: 1, recommendedSliceUsd: targetOrderUsd, estimatedSavedUsd: 0 };
   }
 
-  // Find largest tier still within targetBps
-  const safeTiers = valid.filter((t) => t.slippageBps <= targetBps);
-  const safeSize =
-    safeTiers.length > 0 ? safeTiers[safeTiers.length - 1].orderUsd : Math.max(250, targetOrderUsd / 10);
-  const optimalSlices = Math.min(25, Math.max(2, Math.ceil(targetOrderUsd / safeSize)));
-  const recommendedSliceUsd = targetOrderUsd / optimalSlices;
+  const candidateClips = [2, 5, 10, 25];
+  let chosenClips = 25;
+  for (const clips of candidateClips) {
+    const clipBps = interpolateImpactBps(valid, targetOrderUsd / clips);
+    if (clipBps <= targetBps) {
+      chosenClips = clips;
+      break;
+    }
+  }
 
-  // Estimate saved cost assuming slice slippage matches safe tier
-  const safeBps = safeTiers.length > 0 ? Math.max(0, safeTiers[safeTiers.length - 1].slippageBps) : targetBps * 0.6;
-  const twapCostUsd = targetOrderUsd * (safeBps / 10_000);
-  const estimatedSavedUsd = Math.max(0, currentCostUsd - twapCostUsd);
+  const sliceUsd = targetOrderUsd / chosenClips;
+  const sliceBps = interpolateImpactBps(valid, sliceUsd);
+  const twapCostUsd = computeHiddenCostUsd(targetOrderUsd, sliceBps);
+  const estimatedSavedUsd = Math.max(0, singleCostUsd - twapCostUsd);
 
-  return { optimalSlices, recommendedSliceUsd, estimatedSavedUsd };
+  return {
+    optimalSlices: chosenClips,
+    recommendedSliceUsd: sliceUsd,
+    estimatedSavedUsd,
+  };
 }
 
 export interface ExitLadderRow {
@@ -68,41 +98,32 @@ export interface ExitLadderRow {
 
 /**
  * Stairwell-style liquidation ladder comparing single market clip vs multi-clip TWAP splits
- * using live measured Jupiter slippage curve tiers.
+ * using the exact same live Jupiter size-impact interpolator as recommendTwapSplits.
  */
 export function buildExitLadder(
   tiers: SlippageTierPoint[],
-  targetOrderUsd = 25_000
+  targetOrderUsd = 25_000,
+  extraClipCount?: number
 ): ExitLadderRow[] {
-  const valid = tiers
-    .filter((t) => !t.error && t.orderUsd > 0)
-    .sort((a, b) => a.orderUsd - b.orderUsd);
+  const valid = tiers.filter((t) => !t.error && t.orderUsd > 0);
   if (valid.length === 0) return [];
 
-  const interpolateBps = (clipUsd: number): number => {
-    if (clipUsd <= valid[0].orderUsd) return Math.max(0, valid[0].slippageBps);
-    const last = valid[valid.length - 1];
-    if (clipUsd >= last.orderUsd) return Math.max(0, last.slippageBps);
-    for (let i = 1; i < valid.length; i++) {
-      if (clipUsd <= valid[i].orderUsd) {
-        const a = valid[i - 1];
-        const b = valid[i];
-        const frac = (clipUsd - a.orderUsd) / Math.max(1, b.orderUsd - a.orderUsd);
-        return Math.max(0, a.slippageBps + frac * (b.slippageBps - a.slippageBps));
-      }
-    }
-    return Math.max(0, last.slippageBps);
-  };
+  const singleClipBps = interpolateImpactBps(valid, targetOrderUsd);
+  const singleCost = computeHiddenCostUsd(targetOrderUsd, singleClipBps);
 
-  const singleClipBps = interpolateBps(targetOrderUsd);
-  const singleCost = targetOrderUsd * (singleClipBps / 10_000);
+  const clipOptions = Array.from(
+    new Set([1, 5, 10, 25, ...(extraClipCount && extraClipCount > 1 ? [extraClipCount] : [])])
+  ).sort((a, b) => a - b);
 
-  return [1, 5, 25].map((clips) => {
+  return clipOptions.map((clips) => {
     const clipSizeUsd = targetOrderUsd / clips;
-    const bps = interpolateBps(clipSizeUsd);
-    const totalSlippageCostUsd = targetOrderUsd * (bps / 10_000);
+    const bps = interpolateImpactBps(valid, clipSizeUsd);
+    const totalSlippageCostUsd = computeHiddenCostUsd(targetOrderUsd, bps);
     return {
-      label: clips === 1 ? '1 × Full Market Clip' : `${clips} × ${Math.round(clipSizeUsd).toLocaleString()} TWAP Ladder`,
+      label:
+        clips === 1
+          ? '1 × Full Market Clip'
+          : `${clips} × $${Math.round(clipSizeUsd).toLocaleString()} TWAP Ladder`,
       clips,
       clipSizeUsd,
       estimatedSlippageBps: bps,

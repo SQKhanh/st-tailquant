@@ -64,8 +64,8 @@ export async function GET(req: NextRequest) {
     });
 
     const targetTwapUsd = orderTiersUsd[orderTiersUsd.length - 1] || 25_000;
-    const twap = recommendTwapSplits(jupCurveRes.data, targetTwapUsd, 25);
-    const exitLadder = buildExitLadder(jupCurveRes.data, targetTwapUsd);
+    const twap = recommendTwapSplits(jupCurveRes.data.points, targetTwapUsd, 25);
+    const exitLadder = buildExitLadder(jupCurveRes.data.points, targetTwapUsd, twap.optimalSlices);
     const tradeFlow = analyzeTradeFlow(tradesRes.data);
     let derivatives = analyzeDerivativesDivergence(derivRes.data, baseSymbol, refPrice);
     if (derivatives.venueCount === 0 && derivRes.data.length > 0) {
@@ -83,7 +83,9 @@ export async function GET(req: NextRequest) {
       poolReserveUsd: poolRes?.data?.reserveUsd ?? 0,
       direction,
       referencePriceUsd: refPrice,
-      slippageCurve: jupCurveRes.data,
+      baselineJupiterPriceUsd: jupCurveRes.data.baselineJupiterPriceUsd,
+      crossVenueBasisBps: jupCurveRes.data.crossVenueBasisBps,
+      slippageCurve: jupCurveRes.data.points,
       twapRecommendation: twap,
       exitLadder,
       tradeFlow,

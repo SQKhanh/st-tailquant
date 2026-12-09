@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   Flame,
@@ -11,6 +13,7 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react';
+import { QuantTooltip } from '@/components/QuantTooltip';
 import { fmtNum, fmtPrice, fmtUsd, shortAddr } from '@/lib/format';
 import { PRESET_TOKENS, PRESET_WALLETS } from '@/lib/presets';
 import type { WalletRiskReport, WalletStressScenario } from '@/lib/types';
@@ -48,6 +51,8 @@ export function WalletRiskTab({
   const [inputAddress, setInputAddress] = useState(
     selectedWalletOverride || PRESET_WALLETS[0].address
   );
+  const [showUnpricedDust, setShowUnpricedDust] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<WalletApiResponse | null>(null);
@@ -70,54 +75,62 @@ export function WalletRiskTab({
     }
   }, [selectedWalletOverride]);
 
-  const scanWallet = useCallback(async (target: string, signal?: AbortSignal) => {
-    try {
-      const res = await fetch(`/api/wallet?address=${encodeURIComponent(target)}`, { signal });
-      const json = (await res.json()) as WalletApiResponse;
-      if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
-      setData(json);
-      setError(null);
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') {
-        setError(e instanceof Error ? e.message : 'Wallet scan failed');
+  const scanWallet = useCallback(
+    async (target: string, isActive: () => boolean = () => true) => {
+      try {
+        const res = await fetch(`/api/wallet?address=${encodeURIComponent(target)}`);
+        const json = (await res.json()) as WalletApiResponse;
+        if (!isActive()) return;
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        setData(json);
+        setError(null);
+      } catch (e) {
+        if (isActive()) {
+          setError(e instanceof Error ? e.message : 'Wallet scan failed');
+        }
+      } finally {
+        if (isActive()) setLoading(false);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    []
+  );
 
-  const loadBlink = useCallback(async (mint: string, signal?: AbortSignal) => {
-    try {
-      const res = await fetch(`/api/actions/quote/${mint}`, { signal });
-      const json = (await res.json()) as BlinkGetPayload;
-      setBlinkPayload(json);
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') {
-        setBlinkPayload(null);
+  const loadBlink = useCallback(
+    async (mint: string, isActive: () => boolean = () => true) => {
+      try {
+        const res = await fetch(`/api/actions/quote/${mint}`);
+        const json = (await res.json()) as BlinkGetPayload;
+        if (!isActive()) return;
+        setBlinkPayload(json);
+      } catch {
+        if (isActive()) setBlinkPayload(null);
       }
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
     const t = setTimeout(() => {
+      if (!active) return;
       setLoading(true);
-      void scanWallet(address, controller.signal);
-    }, 0);
+      void scanWallet(address, () => active);
+    }, 80);
     return () => {
+      active = false;
       clearTimeout(t);
-      controller.abort();
     };
   }, [address, scanWallet]);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
     const t = setTimeout(() => {
-      void loadBlink(blinkMint, controller.signal);
-    }, 0);
+      if (!active) return;
+      void loadBlink(blinkMint, () => active);
+    }, 80);
     return () => {
+      active = false;
       clearTimeout(t);
-      controller.abort();
     };
   }, [blinkMint, loadBlink]);
 
@@ -143,6 +156,8 @@ export function WalletRiskTab({
   };
 
   const report = data?.report;
+  const pricedHoldings = (report?.holdings || []).filter((h) => h.valueUsd > 0);
+  const dustHoldings = (report?.holdings || []).filter((h) => h.valueUsd <= 0);
 
   const regimeColor =
     report?.concentrationRegime === 'CRITICAL'
@@ -236,10 +251,15 @@ export function WalletRiskTab({
             </div>
 
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                HHI Concentration Index
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+                <span>HHI Concentration</span>
+                <QuantTooltip
+                  label="Herfindahl-Hirschman Index (HHI)"
+                  summary="Measures portfolio concentration from 0 (diversified) to 10,000 (100% single asset)."
+                  formula="HHI = ∑(w_i%)² | >2,500 Concentrated"
+                />
               </div>
-              <div className="mt-1 flex items-center gap-2 font-mono-num text-lg font-semibold text-slate-100">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono-num text-lg font-semibold text-slate-100">
                 {fmtNum(report.hhiIndex, 0)}
                 <span className={`rounded border px-1.5 py-0.5 text-[10px] ${regimeColor}`}>
                   {report.concentrationRegime}
@@ -251,8 +271,13 @@ export function WalletRiskTab({
             </div>
 
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                30d Portfolio Beta vs SOL
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+                <span>30d Portfolio Beta</span>
+                <QuantTooltip
+                  label="Empirical 30d OLS Beta vs SOL"
+                  summary="Portfolio sensitivity to SOL moves computed from aligned 30-day CoinGecko daily OHLCV log returns."
+                  formula="β_i = Cov(r_i, r_SOL) / Var(r_SOL); β_P = ∑w_i β_i"
+                />
               </div>
               <div
                 className={`mt-1 font-mono-num text-lg font-semibold ${
@@ -266,16 +291,18 @@ export function WalletRiskTab({
                 {report.portfolioBetaVsSol.toFixed(2)}x
               </div>
               <div className="font-mono-num text-[11px] text-slate-400">
-                {report.measuredBetaCoveragePct.toFixed(0)}% measured · {report.thinExitCount} thin-exit
+                {report.measuredBetaCoveragePct.toFixed(0)}% measured · {report.thinExitCount}{' '}
+                thin-exit
               </div>
             </div>
 
             <div className="col-span-2 rounded-lg border border-slate-800 bg-[#111827] p-3">
-              <div className="mb-1.5 flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] uppercase tracking-wider text-slate-400">
                 <span>Exposure Buckets</span>
                 <span className="font-mono-num text-slate-300">
-                  SOL {report.buckets.solPct.toFixed(1)}% · Stable {report.buckets.stablePct.toFixed(1)}% ·
-                  Long-Tail {report.buckets.longTailPct.toFixed(1)}%
+                  SOL {report.buckets.solPct.toFixed(1)}% · Stable{' '}
+                  {report.buckets.stablePct.toFixed(1)}% · Tail{' '}
+                  {report.buckets.longTailPct.toFixed(1)}%
                 </span>
               </div>
               <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-800">
@@ -311,11 +338,19 @@ export function WalletRiskTab({
 
           {/* Portfolio Macro & Liquidity Stress Test Matrix */}
           {data?.stressScenarios && data.stressScenarios.length > 0 && (
-            <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+            <div
+              data-tour="wallet-stress"
+              className="rounded-xl border border-slate-800 bg-[#111827] p-4"
+            >
               <div className="mb-2 flex items-center gap-2">
                 <Flame className="h-4 w-4 text-rose-400" />
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-                  Portfolio Macro &amp; Liquidity Stress Tests (Holdings Weighted)
+                <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
+                  Beta-Scaled Portfolio Macro &amp; Liquidity Stress Tests
+                  <QuantTooltip
+                    label="Beta-Scaled Stress Tests"
+                    summary="Applies SOL shock scaled by each token's measured 30-day Beta plus reserve-ratio exit haircut on illiquid positions; quote stablecoins remain 1:1 cash."
+                    formula="Shock_i = clamp(β_i × SOL_Shock, −96%, +150%)"
+                  />
                 </h3>
               </div>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -340,15 +375,24 @@ export function WalletRiskTab({
           {/* Holdings Table */}
           <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Onchain Holdings &amp; Liquidity Exit Risk ({shortAddr(report.address, 6, 6)})
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  Onchain Holdings &amp; Liquidity Exit Risk ({shortAddr(report.address, 6, 6)})
+                </h3>
+                <span className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-2 py-0.5 font-mono-num text-[10px] text-cyan-300">
+                  * Empirical 30d OLS β (CoinGecko OHLCV)
+                  <QuantTooltip
+                    label="* Empirical 30d OLS Beta"
+                    summary="Asterisk (*) indicates Beta was computed live from 30 daily CoinGecko OHLCV returns against SOL/USDC. Unstarred stables=0.00, SOL=1.00."
+                  />
+                </span>
+              </div>
               <span className="text-[11px] text-slate-400">
                 Source: Solana Mainnet RPC + CoinGecko `/simple/token_price`
               </span>
             </div>
 
-            <div className="max-h-72 overflow-y-auto">
+            <div className="max-h-72 overflow-x-auto overflow-y-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 bg-[#111827] text-[11px] uppercase text-slate-400">
                   <tr className="border-b border-slate-800">
@@ -358,13 +402,13 @@ export function WalletRiskTab({
                     <th className="py-2 pr-3 text-right">Price</th>
                     <th className="py-2 pr-3 text-right">Value USD</th>
                     <th className="py-2 pr-3 text-right">Weight</th>
-                    <th className="py-2 pr-3 text-right">β (30d)</th>
+                    <th className="py-2 pr-3 text-right normal-case">β (30d)</th>
                     <th className="py-2 pr-3 text-right">Exit / TVL</th>
                     <th className="py-2 text-right">Authority / Flag</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-mono-num">
-                  {report.holdings.slice(0, 25).map((h) => (
+                  {pricedHoldings.map((h) => (
                     <tr key={h.mint} className="hover:bg-slate-800/30">
                       <td className="py-1.5 pr-3 font-sans">
                         <div className="font-semibold text-slate-200">{h.symbol}</div>
@@ -379,7 +423,7 @@ export function WalletRiskTab({
                         {fmtNum(h.uiAmount, h.uiAmount > 100 ? 1 : 4)}
                       </td>
                       <td className="py-1.5 pr-3 text-right text-slate-300">
-                        {h.priceUsd > 0 ? fmtPrice(h.priceUsd) : 'Unpriced'}
+                        {fmtPrice(h.priceUsd)}
                       </td>
                       <td className="py-1.5 pr-3 text-right text-slate-100">
                         {fmtUsd(h.valueUsd)}
@@ -398,7 +442,7 @@ export function WalletRiskTab({
                         }`}
                       >
                         {h.betaVsSol.toFixed(2)}
-                        <span className="ml-0.5 text-[9px] text-slate-500">
+                        <span className="ml-0.5 text-[9px] text-cyan-400">
                           {h.betaSource === '30d_ohlcv' ? '*' : ''}
                         </span>
                       </td>
@@ -436,6 +480,36 @@ export function WalletRiskTab({
                 </tbody>
               </table>
             </div>
+
+            {dustHoldings.length > 0 && (
+              <div className="mt-3 border-t border-slate-800 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUnpricedDust((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-200"
+                >
+                  {showUnpricedDust ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                  {showUnpricedDust ? 'Hide' : 'Show'} {dustHoldings.length} unpriced dust / spam
+                  token accounts ($0.00)
+                </button>
+                {showUnpricedDust && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {dustHoldings.map((d) => (
+                      <span
+                        key={d.mint}
+                        className="rounded border border-slate-800 bg-[#0b101b] px-2 py-0.5 font-mono-num text-[10px] text-slate-500"
+                      >
+                        {d.symbol} ({shortAddr(d.mint)}) · {fmtNum(d.uiAmount, 2)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </>
       )}
@@ -481,7 +555,6 @@ export function WalletRiskTab({
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {/* Visual Blink Action Card */}
           <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
               Rendered Blink Action Card (GET)

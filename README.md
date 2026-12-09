@@ -1,4 +1,4 @@
-# TailQuant v2.0 — Institutional Solana DEX Quant & Risk Workstation
+# TailQuant v3.0 — Institutional Solana DEX Quant & Risk Workstation
 
 > **Long Tail Hackathon Submission — Track: Trading & Financial Markets with CoinGecko Data**  
 > **Track Lens:** *"Are the numbers right, and is the risk handled?"*
@@ -24,14 +24,15 @@ Data powered by [CoinGecko API](https://www.coingecko.com/en/api) · On-chain DE
    - Evaluates Raydium, Orca, Meteora, and PumpSwap pools with **Actual vs. Breakeven Daily Turnover Hurdle (`Clears IL` vs. `IL > Fees`)** and flags reserve/volume spoof pools.
 
 3. **Tab 3 — Execution Auditor, Exit Ladder, Perp Funding/Basis & RWA Arbitrage (`src/lib/execution.ts`, `src/lib/derivatives.ts`)**
-   - Audits live **Jupiter v1** quotes across `$100 / $1K / $5K / $25K` plus **any custom USD order size** against CoinGecko reference spot -> `bps` impact curve, **Stairwell Exit Ladder Liquidation Simulator** (`1-clip` vs `5-clip` vs `25-clip` dollar savings), and **Optimal TWAP Child Splits**.
-   - **Perpetual Funding, Open Interest & Solana DEX Basis Monitor (`/derivatives`):** Benchmarks global perpetual venues (Binance, OKX, Bybit, Gate, etc.) against onchain Solana DEX spot to flag `CROWDED_LONG`, `CROWDED_SHORT`, or `BASIS_DISLOCATION` regimes.
-   - Analyzes **300 live pool prints** (Order Flow Imbalance, Buy/Sell VWAP Spread, Whale flow share) and monitors **Tokenized Stocks & RWAs** (`NVDAx`, `CRCLx`, `TSLAx`, etc.) with live Solana DEX premium/discount in `bps`.
+   - Strictly separates **Cross-Venue Basis** (`Jupiter $100` vs. CoinGecko Spot) from **Size-Induced Market Impact** (incremental degradation relative to concurrent `$100` Jupiter baseline).
+   - Audits live **Jupiter v1** quotes across `$100 / $1K / $5K / $25K` plus **any custom USD order size** with a unified **Optimal TWAP & Stairwell Exit Ladder Simulator** (`1 / 5 / 10 / 25` clips sharing the exact same interpolator).
+   - **Perpetual Funding, Open Interest & Solana DEX Basis Monitor (`/derivatives`):** Benchmarks global perpetual venues (Binance, OKX, Bybit, Gate, Hyperliquid `XYZ:NVDA-USD`, etc.) against onchain Solana DEX spot.
+   - Analyzes **300 live pool prints** and monitors **Tokenized Stocks & RWAs** across **7+ live Solana xStocks** (`NVDAx`, `CRCLx`, `TSLAx`, `GOOGLx`, `MSTRX`, `STRCX`, `SPCXX`).
 
 4. **Tab 4 — Solana Wallet Risk, 30d Empirical Beta Stress & Interactive Blinks (`src/lib/wallet-risk.ts`)**
    - Reads native SOL + SPL + Token-2022 balances via **Solana Mainnet RPC**, prices holdings via CoinGecko `/simple/token_price`, scores **HHI Concentration (`0–10,000`)**, measures **Empirical 30-Day OLS Beta vs SOL** ($\text{Cov}(r_i, r_{\text{SOL}})/\text{Var}(r_{\text{SOL}})$) from daily CoinGecko OHLCV, labels quote stablecoins as `CASH (1:1)` (`SETTLEMENT`), and checks mint/freeze authorities.
    - **Beta-Scaled Portfolio Stress Matrix:** Simulates `SOL -30%`, `SOL -25% + 2x Liquidity Freeze`, and `SOL -50%` shocks scaled by each holding's empirical 30d Beta.
-   - **Dedicated `/methodology` Page:** Full mathematical equations, provenance map, and explicit model limitations.
+   - **Dedicated `/methodology` Page, Interactive `Quick Tour` & `@floating-ui/react` Tooltips:** Formula + plain-English tooltips on every metric and a 4-step spotlight walkthrough.
    - **Interactive Solana Actions / Blinks v2.1.3 Simulator:** Preview live `GET` Action card and run **`Dry-Run POST Swap Tx`** to construct real Jupiter swap transactions audited against CoinGecko spot.
 
 ---

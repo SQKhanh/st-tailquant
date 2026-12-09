@@ -16,6 +16,7 @@ import {
   PriceSignalsChart,
   type EquitySeriesPoint,
 } from '@/components/QuantCharts';
+import { QuantTooltip } from '@/components/QuantTooltip';
 import { fmtNum, fmtPct, fmtPrice, fmtUsd, shortAddr } from '@/lib/format';
 import { PRESET_POOLS } from '@/lib/presets';
 import type {
@@ -84,7 +85,7 @@ export function BacktesterTab({
   }, [selectedPoolOverride]);
 
   const runFetch = useCallback(
-    async (signal?: AbortSignal) => {
+    async (isActive: () => boolean = () => true) => {
       try {
         const qs = new URLSearchParams({
           mode,
@@ -97,19 +98,20 @@ export function BacktesterTab({
           stopLossPct: String(stopLossPct),
           stressMultiplier: String(stressMultiplier),
         });
-        const res = await fetch(`/api/backtest?${qs.toString()}`, { signal });
+        const res = await fetch(`/api/backtest?${qs.toString()}`);
         const json = (await res.json()) as BacktestApiResponse;
+        if (!isActive()) return;
         if (!res.ok || json.error) {
           throw new Error(json.error || `HTTP ${res.status}`);
         }
         setData(json);
         setError(null);
       } catch (e) {
-        if ((e as Error).name !== 'AbortError') {
+        if (isActive()) {
           setError(e instanceof Error ? e.message : 'Backtest failed');
         }
       } finally {
-        setLoading(false);
+        if (isActive()) setLoading(false);
       }
     },
     [
@@ -126,14 +128,15 @@ export function BacktesterTab({
   );
 
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
     const t = setTimeout(() => {
+      if (!active) return;
       setLoading(true);
-      void runFetch(controller.signal);
-    }, 0);
+      void runFetch(() => active);
+    }, 150);
     return () => {
+      active = false;
       clearTimeout(t);
-      controller.abort();
     };
   }, [runFetch]);
 
@@ -264,7 +267,7 @@ export function BacktesterTab({
               Survivorship-Bias-Free Basket (6 Live Pools)
             </button>
 
-            <div className="ml-1 inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#0b101b] p-0.5">
+            <div className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#0b101b] p-0.5">
               <span className="inline-flex items-center gap-1 px-2 text-[10px] font-semibold uppercase text-slate-400">
                 <Flame className="h-3 w-3 text-amber-400" /> Slippage Stress:
               </span>
@@ -370,9 +373,9 @@ export function BacktesterTab({
           </div>
         )}
 
-        {/* Strategy & Parameters Grid */}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
-          <div className="md:col-span-2">
+        {/* Strategy & Distinctly Labeled Parameters Grid */}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-7">
+          <div className="col-span-2 md:col-span-2">
             <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
               Quantitative Rule
             </label>
@@ -387,85 +390,92 @@ export function BacktesterTab({
             </select>
           </div>
 
-          <div>
+          <div className="col-span-2 md:col-span-1">
             <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
               OHLCV Horizon
             </label>
             <select
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value as 'day' | 'hour' | 'minute')}
-              className="w-full rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 text-xs text-slate-200"
+              className="w-full rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 text-xs text-slate-200"
             >
-              <option value="day">1d × 90 bars (90d)</option>
-              <option value="hour">1h × 168 bars (7d)</option>
-              <option value="minute">15m × 96 bars (24h)</option>
+              <option value="day">1d × 90 (90d)</option>
+              <option value="hour">1h × 168 (7d)</option>
+              <option value="minute">15m × 96 (24h)</option>
             </select>
           </div>
 
           <div>
             <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
-              Capital / Size (%)
+              Capital ($)
             </label>
-            <div className="flex gap-1.5">
-              <input
-                type="number"
-                value={capitalUsd}
-                min={100}
-                step={1000}
-                onChange={(e) => setCapitalUsd(Number(e.target.value) || 10000)}
-                className="w-2/3 rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 font-mono-num text-xs text-slate-200"
-              />
-              <input
-                type="number"
-                value={positionPct}
-                min={10}
-                max={100}
-                onChange={(e) => setPositionPct(Number(e.target.value) || 50)}
-                className="w-1/3 rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 font-mono-num text-xs text-slate-200"
-              />
-            </div>
+            <input
+              type="number"
+              value={capitalUsd}
+              min={100}
+              step={1000}
+              onChange={(e) => setCapitalUsd(Number(e.target.value) || 10000)}
+              className="w-full rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 font-mono-num text-xs text-slate-200"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
+              Position (%)
+            </label>
+            <input
+              type="number"
+              value={positionPct}
+              min={10}
+              max={100}
+              onChange={(e) => setPositionPct(Number(e.target.value) || 50)}
+              className="w-full rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 font-mono-num text-xs text-slate-200"
+            />
           </div>
 
           <div>
             <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
               Fee (bps) / Stop (%)
             </label>
-            <div className="flex gap-1.5">
+            <div className="flex gap-1">
               <input
                 type="number"
+                aria-label="Swap fee in bps"
                 value={feeBps}
                 min={0}
                 max={300}
                 onChange={(e) => setFeeBps(Number(e.target.value) || 0)}
-                className="w-1/2 rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 font-mono-num text-xs text-slate-200"
+                className="w-1/2 rounded-md border border-slate-700 bg-[#0b101b] px-1.5 py-1.5 font-mono-num text-xs text-slate-200"
               />
               <input
                 type="number"
+                aria-label="Stop loss percentage"
                 value={stopLossPct}
                 min={1}
                 max={50}
                 onChange={(e) => setStopLossPct(Number(e.target.value) || 8)}
-                className="w-1/2 rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 font-mono-num text-xs text-slate-200"
+                className="w-1/2 rounded-md border border-slate-700 bg-[#0b101b] px-1.5 py-1.5 font-mono-num text-xs text-slate-200"
               />
             </div>
           </div>
 
           {mode === 'single' && (
-            <form onSubmit={handleSearch}>
+            <form onSubmit={handleSearch} className="col-span-2 md:col-span-1">
               <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
-                Search Any Solana Pool
+                Search Pool
               </label>
               <div className="flex gap-1">
                 <input
                   type="text"
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
-                  placeholder="BONK, NVDAx, address..."
+                  placeholder="BONK, NVDAx..."
                   className="w-full min-w-0 rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 text-xs text-slate-200 placeholder:text-slate-600"
                 />
                 <button
                   type="submit"
                   disabled={searching}
+                  aria-label="Search Solana pools"
                   className="rounded-md border border-slate-700 bg-[#172033] px-2 text-slate-300 hover:text-emerald-300"
                 >
                   <Search className="h-3.5 w-3.5" />
@@ -502,87 +512,138 @@ export function BacktesterTab({
       )}
 
       {/* KPI Metrics Row */}
-      {mode === 'single' && single && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-          <KpiCard
-            label="Gross PnL (Pre-Cost)"
-            value={fmtUsd(single.grossPnlUsd)}
-            sub={fmtPct(single.grossReturnPct)}
-            tone={single.grossPnlUsd >= 0 ? 'emerald' : 'rose'}
-          />
-          <KpiCard
-            label="Fee + Slippage Drag"
-            value={`-${fmtUsd(single.totalCostDragUsd)}`}
-            sub={`Fee ${fmtUsd(single.feeDragUsd)} · Slip ${fmtUsd(single.slippageDragUsd)} (${stressMultiplier}x)`}
-            tone="amber"
-          />
-          <KpiCard
-            label="Net PnL (Realized)"
-            value={fmtUsd(single.netPnlUsd)}
-            sub={`${fmtPct(single.netReturnPct)} vs HODL ${fmtPct(single.underlyingReturnPct)}`}
-            tone={single.netPnlUsd >= 0 ? 'emerald' : 'rose'}
-          />
-          <KpiCard
-            label="Max DD / 95% VaR"
-            value={`-${single.maxDrawdownPct.toFixed(2)}%`}
-            sub={`VaR -${single.var95Pct.toFixed(2)}% · CVaR -${single.cvar99Pct.toFixed(2)}%`}
-            tone={single.maxDrawdownPct > 15 ? 'rose' : 'slate'}
-          />
-          <KpiCard
-            label="Sharpe / Sortino"
-            value={fmtNum(single.sharpeRatio)}
-            sub={`Sortino ${fmtNum(single.sortinoRatio)}`}
-            tone={single.sharpeRatio >= 1 ? 'emerald' : 'slate'}
-          />
-          <KpiCard
-            label="Win Rate / Trades"
-            value={`${single.winRatePct.toFixed(1)}%`}
-            sub={`${single.tradeCount} ${single.tradeCount === 1 ? 'trade' : 'trades'} · PF ${fmtNum(single.profitFactor)}`}
-            tone="slate"
-          />
-        </div>
-      )}
+      <div data-tour="backtester-kpi">
+        {mode === 'single' && single && (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+            <KpiCard
+              label="Gross PnL (Pre-Cost)"
+              value={fmtUsd(single.grossPnlUsd)}
+              sub={fmtPct(single.grossReturnPct)}
+              tone={single.grossPnlUsd >= 0 ? 'emerald' : 'rose'}
+              tooltip={{
+                summary: 'Mark-to-market strategy gain before swap fees or AMM slippage.',
+                formula: 'Gross_PnL = ∑ Size_k × (Exit_k / Entry_k − 1)',
+              }}
+            />
+            <KpiCard
+              label="Fee + Slippage Drag"
+              value={`-${fmtUsd(single.totalCostDragUsd)}`}
+              sub={`Fee ${fmtUsd(single.feeDragUsd)} · Slip ${fmtUsd(single.slippageDragUsd)} (${stressMultiplier}x)`}
+              tone="amber"
+              tooltip={{
+                summary:
+                  'Combined friction from pool swap fees and dynamic orderbook impact capped at 10% of pool TVL per trade.',
+                formula: 'Slip_bps = min(2500, (2 + 10000 × Size/TVL) × Stress)',
+              }}
+            />
+            <KpiCard
+              label="Net PnL (Realized)"
+              value={fmtUsd(single.netPnlUsd)}
+              sub={`${fmtPct(single.netReturnPct)} vs HODL ${fmtPct(single.underlyingReturnPct)}`}
+              tone={single.netPnlUsd >= 0 ? 'emerald' : 'rose'}
+              tooltip={{
+                summary: 'True realized profit/loss after deducting every dollar of fee and slippage.',
+                formula: 'Net_PnL = Gross_PnL − Fee_Drag − Slippage_Drag',
+              }}
+            />
+            <KpiCard
+              label="Max DD / 95% VaR"
+              value={`-${single.maxDrawdownPct.toFixed(2)}%`}
+              sub={`VaR -${single.var95Pct.toFixed(2)}% · CVaR -${single.cvar99Pct.toFixed(2)}%`}
+              tone={single.maxDrawdownPct > 15 ? 'rose' : 'slate'}
+              tooltip={{
+                summary:
+                  'Peak-to-trough equity loss, 95% Value-at-Risk (worst 5th percentile bar), and 99% Expected Shortfall (mean tail loss).',
+                formula: 'CVaR = mean(worst 3% negative bar returns) ≥ VaR',
+              }}
+            />
+            <KpiCard
+              label="Sharpe / Sortino"
+              value={fmtNum(single.sharpeRatio)}
+              sub={`Sortino ${fmtNum(single.sortinoRatio)}`}
+              tone={single.sharpeRatio >= 1 ? 'emerald' : 'slate'}
+              tooltip={{
+                summary:
+                  'Annualized risk-adjusted return across all bars (Sharpe penalizes all volatility; Sortino penalizes only downside moves).',
+                formula: 'Sharpe = (μ / σ) × √periods_yr | >1.0 Strong',
+              }}
+            />
+            <KpiCard
+              label="Win Rate / Trades"
+              value={`${single.winRatePct.toFixed(1)}%`}
+              sub={`${single.tradeCount} trades · PF ${fmtNum(single.profitFactor)}`}
+              tone="slate"
+              tooltip={{
+                summary: 'Percentage of closed fills with positive Net PnL and Profit Factor.',
+                formula: 'PF = ∑ Winning_Net_PnL / |∑ Losing_Net_PnL|',
+              }}
+            />
+          </div>
+        )}
 
-      {mode === 'basket' && basket && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <KpiCard
-            label="Unbiased Net Return"
-            value={fmtPct(basket.unbiasedNetReturnPct)}
-            sub={`Gross ${fmtPct(basket.unbiasedGrossReturnPct)} across ${basket.poolCount} pools`}
-            tone={basket.unbiasedNetReturnPct >= 0 ? 'emerald' : 'rose'}
-          />
-          <KpiCard
-            label="Survivor-Only Illusion"
-            value={fmtPct(basket.survivorOnlyNetReturnPct)}
-            sub={`If ignoring ${basket.distressedCount} distressed pools`}
-            tone="amber"
-          />
-          <KpiCard
-            label="Survivorship Bias Gap"
-            value={fmtPct(basket.survivorshipBiasGapPct)}
-            sub={
-              basket.distressedCount >= basket.poolCount
-                ? `All ${basket.poolCount} pools distressed (0 survivors)`
-                : basket.survivorshipBiasGapPct > 0
+        {mode === 'basket' && basket && (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <KpiCard
+              label="Unbiased Net Return"
+              value={fmtPct(basket.unbiasedNetReturnPct)}
+              sub={`Gross ${fmtPct(basket.unbiasedGrossReturnPct)} across ${basket.poolCount} pools`}
+              tone={basket.unbiasedNetReturnPct >= 0 ? 'emerald' : 'rose'}
+              tooltip={{
+                summary:
+                  'Equal-weighted strategy return across blue-chips, trending, and newly launched micro-cap pools combined.',
+                formula: 'Includes distressed pools with >40% DD or <$50K TVL',
+              }}
+            />
+            <KpiCard
+              label="Survivor-Only Illusion"
+              value={fmtPct(basket.survivorOnlyNetReturnPct)}
+              sub={`If ignoring ${basket.distressedCount} distressed pools`}
+              tone="amber"
+              tooltip={{
+                summary:
+                  'What naive backtesters report when filtering only active high-liquidity survivors.',
+                formula: 'Avg(Net_Return for non-distressed pools)',
+              }}
+            />
+            <KpiCard
+              label="Survivorship Bias Gap"
+              value={fmtPct(basket.survivorshipBiasGapPct)}
+              sub={
+                basket.survivorshipBiasGapPct > 0
                   ? 'Survivor bias overstates net return'
                   : 'Volatile distressed tail drove skew (check DD)'
-            }
-            tone={basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
-          />
-          <KpiCard
-            label="Distressed Pool Rate"
-            value={`${basket.distressedRatePct.toFixed(1)}%`}
-            sub={`${basket.distressedCount}/${basket.poolCount} pools >40% DD or <$50K TVL`}
-            tone="rose"
-          />
-          <KpiCard
-            label="Total Basket Cost Drag"
-            value={`-${fmtUsd(basket.totalCostDragUsd)}`}
-            sub={`Fee ${fmtUsd(basket.totalFeeDragUsd)} · Slip ${fmtUsd(basket.totalSlippageDragUsd)}`}
-            tone="amber"
-          />
-        </div>
-      )}
+              }
+              tone={basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
+              tooltip={{
+                summary:
+                  'Return distortion between surviving pools and the full unbiased universe including failed/volatile pools.',
+                formula: 'Gap = Survivor_Only_Return − Unbiased_Return',
+              }}
+            />
+            <KpiCard
+              label="Distressed Pool Rate"
+              value={`${basket.distressedRatePct.toFixed(1)}%`}
+              sub={`${basket.distressedCount}/${basket.poolCount} pools >40% DD or <$50K TVL`}
+              tone="rose"
+              tooltip={{
+                summary:
+                  'Share of sampled Solana pools experiencing >40% underlying drawdown or thin <$50K liquidity.',
+                formula: 'Distressed = Asset_DD ≥ 40% OR TVL < $50K',
+              }}
+            />
+            <KpiCard
+              label="Total Basket Cost Drag"
+              value={`-${fmtUsd(basket.totalCostDragUsd)}`}
+              sub={`Fee ${fmtUsd(basket.totalFeeDragUsd)} · Slip ${fmtUsd(basket.totalSlippageDragUsd)}`}
+              tone="amber"
+              tooltip={{
+                summary: 'Aggregate swap fee and liquidity-impact drag across all basket fills.',
+                formula: 'Order capped ≤ 10% of each pool TVL',
+              }}
+            />
+          </div>
+        )}
+      </div>
 
       {/* Synchronized Price + Entry/Exit Signals Chart (Single Mode) */}
       {mode === 'single' && single && (
@@ -700,7 +761,7 @@ export function BacktesterTab({
       {/* Basket Breakdown OR Single Pool Trade Log */}
       {mode === 'basket' && basket && (
         <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
               Multi-Pool Basket Breakdown (Blue-Chips + Trending + Newly Launched Long-Tail)
             </h3>
@@ -720,7 +781,7 @@ export function BacktesterTab({
                   <th className="py-2 pr-3 text-right">Cost Drag</th>
                   <th className="py-2 pr-3 text-right">Net Strat</th>
                   <th className="py-2 pr-3 text-right">Max DD</th>
-                  <th className="py-2 text-right">Regime / Drill-Down</th>
+                  <th className="py-2 text-right">Regime</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70 font-mono-num">
@@ -800,7 +861,7 @@ export function BacktesterTab({
       {mode === 'single' && single && (
         <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                 Audited Decision &amp; Trade Log ({single.trades.length} Fills)
               </h3>
@@ -816,7 +877,7 @@ export function BacktesterTab({
             </span>
           </div>
 
-          <div className="max-h-64 overflow-y-auto">
+          <div className="max-h-64 overflow-x-auto overflow-y-auto">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-[#111827] text-[11px] uppercase text-slate-400">
                 <tr className="border-b border-slate-800">
@@ -902,11 +963,13 @@ function KpiCard({
   value,
   sub,
   tone,
+  tooltip,
 }: {
   label: string;
   value: string;
   sub: string;
   tone: 'emerald' | 'amber' | 'rose' | 'slate';
+  tooltip?: { summary: string; formula?: string };
 }) {
   const valueClass =
     tone === 'emerald'
@@ -918,7 +981,12 @@ function KpiCard({
           : 'text-slate-100';
   return (
     <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
-      <div className="text-[11px] uppercase tracking-wider text-slate-400">{label}</div>
+      <div className="flex items-center justify-between gap-1 text-[11px] uppercase tracking-wider text-slate-400">
+        <span>{label}</span>
+        {tooltip && (
+          <QuantTooltip label={label} summary={tooltip.summary} formula={tooltip.formula} />
+        )}
+      </div>
       <div className={`mt-1 font-mono-num text-lg font-semibold ${valueClass}`}>{value}</div>
       <div className="mt-0.5 font-mono-num text-[11px] leading-snug text-slate-400">{sub}</div>
     </div>

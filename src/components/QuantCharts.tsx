@@ -158,9 +158,9 @@ export function EquityDrawdownChart({
   }
 
   const width = 820;
-  const topHeight = 190;
-  const ddHeight = 84;
-  const totalHeight = topHeight + ddHeight + 34;
+  const topHeight = 186;
+  const ddHeight = 96;
+  const totalHeight = topHeight + ddHeight + 42;
   const padL = 62;
   const padR = 18;
   const padT = 16;
@@ -174,12 +174,14 @@ export function EquityDrawdownChart({
   const minEq = Math.min(...allEq) * 0.992;
   const maxEq = Math.max(...allEq) * 1.008;
   const eqRange = Math.max(1, maxEq - minEq);
-  const maxDd = Math.max(5, ...data.map((d) => d.drawdownPct));
+  const peakObservedDd = Math.max(...data.map((d) => d.drawdownPct));
+  const maxDd = Math.max(8, peakObservedDd * 1.22);
 
   const xAt = (i: number) => padL + (i / Math.max(1, data.length - 1)) * plotW;
-  const yEq = (v: number) => padT + (1 - (v - minEq) / eqRange) * (topHeight - padT - 12);
-  const ddTop = topHeight + 18;
-  const yDd = (dd: number) => ddTop + (Math.min(maxDd, Math.max(0, dd)) / maxDd) * (ddHeight - 12);
+  const yEq = (v: number) => padT + (1 - (v - minEq) / eqRange) * (topHeight - padT - 14);
+  const ddTop = topHeight + 22;
+  const ddPlotH = ddHeight - 16;
+  const yDd = (dd: number) => ddTop + (Math.min(maxDd, Math.max(0, dd)) / maxDd) * ddPlotH;
 
   const buildPath = (fn: (d: EquitySeriesPoint) => number) =>
     data
@@ -278,7 +280,7 @@ export function EquityDrawdownChart({
         </text>
         <text
           x={padL - 8}
-          y={ddTop + ddHeight - 10}
+          y={ddTop + ddPlotH}
           textAnchor="end"
           className="fill-rose-400 font-mono-num text-[10px]"
         >
@@ -498,9 +500,9 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
 
   return (
     <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
-      <div className="mb-2 flex items-center justify-between text-xs">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-medium text-slate-300">
-          Jupiter Execution Slippage vs CoinGecko Reference Spot (bps)
+          Jupiter Size-Induced Market Impact vs $100 Baseline (bps)
         </span>
         <span className="font-mono-num text-[11px] text-amber-400">
           Dashed line = 25 bps TWAP split threshold

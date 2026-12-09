@@ -248,7 +248,8 @@ export interface SlippageTierPoint {
   jupiterOutUi: number;
   effectivePrice: number;
   referencePrice: number;
-  slippageBps: number;
+  slippageBps: number; // Size-induced market impact vs $100 Jupiter baseline
+  crossVenueBasisBps?: number; // Jupiter vs CoinGecko spot spread
   hiddenCostUsd: number;
   jupiterPriceImpactPct: number;
   routeLabels: string[];

@@ -283,6 +283,30 @@ describe('Execution Slippage, Microstructure & Wallet HHI', () => {
     );
     expect(twap.optimalSlices).toBe(25);
     expect(twap.estimatedSavedUsd).toBeGreaterThan(300);
+
+    // Consistency invariant: recommendTwapSplits and buildExitLadder MUST agree 100%
+    // even when all tiers exceed 25 bps (zero fabricated safeBps!)
+    const flatHighTiers = [
+      { orderUsd: 100, inputAmountUi: 100, expectedOutUi: 1, jupiterOutUi: 1, effectivePrice: 1, referencePrice: 1, slippageBps: 264.3, hiddenCostUsd: 2.643, jupiterPriceImpactPct: 0.1, routeLabels: ['Orca'] },
+      { orderUsd: 1000, inputAmountUi: 1000, expectedOutUi: 10, jupiterOutUi: 10, effectivePrice: 1, referencePrice: 1, slippageBps: 264.3, hiddenCostUsd: 26.43, jupiterPriceImpactPct: 0.1, routeLabels: ['Orca'] },
+      { orderUsd: 5000, inputAmountUi: 5000, expectedOutUi: 50, jupiterOutUi: 50, effectivePrice: 1, referencePrice: 1, slippageBps: 264.5, hiddenCostUsd: 132.25, jupiterPriceImpactPct: 0.1, routeLabels: ['Orca'] },
+      { orderUsd: 25000, inputAmountUi: 25000, expectedOutUi: 250, jupiterOutUi: 250, effectivePrice: 1, referencePrice: 1, slippageBps: 264.8, hiddenCostUsd: 662.0, jupiterPriceImpactPct: 0.1, routeLabels: ['Orca'] },
+    ];
+    const flatTwap = recommendTwapSplits(flatHighTiers, 25_000, 25);
+    const flatLadder = buildExitLadder(flatHighTiers, 25_000, flatTwap.optimalSlices);
+    const matchingRow = flatLadder.find((r) => r.clips === flatTwap.optimalSlices);
+    expect(matchingRow).toBeDefined();
+    expect(flatTwap.estimatedSavedUsd).toBeCloseTo(matchingRow!.savingsVsSingleClipUsd, 6);
+    expect(flatTwap.estimatedSavedUsd).toBeCloseTo(1.25, 2); // never $624!
+
+    // Deep liquid market (size impact <= 25 bps across all tiers) -> 1 clip, $0 saved
+    const deepTiers = [
+      { orderUsd: 100, inputAmountUi: 100, expectedOutUi: 1, jupiterOutUi: 1, effectivePrice: 1, referencePrice: 1, slippageBps: 0, hiddenCostUsd: 0, jupiterPriceImpactPct: 0, routeLabels: ['Orca'] },
+      { orderUsd: 25000, inputAmountUi: 25000, expectedOutUi: 250, jupiterOutUi: 250, effectivePrice: 1, referencePrice: 1, slippageBps: 2.5, hiddenCostUsd: 6.25, jupiterPriceImpactPct: 0.02, routeLabels: ['Orca'] },
+    ];
+    const deepTwap = recommendTwapSplits(deepTiers, 25_000, 25);
+    expect(deepTwap.optimalSlices).toBe(1);
+    expect(deepTwap.estimatedSavedUsd).toBe(0);
   });
 
   it('aggregates 300-trade microstructure flow correctly', () => {
@@ -572,7 +596,7 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
       ],
       25_000
     );
-    expect(ladder.length).toBe(3);
-    expect(ladder[2].savingsVsSingleClipUsd).toBeGreaterThan(300);
+    expect(ladder.length).toBe(4);
+    expect(ladder[3].savingsVsSingleClipUsd).toBeGreaterThan(300);
   });
 });

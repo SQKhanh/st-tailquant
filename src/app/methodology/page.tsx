@@ -27,12 +27,13 @@ export default function MethodologyPage() {
     },
     {
       title: '3. Execution Slippage, Exit Ladder & Derivatives Basis Divergence',
-      source: 'src/lib/execution.ts · src/lib/derivatives.ts · Jupiter Quote v1 + CoinGecko /derivatives',
+      source: 'src/lib/execution.ts · src/lib/jupiter.ts · src/lib/derivatives.ts · Jupiter Quote v1 + CoinGecko /derivatives',
       equations: [
-        'Execution Shortfall (bps) = (Effective_Quote_Price − CoinGecko_Spot_Ref) / CoinGecko_Spot_Ref × 10,000',
-        'Stairwell Exit Ladder: compares 1-clip market fill vs 5-clip and 25-clip TWAP splits interpolated on live Jupiter quotes',
+        'Cross-Venue Basis (bps) = (Jupiter_$100_Effective − CoinGecko_Spot) / CoinGecko_Spot × 10,000 (isolated from size impact)',
+        'Size-Induced Market Impact (bps) = max(0, (Jupiter_Tier_Effective − Jupiter_$100_Baseline) / Jupiter_$100_Baseline × 10,000)',
+        'Unified TWAP & Stairwell Exit Ladder: Optimal TWAP and 1/5/10/25-clip Exit Ladder share the exact same monotone linear interpolator over live Jupiter size-impact tiers (zero fabricated fallback bps)',
         'Order Flow Imbalance (OFI) = (Buy_Vol − Sell_Vol) / Total_Vol across 300 live CoinGecko pool prints',
-        'OI-Weighted Funding & Basis = ∑(Metric_k × OI_k) / ∑OI_k vs Solana DEX spot; flags CROWDED_LONG (≥25% ann.) / CROWDED_SHORT (≤−10%) / BASIS_DISLOCATION (≥35 bps)',
+        'OI-Weighted Funding & Basis = ∑(Metric_k × OI_k) / ∑OI_k vs Solana DEX spot; flags CROWDED_LONG / CROWDED_SHORT / BASIS_DISLOCATION',
       ],
     },
     {
@@ -62,7 +63,7 @@ export default function MethodologyPage() {
             <BookOpen className="h-6 w-6 text-cyan-400" />
             <div>
               <h1 className="text-xl font-bold text-white">
-                TailQuant v2.0 — Mathematical Methodology &amp; Verification
+                TailQuant v3.0 — Mathematical Methodology &amp; Verification
               </h1>
               <p className="text-xs text-slate-400">
                 Full formula transparency, provenance traceability &amp; explicit model boundaries
