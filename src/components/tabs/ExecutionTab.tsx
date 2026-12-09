@@ -147,7 +147,8 @@ export function ExecutionTab() {
                   <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
                     <div className="text-[10px] uppercase text-slate-400">TWAP Split ($25K)</div>
                     <div className="mt-0.5 font-mono-num text-lg font-semibold text-emerald-400">
-                      {data.twapRecommendation.optimalSlices} clips
+                      {data.twapRecommendation.optimalSlices}{' '}
+                      {data.twapRecommendation.optimalSlices === 1 ? 'clip' : 'clips'}
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">

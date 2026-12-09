@@ -279,7 +279,10 @@ export function runBacktest(
       closeTrade(i, bar.close, isLast && !exit ? 'end_of_window' : 'signal');
     } else if (!openTrade && enter && !isLast) {
       const currentNetEquity = Math.max(10, initialCapital + realizedNetPnl);
-      const sizeUsd = currentNetEquity * positionFrac;
+      const unconstrainedSize = currentNetEquity * positionFrac;
+      // Enforce DEX pool depth cap (<= 10% of pool reserve TVL) so thin pools do not over-compound unrealistically
+      const liquidityCapUsd = Math.max(50, params.poolReserveUsd * 0.1);
+      const sizeUsd = Math.min(unconstrainedSize, liquidityCapUsd);
       const entryFeeUsd = sizeUsd * feeRate;
       const entrySlipBps = computeDynamicSlippageBps(sizeUsd, params.poolReserveUsd);
       const entrySlipUsd = sizeUsd * (entrySlipBps / 10_000);

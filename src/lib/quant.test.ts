@@ -354,5 +354,26 @@ describe('Execution Slippage, Microstructure & Wallet HHI', () => {
     expect(report.buckets.solPct).toBeCloseTo(30, 4);
     expect(report.buckets.stablePct).toBeCloseTo(20, 4);
     expect(report.buckets.longTailPct).toBeCloseTo(50, 4);
+
+    const usdcHolding = report.holdings.find((h) => h.symbol === 'USDC');
+    expect(usdcHolding?.bucket).toBe('STABLE');
+    expect(usdcHolding?.exitImpactPct).toBeNull();
+    expect(usdcHolding?.liquidityFlag).toBe('SETTLEMENT');
+  });
+
+  it('caps trade notional at 10% of pool reserve on thin long-tail pools', () => {
+    const bars = makeSineBars(96);
+    const thinRes = runBacktest('thin', 'THIN / SOL', bars, {
+      strategy: 'ema_breakout',
+      capitalUsd: 100_000,
+      positionPct: 50,
+      feeBps: 25,
+      stopLossPct: 8,
+      poolReserveUsd: 10_000, // 10% cap = $1,000 max per trade vs $50,000 unconstrained
+    });
+    expect(thinRes.tradeCount).toBeGreaterThan(0);
+    for (const t of thinRes.trades) {
+      expect(t.sizeUsd).toBeLessThanOrEqual(1_000 + 1e-6);
+    }
   });
 });

@@ -41,10 +41,13 @@ Powered by [CoinGecko API](https://www.coingecko.com/en/api).
 ### 2. Concentrated LP Risk Lab (Realized Volatility & CPMM vs. CLMM IL Curve)
 ![TailQuant Concentrated LP Risk Lab](docs/screenshots/tab2-lp-risk-lab.png)
 
-### 3. Execution Slippage Auditor, 300-Trade Flow & RWA Board
+### 3. Execution Slippage Auditor & 300-Trade Microstructure Flow
 ![TailQuant Execution Slippage Auditor](docs/screenshots/tab3-execution-rwa.png)
 
-### 4. Solana Wallet Risk Scanner (HHI) & Live Solana Actions / Blink v2.1.3
+### 3b. Tokenized Stocks & RWA Liquidity Monitor (Cross-Checked on Solana)
+![TailQuant Tokenized Stocks & RWA Board](docs/screenshots/tab3b-rwa-board.png)
+
+### 4. Solana Wallet Risk Scanner (HHI & Cash Settlement) & Live Blink v2.1.3
 ![TailQuant Wallet Risk & Blink](docs/screenshots/tab4-wallet-blink.png)
 
 ---

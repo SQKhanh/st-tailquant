@@ -489,8 +489,12 @@ export function BacktesterTab({
           <KpiCard
             label="Survivorship Bias Gap"
             value={fmtPct(basket.survivorshipBiasGapPct)}
-            sub="Fake alpha erased by dead/illiquid pools"
-            tone={Math.abs(basket.survivorshipBiasGapPct) > 1 ? 'rose' : 'amber'}
+            sub={
+              basket.survivorshipBiasGapPct > 0
+                ? 'Survivor bias overstates net return'
+                : 'Volatile distressed tail drove skew (check DD)'
+            }
+            tone={basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
           />
           <KpiCard
             label="Distressed Pool Rate"
@@ -724,7 +728,7 @@ function KpiCard({
     <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
       <div className="text-[11px] uppercase tracking-wider text-slate-400">{label}</div>
       <div className={`mt-1 font-mono-num text-lg font-semibold ${valueClass}`}>{value}</div>
-      <div className="mt-0.5 truncate font-mono-num text-[11px] text-slate-400">{sub}</div>
+      <div className="mt-0.5 font-mono-num text-[11px] leading-snug text-slate-400">{sub}</div>
     </div>
   );
 }

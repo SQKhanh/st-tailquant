@@ -163,15 +163,15 @@ export function TailQuantTerminal() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4">
           <div className="flex flex-wrap items-center gap-2">
             <span>
-              Market &amp; Onchain DEX Data:{' '}
               <a
                 href="https://www.coingecko.com/en/api"
                 target="_blank"
                 rel="noreferrer"
                 className="font-semibold text-emerald-400 hover:underline"
               >
-                Powered by CoinGecko API
-              </a>
+                Data powered by CoinGecko API
+              </a>{' '}
+              · On-chain DEX data by GeckoTerminal
             </span>
             <span className="text-slate-600">|</span>
             <span>Onchain State: Solana Mainnet RPC</span>

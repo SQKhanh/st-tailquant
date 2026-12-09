@@ -288,13 +288,21 @@ export function WalletRiskTab() {
                         {h.weightPct.toFixed(1)}%
                       </td>
                       <td className="py-1.5 pr-3 text-right text-slate-400">
-                        {h.exitImpactPct !== null ? `${h.exitImpactPct.toFixed(2)}%` : '—'}
+                        {h.bucket === 'STABLE'
+                          ? 'CASH (1:1)'
+                          : h.exitImpactPct !== null
+                            ? `${h.exitImpactPct.toFixed(2)}%`
+                            : '—'}
                       </td>
                       <td className="py-1.5 text-right font-sans">
                         <div className="inline-flex items-center gap-1">
                           {h.liquidityFlag === 'THIN_EXIT' ? (
                             <span className="inline-flex items-center gap-1 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] text-rose-300">
                               <ShieldAlert className="h-3 w-3" /> Thin Exit
+                            </span>
+                          ) : h.liquidityFlag === 'SETTLEMENT' ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] text-cyan-300">
+                              <ShieldCheck className="h-3 w-3" /> SETTLEMENT
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-300">

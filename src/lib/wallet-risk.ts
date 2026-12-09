@@ -97,13 +97,15 @@ export function buildWalletRiskReport(
     }
 
     const exitImpactPct =
-      h.poolReserveUsd && h.poolReserveUsd > 0 && h.valueUsd > 0
+      bucket !== 'STABLE' && h.poolReserveUsd && h.poolReserveUsd > 0 && h.valueUsd > 0
         ? (h.valueUsd / h.poolReserveUsd) * 100
         : null;
 
     let liquidityFlag: WalletHoldingRisk['liquidityFlag'] = 'UNPRICED';
     if (h.valueUsd > 0) {
-      if (bucket === 'SOL' || bucket === 'STABLE') {
+      if (bucket === 'STABLE') {
+        liquidityFlag = 'SETTLEMENT';
+      } else if (bucket === 'SOL') {
         liquidityFlag = 'DEEP';
       } else if (exitImpactPct === null) {
         liquidityFlag = h.poolReserveUsd === 0 ? 'THIN_EXIT' : 'MODERATE';

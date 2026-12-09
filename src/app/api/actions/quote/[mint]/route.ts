@@ -46,12 +46,16 @@ export async function GET(
       // Keep graceful badge
     }
 
-    const host = req.headers.get('host');
-    const proto = req.headers.get('x-forwarded-proto') || (host?.includes('localhost') ? 'http' : 'https');
-    const origin =
-      (host ? `${proto}://${host}` : req.nextUrl.origin) ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      'http://localhost:3002';
+    const fwdHost = req.headers.get('x-forwarded-host') || req.headers.get('host');
+    const fwdProto =
+      req.headers.get('x-forwarded-proto') ||
+      (fwdHost?.includes('localhost') || fwdHost?.startsWith('127.') ? 'http' : 'https');
+    const envAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+    const prodEnvUrl =
+      envAppUrl && !envAppUrl.includes('localhost') && !envAppUrl.includes('127.0.0.1')
+        ? envAppUrl.replace(/\/$/, '')
+        : null;
+    const origin = prodEnvUrl || (fwdHost ? `${fwdProto}://${fwdHost}` : req.nextUrl.origin);
 
     return NextResponse.json(
       {

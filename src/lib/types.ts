@@ -239,7 +239,7 @@ export interface WalletHoldingRisk {
   bucket: 'SOL' | 'STABLE' | 'RWA' | 'LONG_TAIL';
   poolReserveUsd: number | null;
   exitImpactPct: number | null;
-  liquidityFlag: 'DEEP' | 'MODERATE' | 'THIN_EXIT' | 'UNPRICED';
+  liquidityFlag: 'DEEP' | 'MODERATE' | 'THIN_EXIT' | 'SETTLEMENT' | 'UNPRICED';
   mintAuthorityActive: boolean | null;
   freezeAuthorityActive: boolean | null;
 }
