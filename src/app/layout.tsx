@@ -16,19 +16,19 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://st-tailquant.vercel.app'),
-  title: 'TailQuant v6.1 | Institutional Solana DEX Quant & Risk Terminal',
+  title: 'TailQuant v7.0 | Institutional Solana DEX Quant & Risk Terminal',
   description:
-    'Survivorship-Bias-Free Solana DEX Backtester (+ Custom Pool Injection), Concentrated LP Breach Lab, Multi-Asset Jupiter Execution Depth Matrix & Anti-Spoof Wallet Risk Scanner powered by CoinGecko API.',
+    'Survivorship-Bias-Free Solana DEX Backtester (60/40 Walk-Forward + 3x3 Sensitivity), Continuous 1st-Passage + LVR LP Lab, Multi-Asset Jupiter Depth Matrix & Anti-Spoof Wallet Scanner.',
   openGraph: {
-    title: 'TailQuant v6.1 | Institutional Solana DEX Quant & Risk Terminal',
+    title: 'TailQuant v7.0 | Institutional Solana DEX Quant & Risk Terminal',
     description:
-      'Are the numbers right, and is the risk visible? Unbiased Live+Dead Cohort Backtester, CLMM Out-of-Range Simulator, Multi-Asset Jupiter Depth Matrix & Anti-Spoof Scanner.',
+      'Are the numbers right, and is the risk visible? Unbiased Live+Dead Cohort Backtester, 60/40 Walk-Forward Validation, CLMM 1st-Passage + LVR, Multi-Asset Jupiter Matrix & Anti-Spoof Scanner.',
     type: 'website',
     siteName: 'TailQuant',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'TailQuant v6.1 | Institutional Solana DEX Quant & Risk Terminal',
+    title: 'TailQuant v7.0 | Institutional Solana DEX Quant & Risk Terminal',
     description:
       'Unbiased Solana DEX Backtester, CLMM Breach Lab, Multi-Asset Jupiter Depth Matrix & Wallet Scanner powered by CoinGecko API.',
   },

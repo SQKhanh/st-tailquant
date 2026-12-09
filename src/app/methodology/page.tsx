@@ -4,45 +4,45 @@ import { Activity, ArrowLeft, BookOpen, CheckCircle2, Database, Lock, ShieldAler
 export default function MethodologyPage() {
   const formulas = [
     {
-      title: '1. Dead & Delisted Cohort Backtester + Strict Cohort Classifier',
-      source: 'src/lib/backtest.ts · CoinGecko /coins/list?status=inactive + include_inactive_source=true',
+      title: '1. Dead & Delisted Cohort Backtester + 60/40 Walk-Forward + 3×3 Stability',
+      source: 'src/domain/backtest/{engine,validation,basket}.ts · CoinGecko /coins/list?status=inactive',
       equations: [
         'Exact PnL Accounting: Net_PnL = Gross_PnL − Fee_Drag − Slippage_Drag (strict cent-level identity)',
+        'Walk-Forward Validation (60/40 IS/OOS): splits chronological OHLCV into first 60% In-Sample vs unseen final 40% Out-of-Sample to flag data-snooped Sharpe cliff drops',
+        '3×3 Parameter Neighborhood Stability Grid: evaluates 9 local parameter perturbations on OOS bars to detect brittle spikes vs flat robust plateaus',
         'Dynamic Liquidity Slippage: Slippage_bps = min(2500, (2 + 10,000 × Position_USD / Pool_Reserve_USD) × Stress_Multiplier)',
-        'Strict Economic Classifier (classifyCohortPool): DEAD_DELISTED (status=inactive); DRAWDOWN_COLLAPSED only if Return ≤ −35% & (DD ≥ 70% OR TVL < $25K), or losing <$10K TVL — positively trending pools (+400%) are NEVER mislabeled COLLAPSED',
-        'Historical Tail Risk: 95% VaR = |Q_0.05(r_bar)|; 99% CVaR = mean(worst 3% negative bar returns) ≥ VaR',
-        'Dual Survivorship Bias: exposes BOTH Strategy Net Return Gap and Underlying Universe Buy-and-Hold Gap',
+        'Strict Economic Classifier (classifyCohortPool): DEAD_DELISTED (status=inactive); DRAWDOWN_COLLAPSED only if Return ≤ −35% & (DD ≥ 70% OR TVL < $25K) or TVL < $10K',
       ],
     },
     {
-      title: '2. Concentrated LP Diffusion, Breach Probability, Toxic Conversion & Rebalance Drag',
-      source: 'src/lib/lp-math.ts · CoinGecko /tokens/{mint}/pools + 168h OHLCV + /top_holders',
+      title: '2. Continuous 1st-Passage CLMM Breach, Milionis LVR Bleed & Fee Halt',
+      source: 'src/domain/lp/{math,breach-lvr,evaluator}.ts · CoinGecko /pools + 168h OHLCV + /top_holders',
       equations: [
         'CPMM Exact IL: IL_cpmm(r) = 2√r / (1 + r) − 1   (verified r = 2.0 → −5.7191%)',
-        'Out-of-Range Breach Prob: P_out = N(z_low) + (1 − N(z_high)) under lognormal diffusion calibrated to 168h realized σ; simulated breach strictly sets accrued fees to $0 (halted) rather than adding phantom 30d fee credits',
-        'Exact Toxic Asset Composition: computes w_base(r) ∈ [0%, 100%]; warns explicitly at 100% base token when r ≤ Pa',
-        'Rebalance & Priority-Fee Overhead: deducts expected horizon rebalance swap slippage + Solana priority fees from CLMM Net Edge vs HODL',
+        'Continuous 1st-Passage Barrier Prob (Reflection Principle): P_touch(τ) ≥ P_terminal(τ) captures intrahorizon path breaches that revert before expiry',
+        'LVR Arbitrage Bleed (Milionis et al.): Expected_LVR = (σ² × Eff × √τ / 8) × P_in_range, separated cleanly from discrete Rebalance Gas/Slippage Drag',
+        'Simulated Breach Halt: strictly zeroes accrued fees ($0) out-of-range and warns on 100% Toxic Base-Asset Conversion when r ≤ Pa',
         'Breakeven Daily Turnover = (|Expected_IL + Rebal_Drag| / Horizon_Days) / (Fee_Rate × CLMM_Efficiency × Time_In_Range)',
       ],
     },
     {
-      title: '3. Per-Step Jupiter Execution, Almgren-Chriss Drift Cone & US Equity Sessions',
-      source: 'src/lib/execution.ts · src/lib/rwa-session.ts · Jupiter Quote v1 + CoinGecko /simple/price + 720h OHLCV + /derivatives',
+      title: '3. Per-Step Jupiter Execution, Almgren-Chriss Drift & RWA Net Arb Spread',
+      source: 'src/domain/execution/{pacing,ladder,rwa-arb,matrix}.ts · Jupiter v1 + CoinGecko 720h OHLCV',
       equations: [
-        'Fresh SOL Cross-Check: pulls /simple/price?ids=solana with updated_at telemetry alongside CoinGecko onchain feeds',
+        'Fresh SOL Cross-Check: pulls /simple/price?ids=solana alongside CoinGecko onchain feeds',
         'Cross-Venue Basis (bps) = (Jupiter_$100_Effective − CoinGecko_Spot) / CoinGecko_Spot × 10,000 (isolated from size impact)',
         'Per-Step Live Quotes: queries Jupiter v1 for every ladder split (1×, 4×, 10×, 25×) keeping Optimal TWAP & Exit Ladder 100% locked',
-        'Almgren-Chriss 90% Price-Drift Cone: Drift_90%(bps) = 1.64485 × σ_1h × √(τ / 3) × 10,000 over volume-paced schedule τ',
-        'US Equity Session Regime: classifies NYSE/Nasdaq hours (Open, Pre/After-Hours, Weekend Closed Snap-Back Risk) across 7 live Solana xStocks',
+        'Almgren-Chriss 90% Drift Cone: Drift_90%(bps) = 1.64485 × σ_1h × √(τ / 3) × 10,000 over volume-paced schedule τ',
+        'Executable RWA Net Arb Spread: Net_Arb = max(0, |Gross_Spread_bps| − RoundTrip_Swap_And_Priority_bps) paired with NYSE/Nasdaq session detection',
       ],
     },
     {
-      title: '4. Wallet Reconciliation, Prioritized Batching, Empirical 30d Beta & Historical PnL',
-      source: 'src/lib/solana.ts · src/lib/wallet-risk.ts · Solana RPC + CoinGecko /wallets/{addr}/balances + /pnl',
+      title: '4. Wallet Reconciliation, Unicode Homoglyph Quarantine & Empirical 30d β',
+      source: 'src/domain/portfolio/{risk-engine,stress}.ts · Solana RPC + CoinGecko /wallets + /pnl',
       equations: [
         'Zero-Drop Prioritization (prioritizeWalletMintsForPricing): SOL, LSTs, stables & top CoinGecko /wallets/balances holdings ALWAYS rank ahead of batch limits on 250+ token wallets',
-        'Herfindahl-Hirschman Index: HHI = ∑(w_i%)² ∈ [0, 10,000] (10,000 = 100% single asset; <1,500 Diversified)',
-        'Empirical 30d Beta: β_i = Cov(r_{i,30d}, r_{SOL,30d}) / Var(r_{SOL,30d}) using aligned daily CoinGecko OHLCV log returns',
+        'Anti-Spoof & Homoglyph Defense: blocks Cyrillic/Greek/Armenian confusable ticker spoofs (e.g. MASΚ, LΑΥER) + $0-volume phantom airdrops before NAV/HHI rollup',
+        'Herfindahl-Hirschman Index: HHI = ∑(w_i%)² ∈ [0, 10,000] | Empirical 30d Beta: β_i = Cov(r_i, r_SOL) / Var(r_SOL)',
         'True Net Exit Value = Paper_Marks − ∑ min(0.90, Value_i / Pool_TVL_i) × Value_i (stables remain 1:1 cash)',
       ],
     },
@@ -82,7 +82,7 @@ export default function MethodologyPage() {
             <BookOpen className="h-6 w-6 text-cyan-400" />
             <div>
               <h1 className="text-xl font-bold text-white">
-                TailQuant v6.1 — Mathematical Methodology &amp; Verification
+                TailQuant v7.0 — Mathematical Methodology &amp; Verification
               </h1>
               <p className="text-xs text-slate-400">
                 Full formula transparency, non-custodial security controls &amp; explicit model boundaries
@@ -174,7 +174,7 @@ export default function MethodologyPage() {
               v1.
             </p>
             <p className="font-mono-num text-[11px] text-slate-400">
-              Reproduce automated mathematical &amp; security verification locally with: <code>npm test</code> (28 Vitest specs in <code>src/lib/quant.test.ts</code>).
+              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (39 Vitest specs across 4 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
             </p>
           </section>
         </div>

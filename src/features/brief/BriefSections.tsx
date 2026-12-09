@@ -137,7 +137,10 @@ export function BriefSections({
                 <div className="text-[10px] text-emerald-400">Exit {fmtUsd(brief.wallet.trueExitValueUsd)}</div>
               </div>
               <div className="rounded border border-slate-800 bg-[#0b101b] p-2.5">
-                <div className="text-[10px] uppercase text-slate-400">HHI &amp; Empirical 30d β</div>
+                <div className="text-[10px] text-slate-400">
+                  <span className="uppercase">HHI &amp; Empirical 30d</span>{' '}
+                  <span className="normal-case">β</span>
+                </div>
                 <div className="mt-1 text-base font-bold text-cyan-300">{Math.round(brief.wallet.hhiIndex).toLocaleString()}</div>
                 <div className="text-[10px] text-slate-400 normal-case">
                   30d β {brief.wallet.portfolioBetaVsSol.toFixed(2)} · {brief.wallet.spoofFilteredCount ?? 0} spoof quarantined
