@@ -19,9 +19,11 @@ import { ValidationStabilityPanel } from './ValidationStabilityPanel';
 export function BacktesterTab({
   selectedPoolOverride,
   onInspectLp,
+  onAuditExecution,
 }: {
   selectedPoolOverride?: string | null;
   onInspectLp?: (mint: string) => void;
+  onAuditExecution?: (mint: string, pool: string) => void;
 }) {
   const s = useBacktestState(selectedPoolOverride);
   const single = s.data?.mode === 'single' ? s.data.result : undefined;
@@ -149,15 +151,26 @@ export function BacktesterTab({
               />
             </div>
 
-            {onInspectLp && s.data?.pool?.baseMint && (
-              <div className="flex items-center justify-end">
-                <button
-                  type="button"
-                  onClick={() => onInspectLp(s.data!.pool!.baseMint)}
-                  className="rounded border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20"
-                >
-                  Open {s.data.pool.baseSymbol} in LP Position Planner →
-                </button>
+            {(onInspectLp || onAuditExecution) && s.data?.pool?.baseMint && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {onInspectLp && (
+                  <button
+                    type="button"
+                    onClick={() => onInspectLp(s.data!.pool!.baseMint)}
+                    className="min-h-[44px] rounded border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20 sm:min-h-0"
+                  >
+                    Stress {s.data.pool.baseSymbol} in LP Planner →
+                  </button>
+                )}
+                {onAuditExecution && (
+                  <button
+                    type="button"
+                    onClick={() => onAuditExecution(s.data!.pool!.baseMint, s.data!.pool!.address)}
+                    className="min-h-[44px] rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 sm:min-h-0"
+                  >
+                    Audit {s.data.pool.baseSymbol} Execution Depth →
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -182,6 +195,11 @@ export function BacktesterTab({
               value={fmtPct(basket.survivorshipBiasGapPct)}
               sub={`Asset B&H Gap ${fmtPct(basket.assetSurvivorshipGapPct)}`}
               tone={basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
+              tooltip={{
+                label: 'Equal-Weighted Cohort Reconciliation',
+                summary: `Survivor Asset Avg (${fmtPct(basket.survivorAssetReturnPct)}) minus Unbiased Cohort Asset Avg (${fmtPct(basket.unbiasedAssetReturnPct)}) = Asset B&H Gap (${fmtPct(basket.assetSurvivorshipGapPct)}). Dead tokens carry forward terminal NAV through latest bar.`,
+                formula: 'Gap = Mean(SURVIVOR) − Mean(ALL Cohort)',
+              }}
             />
             <MetricCard
               label="Dead & Collapsed Cohort"
@@ -240,6 +258,8 @@ export function BacktesterTab({
             s.setPoolAddress(addr);
           }}
           onRemoveCustomPool={(addr) => s.setCustomPools((prev) => prev.filter((x) => x !== addr))}
+          onInspectLp={onInspectLp}
+          onAuditExecution={onAuditExecution}
         />
       )}
     </div>

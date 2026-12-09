@@ -1,6 +1,22 @@
-# 02 — Quantitative Theory, `v8.0` Econometric Frontier & Prior-Art Benchmark
+# 02 — Quantitative Theory, `v9.0` Econometric Frontier & Monotonic Stress Bounds
 
-> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v7.0`** and designed for **`TailQuant v8.0`**, explicitly noting numerical stability edge cases, data boundaries, and competitive positioning.
+> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v9.0`**, explicitly locking numerical boundary safety, monotonic wallet stress bounds, and dead-pool cohort carry-forward identities.
+
+---
+
+## 0. `v9.0` Foundational Coherence Axioms (Round #2 Locks)
+
+1. **Monotonic Exit-Constrained Portfolio Stress Theorem (`src/domain/portfolio/{risk-engine,stress}.ts`):**
+   Both baseline liquidation and macro/liquidity stress share the identical per-position exit-haircut law (`computePositionRealizableExitUsd`):
+   $$V_i^{\text{post}}(s_i, f) = V_i \cdot (1 + \min(0, s_i)) \cdot \left(1 - \min\!\left(f > 1 ? 0.95 : 0.90,\; \text{baseFrac}_i \cdot f\right)\right)$$
+   where $\text{baseFrac}_i = 0$ for `STABLE`, else $\min(0.90, V_i / R_i)$, $s_i \le 0$ is beta-scaled price shock, and $f \ge 1$ is liquidity freeze factor (`f=1` un-frozen, `f=2` halves effective AMM depth -> doubles haircut up to `95%`).
+   Therefore, **unconditionally** for every portfolio (even `98%+` illiquid long-tail):
+   $$0 \le V^{\text{post}}(s, f) \le V^{\text{post}}(0, 1) \equiv \text{TrueExitValue} \le \text{CleanPaperNAV}$$
+   and deeper price drop or higher liquidity freeze strictly decreases realizable post-stress value.
+2. **Dead-Pool Terminal Carry-Forward & Survivorship Gap Arithmetic (`src/domain/backtest/basket.ts`):**
+   Multi-pool equity aggregation aligns on sorted unique **calendar bar timestamps** `[minTs .. maxLatestTs]` ending on the latest active pool date (not `longestRun.length` which can pick an old dead token stopped weeks earlier). Pools whose trading ended before `t` carry forward their terminal realized NAV; pools listing after `t` hold `perPoolCapital` uninvested until inception. `Asset B&H Gap = avg(SURVIVOR Asset Return) − avg(ALL Cohort Asset Return)` matches table columns identically to `1e-10`.
+3. **Signed Currency Formatting Law (`src/domain/shared/format.ts`):**
+   `formatSignedUsd(n)` disallows concatenated prefixes (`+-$`) for all `n ∈ ℝ ∪ {±Infinity, NaN}`: `|n| < 0.005 || !isFinite(n)` -> `'$0.00'`; `n < 0` -> `'-$...'`; `n > 0` -> `'+$...'`.
 
 ---
 

@@ -136,6 +136,7 @@ export interface ParameterSensitivitySummary {
 
 export interface BasketPoolRun {
   poolAddress: string;
+  baseMint?: string;
   poolName: string;
   dex: string;
   category: NonNullable<SolanaPoolSummary['category']>;
@@ -175,6 +176,11 @@ export interface BasketBacktestResult {
   totalFeeDragUsd: number;
   totalSlippageDragUsd: number;
   weightedMaxDrawdownPct: number;
+  cohortMeta?: {
+    activeCandidateCount: number;
+    deadCandidateCount: number;
+    skippedShortHistoryPools: string[];
+  };
   runs: BasketPoolRun[];
   combinedEquityCurve: Array<{
     index: number;

@@ -17,15 +17,15 @@
 
 **Data provided by [CoinGecko API](https://www.coingecko.com/en/api)** · On-chain DEX pool data by GeckoTerminal.
 
-TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical OHLCV, inactive coin directories, trade prints, holder distributions, wallet balances/PnL, derivatives tickers, tokenized equity spot) from **TailQuant's own quantitative analytical models** (`EMA/Z-Score/Volume` execution backtests, `DSR` / `MinBTL` / `MinTRL`, `Cornish-Fisher mVaR/mES` with `Maillard` monotonicity guard, `60/40 Walk-Forward IS/OOS` & `3×3 Sensitivity`, `Yang-Zhang` 14× vol, Continuous 1st-Passage Breach Probabilities & `Milionis σ*` / `0.5× Short-Perp Carry`, Almgren-Chriss drift cones, Cross-DEX net arb, lazy RWA `SOL Q25` crash-tail correlation matrix, empirical `30d OLS β` regressions, executable RWA net arb spread, and portfolio `HHI`). Every model equation and assumption is published openly in [`/methodology`](src/app/methodology/page.tsx) and mechanically verified via `npm run check:arch` (**48 Vitest specs across 6 test files** + Dependency Cruiser + ESLint `max-lines <= 300`).
+TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical OHLCV, inactive coin directories, trade prints, holder distributions, wallet balances/PnL, derivatives tickers, tokenized equity spot) from **TailQuant's own quantitative analytical models** (`EMA/Z-Score/Volume` execution backtests, `DSR` / `MinBTL` / `MinTRL`, `Cornish-Fisher mVaR/mES` with `Maillard` monotonicity guard, `60/40 Walk-Forward IS/OOS` & `3×3 Sensitivity`, `Yang-Zhang` 14× vol, Continuous 1st-Passage Breach Probabilities & `Milionis σ*` / `0.5× Short-Perp Carry`, Almgren-Chriss drift cones, Cross-DEX net arb, lazy RWA `SOL Q25` crash-tail correlation matrix, empirical `30d OLS β` regressions, executable RWA net arb spread, and portfolio `HHI`). Every model equation and assumption is published openly in [`/methodology`](src/app/methodology/page.tsx) and mechanically verified via `npm run check:arch` (**52 Vitest specs across 7 test files** + Dependency Cruiser + ESLint `max-lines <= 300`).
 
 ---
 
-## Core Risk Desk Modules (`v8.0` Adaptive Dual-Theme Modular Architecture)
+## Core Risk Desk Modules (`v9.0` Econometric Frontier & 60s Cross-Desk Handoff)
 
 1. **Tab 1 — Dead & Custom-Injected Cohort Backtester, DSR & Cornish-Fisher Tail Risk ([`src/domain/backtest/`](src/domain/backtest/engine.ts), [`src/domain/backtest/statistics.ts`](src/domain/backtest/statistics.ts))**
-   - Evaluates systematic rules (`EMA 9/21 Breakout`, `Z-Score Reversion`, `Volume Regime Filter`) with **Bar Close** or **Next-Bar Open** timing on `24h`, `7d`, and `90d` CoinGecko OHLCV, showing **Gross PnL vs. Fee + Slippage Drag vs. Realized Net PnL**, **Bailey–López de Prado Deflated Sharpe Ratio (`DSR`)**, **`MinBTL` / `MinTRL`**, **4-Moment Cornish-Fisher `mVaR/mES` + Maillard Monotonicity check**, **Seeded 500-iter Bootstrap 95% CIs**, **3-Regime PnL Attribution**, **60/40 Walk-Forward IS/OOS Drift**, and a **3×3 Parameter Stability Neighborhood Grid**.
-   - **Unbiased Cohort (`Live + Dead + Paste-Any-Pool Injection`, default `90d`):** Queries live delisted Solana coins from `/coins/list?status=inactive&include_platform=true` and `include_inactive_source=true` candles alongside surviving blue-chips, plus arbitrary custom pool injection (`?customPools=...`).
+   - Evaluates systematic rules (`EMA 9/21 Breakout`, `Z-Score Reversion`, `Volume Regime Filter`) with **Bar Close** or **Next-Bar Open** timing on `24h`, `7d`, and `90d` CoinGecko OHLCV, showing **Gross PnL vs. Fee + Slippage Drag vs. Realized Net PnL**, **Bailey–López de Prado Deflated Sharpe Ratio (`DSR`)**, **`MinBTL` / `MinTRL`**, **4-Moment Cornish-Fisher `mVaR/mES` + Maillard Monotonicity check**, **Seeded 500-iter Bootstrap 95% CIs**, **3-Regime PnL Attribution**, **60/40 Walk-Forward IS/OOS Drift**, and **`UNPROFITABLE (0/9)`-aware 3×3 Parameter Stability Neighborhood Grid**.
+   - **Unbiased Cohort (`Live + Dead + Terminal Carry-Forward`, default `90d`):** Queries live delisted Solana coins from `/coins/list?status=inactive&include_platform=true` and `include_inactive_source=true` alongside dynamic CoinGecko pool candidates, carrying dead terminal NAV forward to today's latest live bar with exact `<tfoot>` Survivor − Cohort arithmetic reconciliation and 1-click **LP / Exec Handoffs**.
 
 2. **Tab 2 — Yang-Zhang Volatility, Concentrated LP Risk & `0.5×` Delta-Hedged Carry Lab ([`src/domain/lp/`](src/domain/lp/evaluator.ts), [`src/domain/lp/carry-hedging.ts`](src/domain/lp/carry-hedging.ts))**
    - Compares **Close-to-Close (1×)** vs **Parkinson (5.2×)**, **Garman-Klass (7.4×)** & **Yang-Zhang (14×)** range volatility on `168h` CoinGecko OHLCV (with thin-pool zero-range fallback) alongside Top-10 Whale concentration (`/top_holders`).
@@ -100,7 +100,8 @@ All CoinGecko Analyst calls run **strictly server-side** inside [`src/adapters/c
 
 - **Solana Mainnet JSON-RPC ([`src/adapters/solana-rpc.ts`](src/adapters/solana-rpc.ts)):** Live `getBalance`, `getTokenAccountsByOwner` (classic SPL Token + Token-2022), and batched `getMultipleAccounts` (`jsonParsed` mint/freeze authority audits).
 - **Jupiter Swap API v1 ([`src/adapters/jupiter.ts`](src/adapters/jupiter.ts)):** Parallel per-step execution quoting (`1×`, `4×`, `10×`, `25×` + `$100` concurrent baseline + custom order size) and non-custodial unsigned swap transaction generation (`0 bps` platform fee).
-- **Solana Actions & Blinks v2.1.3 ([`src/app/actions.json/route.ts`](src/app/actions.json/route.ts), [`src/app/api/actions/quote/[mint]/route.ts`](src/app/api/actions/quote/[mint]/route.ts)):** CORS-compliant `GET` Blink metadata cards (`$1K Impact` + `Top Pool TVL`) and `POST` unsigned transaction construction.
+- **Solana Actions & Blinks v2.1.3 ([`src/app/actions.json/route.ts`](src/app/actions.json/route.ts), [`src/app/.well-known/actions.json/route.ts`](src/app/.well-known/actions.json/route.ts), [`src/app/api/actions/quote/[mint]/route.ts`](src/app/api/actions/quote/[mint]/route.ts)):** CORS-compliant `GET` Blink metadata cards (`$1K Impact` + `Top Pool TVL`), non-custodial `POST` unsigned transaction construction, and browser **Wallet Standard / Phantom / Solflare** connection (`Connect Wallet` + `Sign & Send`).
+- **System Telemetry (`GET /api/health`):** Exposes `{ ok, version: "9.0.0", commitSha, services }` for live parity verification.
 
 ---
 
@@ -123,10 +124,10 @@ Configure `.env.local` (gitignored — see [`.env.example`](.env.example)):
 COINGECKO_API_KEY=your_coingecko_api_key_here
 COINGECKO_API_TIER=pro
 SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
-NEXT_PUBLIC_APP_URL=https://st-tailquant.vercel.app
+NEXT_PUBLIC_APP_URL=http://localhost:3002
 ```
 
-### 2. Verify Architectural Boundaries & Math Tests (48 Vitest Specs), Lint & Build
+### 2. Verify Architectural Boundaries & Math Tests (52 Vitest Specs), Lint & Build
 ```bash
 npm run check:arch
 npm run build

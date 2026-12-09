@@ -95,6 +95,32 @@ export function computeHhi(valuesUsd: number[]): number {
   return Math.min(10_000, hhi);
 }
 
+export function computePositionRealizableExitUsd(
+  valueUsd: number,
+  poolReserveUsd: number | null,
+  isStable: boolean,
+  liquidityFreeze = 1
+): { exitUsd: number; haircutUsd: number; haircutFrac: number; baseImpactPct: number | null } {
+  if (!(valueUsd > 0)) {
+    return { exitUsd: 0, haircutUsd: 0, haircutFrac: 0, baseImpactPct: null };
+  }
+  const hasPool = poolReserveUsd !== null && Number.isFinite(poolReserveUsd) && poolReserveUsd > 0;
+  const baseImpactPct = !isStable && hasPool ? (valueUsd / (poolReserveUsd as number)) * 100 : null;
+  if (isStable || baseImpactPct === null) {
+    return { exitUsd: valueUsd, haircutUsd: 0, haircutFrac: 0, baseImpactPct };
+  }
+  const freeze = Math.max(1, Number.isFinite(liquidityFreeze) ? liquidityFreeze : 1);
+  const maxCap = freeze > 1 ? 0.95 : 0.9;
+  const haircutFrac = Math.min(maxCap, (baseImpactPct / 100) * freeze);
+  const haircutUsd = valueUsd * haircutFrac;
+  return {
+    exitUsd: Math.max(0, valueUsd - haircutUsd),
+    haircutUsd,
+    haircutFrac,
+    baseImpactPct,
+  };
+}
+
 export function getConcentrationRegime(hhi: number): WalletRiskReport['concentrationRegime'] {
   if (hhi >= 5000) return 'CRITICAL';
   if (hhi >= 2500) return 'CONCENTRATED';
@@ -166,14 +192,14 @@ export function buildWalletRiskReport(
       else longTailVal += h.valueUsd;
     }
 
-    const exitImpactPct =
-      bucket !== 'STABLE' && h.poolReserveUsd && h.poolReserveUsd > 0 && h.valueUsd > 0
-        ? (h.valueUsd / h.poolReserveUsd) * 100
-        : null;
-
-    if (h.valueUsd > 0 && bucket !== 'STABLE' && exitImpactPct !== null) {
-      estimatedExitHaircutUsd += h.valueUsd * Math.min(0.9, exitImpactPct / 100);
-    }
+    const posExit = computePositionRealizableExitUsd(
+      h.valueUsd,
+      h.poolReserveUsd,
+      bucket === 'STABLE',
+      1
+    );
+    const exitImpactPct = posExit.baseImpactPct;
+    estimatedExitHaircutUsd += posExit.haircutUsd;
 
     let liquidityFlag: WalletHoldingRisk['liquidityFlag'] = 'UNPRICED';
     if (h.valueUsd > 0) {

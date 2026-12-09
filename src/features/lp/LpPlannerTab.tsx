@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Calculator } from 'lucide-react';
 import { ImpermanentLossChart } from '@/components/charts/ImpermanentLossChart';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { MetricCard } from '@/components/ui/MetricCard';
@@ -13,6 +12,7 @@ import { PRESET_TOKENS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import type { SolanaPoolSummary, WhaleHolderSummary } from '@/domain/shared/types';
 import type { VolatilityEstimatorReport } from '@/domain/shared/volatility';
+import { LpControlsBar } from './LpControlsBar';
 import { LpPoolsTable } from './LpPoolsTable';
 import { LpShockSimulator } from './LpShockSimulator';
 import { LpWhaleHoldersSection } from './LpWhaleHoldersSection';
@@ -46,8 +46,6 @@ export function LpPlannerTab({
       ? selectedMintOverride
       : PRESET_TOKENS[0].mint;
   const [mint, setMint] = useState(initialMint);
-  const [customMint, setCustomMint] = useState('');
-  const [inputWarning, setInputWarning] = useState<string | null>(null);
   const [capitalUsd, setCapitalUsd] = useState(10_000);
   const [horizonDays, setHorizonDays] = useState(30);
   const [lowerPct, setLowerPct] = useState(-15);
@@ -101,130 +99,20 @@ export function LpPlannerTab({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-              Token Presets:
-            </span>
-            {PRESET_TOKENS.map((t) => (
-              <button
-                key={t.mint}
-                type="button"
-                onClick={() => {
-                  setInputWarning(null);
-                  setMint(t.mint);
-                }}
-                className={`rounded border px-2.5 py-1 text-xs font-medium transition ${
-                  mint === t.mint
-                    ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                    : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {t.symbol}
-              </button>
-            ))}
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!isValidBase58(customMint)) {
-                setInputWarning('Invalid Solana Base58 mint address (must be 32–44 valid chars).');
-                return;
-              }
-              setInputWarning(null);
-              setMint(customMint.trim());
-            }}
-            className="flex gap-1.5"
-          >
-            <input
-              type="text"
-              value={customMint}
-              onChange={(e) => setCustomMint(e.target.value)}
-              placeholder="Paste SPL mint address..."
-              className="w-full min-w-0 flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 sm:w-56"
-            />
-            <button
-              type="submit"
-              className="rounded-md bg-cyan-500/20 px-3 py-1 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/30"
-            >
-              Load Mint
-            </button>
-          </form>
-        </div>
-
-        {inputWarning && (
-          <div className="mb-3 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-300">
-            {inputWarning}
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <div>
-            <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">LP Deposit ($)</label>
-            <input
-              type="number"
-              value={capitalUsd}
-              min={100}
-              step={1000}
-              onChange={(e) => setCapitalUsd(Number(e.target.value) || 10000)}
-              className="w-full rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">Horizon (Days)</label>
-            <select
-              value={horizonDays}
-              onChange={(e) => setHorizonDays(Number(e.target.value))}
-              className="w-full rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200"
-            >
-              <option value={7}>7 Days</option>
-              <option value={30}>30 Days</option>
-              <option value={90}>90 Days</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
-              CLMM Lower ({lowerPct}%)
-            </label>
-            <input
-              type="range"
-              min={-60}
-              max={-5}
-              step={5}
-              value={lowerPct}
-              onChange={(e) => setLowerPct(Number(e.target.value))}
-              className="w-full accent-cyan-400"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
-              CLMM Upper (+{upperPct}%)
-            </label>
-            <input
-              type="range"
-              min={5}
-              max={100}
-              step={5}
-              value={upperPct}
-              onChange={(e) => setUpperPct(Number(e.target.value))}
-              className="w-full accent-cyan-400"
-            />
-          </div>
-          <div className="col-span-2 flex items-end md:col-span-1">
-            <button
-              type="button"
-              onClick={() => void fetchLp()}
-              disabled={loading}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
-            >
-              <Calculator className="h-3.5 w-3.5" />
-              {loading ? 'Refreshing...' : 'Refresh Live Data'}
-            </button>
-          </div>
-        </div>
-      </div>
+      <LpControlsBar
+        mint={mint}
+        setMint={setMint}
+        capitalUsd={capitalUsd}
+        setCapitalUsd={setCapitalUsd}
+        horizonDays={horizonDays}
+        setHorizonDays={setHorizonDays}
+        lowerPct={lowerPct}
+        setLowerPct={setLowerPct}
+        upperPct={upperPct}
+        setUpperPct={setUpperPct}
+        loading={loading}
+        onRefresh={() => void fetchLp()}
+      />
 
       {error && <ErrorBanner message={error} onRetry={() => void fetchLp()} />}
 

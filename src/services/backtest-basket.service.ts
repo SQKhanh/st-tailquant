@@ -113,10 +113,10 @@ export async function runBasketCohortMode(
   }
 
   const activeCandidates: SolanaPoolSummary[] = [
-    ...discoveryRes.data.bluechips.slice(0, 2),
-    ...discoveryRes.data.trending.slice(0, 3),
+    ...discoveryRes.data.bluechips.slice(0, 3),
+    ...discoveryRes.data.trending.slice(0, 4),
     ...discoveryRes.data.newPools.slice(0, 2),
-    ...discoveryRes.data.microLongTail.slice(0, 2),
+    ...discoveryRes.data.microLongTail.slice(0, 3),
   ];
 
   const uniqueActive: SolanaPoolSummary[] = [];
@@ -131,10 +131,13 @@ export async function runBasketCohortMode(
     uniqueActive.map((p) => getPoolOhlcv(p.address, q.timeframe, q.aggregate, Math.min(q.limit, 180)))
   );
 
+  const skippedShortHistoryPools: string[] = [];
   uniqueActive.forEach((pool, idx) => {
     const r = activeBarsSettled[idx];
     if (r?.status === 'fulfilled' && r.value.data.length >= 6) {
       entries.push({ pool, bars: r.value.data });
+    } else {
+      skippedShortHistoryPools.push(pool.name);
     }
   });
 
@@ -152,6 +155,11 @@ export async function runBasketCohortMode(
     },
     { totalInactiveSolanaTracked: deadCohortRes.data.totalInactiveSolana }
   );
+  basket.cohortMeta = {
+    activeCandidateCount: uniqueActive.length,
+    deadCandidateCount: deadCohortRes.data.entries.length,
+    skippedShortHistoryPools,
+  };
 
   return {
     mode: 'basket',

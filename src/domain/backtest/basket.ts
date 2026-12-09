@@ -81,6 +81,7 @@ export function runBasketBacktest(
     );
     return {
       poolAddress: pool.address,
+      baseMint: pool.baseMint,
       poolName: pool.name,
       dex: pool.dex,
       category: pool.category ?? 'trending',
@@ -117,30 +118,43 @@ export function runBasketBacktest(
   const totalFeeDragUsd = runs.reduce((acc, r) => acc + r.result.feeDragUsd, 0);
   const totalSlippageDragUsd = runs.reduce((acc, r) => acc + r.result.slippageDragUsd, 0);
 
-  const maxLen = Math.max(...runs.map((r) => r.result.equityCurve.length));
-  const longestRun = runs.reduce((best, r) =>
-    r.result.equityCurve.length > best.result.equityCurve.length ? r : best
-  );
+  const tsSet = new Set<number>();
+  for (const r of runs) {
+    for (const pt of r.result.equityCurve) {
+      tsSet.add(pt.timestamp);
+    }
+  }
+  const allTs = Array.from(tsSet).sort((a, b) => a - b);
+  const timelineTs = allTs.length > 180 ? allTs.slice(allTs.length - 180) : allTs;
+  const cursors = new Array<number>(runs.length).fill(0);
+
+  const sampleAtTs = (runIdx: number, ts: number, key: 'netEquity' | 'grossEquity') => {
+    const curve = runs[runIdx].result.equityCurve;
+    if (!curve.length) return perPoolCapital;
+    if (ts < curve[0].timestamp) return perPoolCapital;
+    let c = cursors[runIdx];
+    while (c + 1 < curve.length && curve[c + 1].timestamp <= ts) {
+      c += 1;
+    }
+    cursors[runIdx] = c;
+    return curve[c]?.[key] ?? perPoolCapital;
+  };
+
   const combinedEquityCurve: BasketBacktestResult['combinedEquityCurve'] = [];
   let peakUnbiased = baseParams.capitalUsd;
   let weightedMaxDrawdownPct = 0;
 
-  for (let idx = 0; idx < maxLen; idx++) {
-    const sampleAt = (r: BasketPoolRun, key: 'netEquity' | 'grossEquity') => {
-      const len = r.result.equityCurve.length;
-      if (r.isInactiveSource && len < maxLen) {
-        return r.result.equityCurve[Math.min(idx, len - 1)]?.[key] ?? perPoolCapital;
-      }
-      const offset = maxLen - len;
-      if (idx < offset) return perPoolCapital;
-      return r.result.equityCurve[idx - offset]?.[key] ?? perPoolCapital;
-    };
-
-    const unbiasedNetEquity = runs.reduce((acc, r) => acc + sampleAt(r, 'netEquity'), 0);
-    const unbiasedGrossEquity = runs.reduce((acc, r) => acc + sampleAt(r, 'grossEquity'), 0);
+  for (let idx = 0; idx < timelineTs.length; idx++) {
+    const ts = timelineTs[idx];
+    const unbiasedNetEquity = runs.reduce((acc, _, ri) => acc + sampleAtTs(ri, ts, 'netEquity'), 0);
+    const unbiasedGrossEquity = runs.reduce((acc, _, ri) => acc + sampleAtTs(ri, ts, 'grossEquity'), 0);
     const survivorEquity =
       survivorRuns.length > 0
-        ? (survivorRuns.reduce((acc, r) => acc + sampleAt(r, 'netEquity'), 0) / survivorRuns.length) *
+        ? (runs.reduce(
+            (acc, r, ri) => (r.isDistressed ? acc : acc + sampleAtTs(ri, ts, 'netEquity')),
+            0
+          ) /
+            survivorRuns.length) *
           count
         : unbiasedNetEquity;
 
@@ -150,7 +164,7 @@ export function runBasketBacktest(
 
     combinedEquityCurve.push({
       index: idx,
-      iso: longestRun.result.equityCurve[idx]?.iso ?? '',
+      iso: new Date(ts * 1000).toISOString(),
       unbiasedNetEquity,
       unbiasedGrossEquity,
       survivorEquity,

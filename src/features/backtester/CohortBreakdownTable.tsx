@@ -10,11 +10,15 @@ export function CohortBreakdownTable({
   timeframe,
   onSelectPool,
   onRemoveCustomPool,
+  onInspectLp,
+  onAuditExecution,
 }: {
   basket: BasketBacktestResult;
   timeframe: string;
   onSelectPool: (addr: string) => void;
   onRemoveCustomPool: (addr: string) => void;
+  onInspectLp?: (mint: string) => void;
+  onAuditExecution?: (mint: string, pool: string) => void;
 }) {
   return (
     <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
@@ -24,6 +28,9 @@ export function CohortBreakdownTable({
         </h3>
         <span className="text-[11px] text-slate-400">
           Survivors {basket.survivorCount} · Delisted/Collapsed {basket.distressedCount}
+          {basket.cohortMeta?.skippedShortHistoryPools?.length
+            ? ` · ${basket.cohortMeta.skippedShortHistoryPools.length} <6-bar pool omitted`
+            : ''}
         </span>
       </div>
 
@@ -39,7 +46,8 @@ export function CohortBreakdownTable({
               <th className="py-2 pr-3 text-right">Drag</th>
               <th className="py-2 pr-3 text-right">Strat Net</th>
               <th className="py-2 pr-3 text-right">Max DD</th>
-              <th className="py-2 text-right">Cohort Status</th>
+              <th className="py-2 pr-3 text-right">Cohort Status</th>
+              <th className="py-2 text-right">Desk Handoff</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/70 font-mono-num">
@@ -98,7 +106,7 @@ export function CohortBreakdownTable({
                 <td className="py-2 pr-3 text-right text-rose-400">
                   {Math.abs(r.maxDrawdownPct) < 0.005 ? '0.00%' : `-${Math.abs(r.maxDrawdownPct).toFixed(2)}%`}
                 </td>
-                <td className="py-2 text-right font-sans">
+                <td className="py-2 pr-3 text-right font-sans">
                   {r.cohortStatus === 'DEAD_DELISTED' ? (
                     <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
                       <ShieldAlert className="h-3 w-3" /> DEAD / DELISTED
@@ -113,9 +121,73 @@ export function CohortBreakdownTable({
                     </span>
                   )}
                 </td>
+                <td className="py-2 text-right font-sans">
+                  <div className="inline-flex items-center justify-end gap-1">
+                    {onInspectLp && r.baseMint && (
+                      <button
+                        type="button"
+                        onClick={() => onInspectLp(r.baseMint!)}
+                        className="rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] text-cyan-300 hover:border-cyan-500/50"
+                      >
+                        LP
+                      </button>
+                    )}
+                    {onAuditExecution && r.baseMint && (
+                      <button
+                        type="button"
+                        onClick={() => onAuditExecution(r.baseMint!, r.poolAddress)}
+                        className="rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] text-emerald-300 hover:border-emerald-500/50"
+                      >
+                        Exec
+                      </button>
+                    )}
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
+          <tfoot className="border-t-2 border-tq-border bg-tq-surface-alt font-mono-num text-[11px]">
+            <tr>
+              <td colSpan={3} className="py-2 pr-3 font-sans font-semibold text-amber-300">
+                Survivor-Only Average ({basket.survivorCount} SURVIVOR pools)
+              </td>
+              <td className="py-2 pr-3 text-right text-amber-300">{fmtPct(basket.survivorAssetReturnPct)}</td>
+              <td className="py-2 pr-3 text-right text-slate-500">—</td>
+              <td className="py-2 pr-3 text-right text-slate-500">—</td>
+              <td className="py-2 pr-3 text-right text-amber-300">{fmtPct(basket.survivorOnlyNetReturnPct)}</td>
+              <td colSpan={3} className="py-2 text-right font-sans text-[10px] text-slate-400">
+                Excludes {basket.distressedCount} dead/collapsed pools
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={3} className="py-1.5 pr-3 font-sans font-semibold text-slate-200">
+                Unbiased Cohort Average ({basket.poolCount} pools)
+              </td>
+              <td className="py-1.5 pr-3 text-right text-slate-200">{fmtPct(basket.unbiasedAssetReturnPct)}</td>
+              <td className="py-1.5 pr-3 text-right text-slate-300">{fmtPct(basket.unbiasedGrossReturnPct)}</td>
+              <td className="py-1.5 pr-3 text-right text-slate-500">—</td>
+              <td className="py-1.5 pr-3 text-right text-slate-200">{fmtPct(basket.unbiasedNetReturnPct)}</td>
+              <td colSpan={3} className="py-1.5 text-right font-sans text-[10px] text-slate-400">
+                Dead pools terminal carry-forward to latest bar
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={3} className="py-2 pr-3 font-sans font-bold text-rose-300">
+                Survivorship Illusion Gap (Survivor − Cohort)
+              </td>
+              <td className="py-2 pr-3 text-right font-bold text-rose-300">
+                {fmtPct(basket.assetSurvivorshipGapPct)}
+              </td>
+              <td className="py-2 pr-3 text-right text-slate-500">—</td>
+              <td className="py-2 pr-3 text-right text-slate-500">—</td>
+              <td className="py-2 pr-3 text-right font-bold text-rose-300">
+                {fmtPct(basket.survivorshipBiasGapPct)}
+              </td>
+              <td colSpan={3} className="py-2 text-right font-sans text-[10px] text-rose-300">
+                Exact arithmetic reconciliation
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>

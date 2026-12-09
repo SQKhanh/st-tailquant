@@ -1,11 +1,12 @@
 'use client';
 
 import React from 'react';
-import { Download, Play, Plus, Search } from 'lucide-react';
+import { Download, Plus, Search } from 'lucide-react';
 import type { BacktestStrategyId } from '@/domain/backtest/types';
 import { fmtUsd } from '@/domain/shared/format';
 import { PRESET_POOLS } from '@/domain/shared/presets';
 import type { SolanaPoolSummary } from '@/domain/shared/types';
+import { BacktestParamGrid } from './BacktestParamGrid';
 
 interface CohortControlsProps {
   mode: 'single' | 'basket';
@@ -50,7 +51,7 @@ export function CohortControls(p: CohortControlsProps) {
           <button
             type="button"
             onClick={() => p.setMode('basket')}
-            className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`min-h-[44px] rounded-md border px-3 py-1.5 text-xs font-semibold sm:min-h-0 ${
               p.mode === 'basket'
                 ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
                 : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
@@ -61,7 +62,7 @@ export function CohortControls(p: CohortControlsProps) {
           <button
             type="button"
             onClick={() => p.setMode('single')}
-            className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`min-h-[44px] rounded-md border px-3 py-1.5 text-xs font-semibold sm:min-h-0 ${
               p.mode === 'single'
                 ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
                 : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
@@ -75,7 +76,7 @@ export function CohortControls(p: CohortControlsProps) {
           <button
             type="button"
             onClick={p.onExportCsv}
-            className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-300 hover:border-cyan-500/50"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-300 hover:border-cyan-500/50 sm:min-h-0"
           >
             <Download className="h-3.5 w-3.5 text-cyan-400" />
             Export CSV
@@ -83,7 +84,7 @@ export function CohortControls(p: CohortControlsProps) {
           <button
             type="button"
             onClick={p.onExportJson}
-            className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-300 hover:border-emerald-500/50"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-300 hover:border-emerald-500/50 sm:min-h-0"
           >
             <Download className="h-3.5 w-3.5 text-emerald-400" />
             Export JSON
@@ -102,7 +103,7 @@ export function CohortControls(p: CohortControlsProps) {
                 key={pool.address}
                 type="button"
                 onClick={() => p.setPoolAddress(pool.address)}
-                className={`rounded border px-2 py-1 text-xs font-medium transition ${
+                className={`min-h-[44px] rounded border px-2 py-1 text-xs font-medium sm:min-h-0 ${
                   p.poolAddress === pool.address
                     ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
                     : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
@@ -125,12 +126,12 @@ export function CohortControls(p: CohortControlsProps) {
               value={p.searchQuery}
               onChange={(e) => p.setSearchQuery(e.target.value)}
               placeholder="Search pool ticker (BONK, WIF, NVDAx) or paste 44-char pool address..."
-              className="w-full min-w-0 flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-500"
+              className="min-h-[44px] w-full min-w-0 flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 sm:min-h-0"
             />
             <button
               type="submit"
               disabled={p.searching}
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-elevated px-3 py-1.5 text-xs text-cyan-300 hover:border-cyan-500/50"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-elevated px-3 py-1.5 text-xs text-cyan-300 hover:border-cyan-500/50 sm:min-h-0"
             >
               <Search className="h-3.5 w-3.5" />
               {p.searching ? '...' : 'Load'}
@@ -147,7 +148,7 @@ export function CohortControls(p: CohortControlsProps) {
                     p.setPoolAddress(sr.address);
                     p.setSearchResults([]);
                   }}
-                  className="rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-[11px] text-slate-300 hover:border-cyan-500/50"
+                  className="min-h-[44px] rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-[11px] text-slate-300 hover:border-cyan-500/50 sm:min-h-0"
                 >
                   {sr.name} ({sr.dex}) · {fmtUsd(sr.reserveUsd, true)}
                 </button>
@@ -168,11 +169,11 @@ export function CohortControls(p: CohortControlsProps) {
             value={p.customInput}
             onChange={(e) => p.setCustomInput(e.target.value)}
             placeholder="Inject custom Solana pool into Unbiased Cohort (e.g. WIF/SOL pool)..."
-            className="min-w-[240px] flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500"
+            className="min-h-[44px] min-w-[240px] flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500 sm:min-h-0"
           />
           <button
             type="submit"
-            className="inline-flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25 sm:min-h-0"
           >
             <Plus className="h-3.5 w-3.5" />
             Inject Pool
@@ -181,120 +182,30 @@ export function CohortControls(p: CohortControlsProps) {
       )}
 
       {p.customNote && (
-        <div className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-300">
+        <div role="alert" className="rounded border border-rose-500/50 bg-rose-500/15 px-3 py-2 text-[11px] text-rose-300">
           {p.customNote}
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
-        <div>
-          <label className="mb-1 block text-[10px] uppercase tracking-wider text-slate-400">Strategy</label>
-          <select
-            value={p.strategy}
-            onChange={(e) => p.setStrategy(e.target.value as BacktestStrategyId)}
-            className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200"
-          >
-            <option value="ema_breakout">EMA (9/21) Breakout</option>
-            <option value="zscore_reversion">Z-Score Mean Rev</option>
-            <option value="volume_regime">Volume Regime Filter</option>
-          </select>
-        </div>
-
-        {p.mode === 'single' && (
-          <div>
-            <label className="mb-1 block text-[10px] uppercase tracking-wider text-slate-400">Horizon</label>
-            <select
-              value={p.timeframe}
-              onChange={(e) => p.setTimeframe(e.target.value as 'hour' | 'day' | 'minute')}
-              className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200"
-            >
-              <option value="hour">1h (7d)</option>
-              <option value="day">1d (90d)</option>
-              <option value="minute">15m (Intraday)</option>
-            </select>
-          </div>
-        )}
-
-        <div>
-          <label className="mb-1 block text-[10px] uppercase tracking-wider text-slate-400">Fill Timing</label>
-          <select
-            value={p.executionTiming}
-            onChange={(e) => p.setExecutionTiming(e.target.value as 'close' | 'next_open')}
-            className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200"
-          >
-            <option value="close">Bar Close</option>
-            <option value="next_open">Next Bar Open</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[10px] uppercase tracking-wider text-slate-400">Capital ($)</label>
-          <input
-            type="number"
-            min={100}
-            step={1000}
-            value={p.capital}
-            onChange={(e) => p.setCapital(Number(e.target.value) || 10_000)}
-            className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[10px] uppercase tracking-wider text-slate-400">Fee (bps)</label>
-          <input
-            type="number"
-            min={0}
-            max={500}
-            value={p.feeBps}
-            onChange={(e) => p.setFeeBps(Number(e.target.value) || 25)}
-            className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[10px] uppercase tracking-wider text-slate-400">Stop Loss %</label>
-          <input
-            type="number"
-            min={1}
-            max={50}
-            value={p.stopLossPct}
-            onChange={(e) => p.setStopLossPct(Number(e.target.value) || 8)}
-            className="w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[10px] uppercase tracking-wider text-slate-400">Liquidity Stress</label>
-          <div className="flex gap-1">
-            {[1, 2, 3].map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => p.setStressMultiplier(m)}
-                className={`flex-1 rounded border py-1.5 font-mono-num text-xs font-medium ${
-                  p.stressMultiplier === m
-                    ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
-                    : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {m}x
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-end">
-          <button
-            type="button"
-            onClick={p.onRun}
-            disabled={p.loading}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-          >
-            <Play className="h-3.5 w-3.5" />
-            {p.loading ? 'Running...' : 'Run Audit'}
-          </button>
-        </div>
-      </div>
+      <BacktestParamGrid
+        mode={p.mode}
+        strategy={p.strategy}
+        setStrategy={p.setStrategy}
+        timeframe={p.timeframe}
+        setTimeframe={p.setTimeframe}
+        executionTiming={p.executionTiming}
+        setExecutionTiming={p.setExecutionTiming}
+        capital={p.capital}
+        setCapital={p.setCapital}
+        feeBps={p.feeBps}
+        setFeeBps={p.setFeeBps}
+        stopLossPct={p.stopLossPct}
+        setStopLossPct={p.setStopLossPct}
+        stressMultiplier={p.stressMultiplier}
+        setStressMultiplier={p.setStressMultiplier}
+        loading={p.loading}
+        onRun={p.onRun}
+      />
     </div>
   );
 }

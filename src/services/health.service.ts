@@ -5,6 +5,8 @@ import type { TelemetryContext } from './telemetry';
 
 export interface SystemHealthReport {
   ok: boolean;
+  version: string;
+  commitSha: string;
   timestamp: string;
   latencyMs: number;
   services: {
@@ -26,8 +28,13 @@ export async function getSystemHealthReport(telemetry?: TelemetryContext): Promi
     pingJupiter(),
   ]);
 
+  const rawSha =
+    process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || 'local';
+
   return {
     ok: cgRes.ok && rpcRes.ok && jupRes.ok,
+    version: '9.0.0',
+    commitSha: rawSha.slice(0, 12),
     timestamp: new Date().toISOString(),
     latencyMs: Date.now() - start,
     services: {

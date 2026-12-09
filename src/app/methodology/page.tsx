@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Activity, ArrowLeft, BookOpen, CheckCircle2, Database, Lock, ShieldAlert } from 'lucide-react';
+import { BrandAttribution } from '@/components/ui/BrandAttribution';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 export default function MethodologyPage() {
@@ -11,7 +12,8 @@ export default function MethodologyPage() {
         'Exact PnL Accounting: Net_PnL = Gross_PnL − Fee_Drag − Slippage_Drag (strict cent-level identity)',
         'Deflated Sharpe Ratio (Bailey & López de Prado 2014): DSR = Φ[(SR − E[max SR]) · √(T − 1) / √(1 − γ₃·SR + ((γ₄ − 1)/4)·SR²)] alongside MinBTL = 2·ln(N) / SR² and MinTRL sample sufficiency gate',
         'Cornish-Fisher 4-Moment mVaR/mES (Boudt et al.) + Maillard (2018) Monotonicity Guard: adjusts Gaussian quantiles for empirical skewness γ₃ & excess kurtosis γ₄, falling back safely if df_CF/dz ≤ 0, plus seeded 500-iter Bootstrap 95% CIs',
-        'Walk-Forward (60/40 IS/OOS), 3×3 Stability & 3-Regime Attribution: partitions Trend (ER ≥ 0.30), Mean-Reverting & High-Vol Crash PnL cleanly without lookahead',
+        'Walk-Forward (60/40 IS/OOS), 3×3 Stability & 3-Regime Attribution: partitions Trend (ER ≥ 0.30), Mean-Reverting & High-Vol Crash PnL cleanly without lookahead; flags 0/9 negative grids explicitly as UNPROFITABLE (0/9)',
+        'Dead-Pool Terminal Carry-Forward: multi-pool equity curves align strictly on calendar timestamps through the latest live bar, carrying forward delisted terminal NAV cleanly without truncating live survivors',
         'Strict Economic Classifier (classifyCohortPool): DEAD_DELISTED (status=inactive); DRAWDOWN_COLLAPSED only if Return ≤ −35% & (DD ≥ 70% OR TVL < $25K) or TVL < $10K',
       ],
     },
@@ -44,6 +46,7 @@ export default function MethodologyPage() {
         'Anti-Spoof & Homoglyph Defense: blocks Cyrillic/Greek/Armenian confusable ticker spoofs (e.g. MASΚ, LΑΥER) + $0-volume phantom airdrops before NAV/HHI rollup',
         'Herfindahl-Hirschman Index: HHI = ∑(w_i%)² ∈ [0, 10,000] | Empirical 30d Beta: β_i = Cov(r_i, r_SOL) / Var(r_SOL)',
         'True Net Exit Value = Paper_Marks − ∑ min(0.90, Value_i / Pool_TVL_i) × Value_i (stables remain 1:1 cash)',
+        'Monotonic Realizable Stress Theorem: V_post = ∑ V_i · (1 + Shock_i) · (1 − min(0.95, Freeze · Value_i / TVL_i)) guarantees 0 ≤ Post-Stress ≤ Current True Exit Value ≤ Paper NAV unconditionally',
       ],
     },
   ];
@@ -82,7 +85,7 @@ export default function MethodologyPage() {
             <BookOpen className="h-6 w-6 text-cyan-400" />
             <div>
               <h1 className="text-xl font-bold text-white">
-                TailQuant v8.0 — Mathematical Methodology &amp; Verification
+                TailQuant v9.0 — Mathematical Methodology &amp; Verification
               </h1>
               <p className="text-xs text-slate-400">
                 Full formula transparency, non-custodial security controls &amp; explicit model boundaries
@@ -174,8 +177,11 @@ export default function MethodologyPage() {
               and GeckoTerminal onchain endpoints, paired with Solana Mainnet JSON-RPC and Jupiter Swap
               v1.
             </p>
+            <div className="mb-3">
+              <BrandAttribution showDisclaimer={true} />
+            </div>
             <p className="font-mono-num text-[11px] text-slate-400">
-              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (48 Vitest specs across 6 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
+              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (52 Vitest specs across 7 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
             </p>
           </section>
         </div>

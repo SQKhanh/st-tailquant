@@ -1,13 +1,23 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, ExternalLink, Play, Zap } from 'lucide-react';
+import { Copy, ExternalLink, Play, Send, Zap } from 'lucide-react';
 import { PRESET_TOKENS, PRESET_WALLETS } from '@/domain/shared/presets';
 import { shortAddr } from '@/domain/shared/format';
+import { parseBoundedNumber } from '@/domain/shared/validation-ui';
+import type { ConnectedBrowserWallet } from './solanaWallet';
 
-export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }) {
+export function BlinkQuoteSimulator({
+  walletAddress,
+  connectedWallet = null,
+}: {
+  walletAddress: string;
+  connectedWallet?: ConnectedBrowserWallet | null;
+}) {
   const [blinkMint, setBlinkMint] = useState(PRESET_TOKENS[0].mint);
-  const [blinkAmountUsd, setBlinkAmountUsd] = useState(250);
+  const [blinkAmountInput, setBlinkAmountInput] = useState('250');
+  const [amountWarning, setAmountWarning] = useState<string | null>(null);
+  const [signingTx, setSigningTx] = useState(false);
   const [blinkPayload, setBlinkPayload] = useState<{
     title?: string;
     description?: string;
@@ -104,12 +114,12 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
             {copiedBlink ? 'Copied!' : 'Copy Blink URL'}
           </button>
           <a
-            href="/actions.json"
+            href="/.well-known/actions.json"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 rounded border border-tq-border bg-tq-elevated px-2.5 py-1 text-xs text-cyan-300 hover:border-cyan-500/50"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-elevated px-2.5 py-1 text-xs text-cyan-300 hover:border-cyan-500/50 sm:min-h-0"
           >
-            /actions.json <ExternalLink className="h-3 w-3" />
+            actions.json <ExternalLink className="h-3 w-3" />
           </a>
         </div>
       </div>
@@ -131,7 +141,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
               type="button"
               onClick={() => void runBlinkPostDryRun(100)}
               disabled={dryRunning}
-              className="rounded-md bg-tq-elevated px-3 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/20 disabled:opacity-50"
+              className="min-h-[44px] rounded-md bg-tq-elevated px-3 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/20 disabled:opacity-50 sm:min-h-0"
             >
               Dry-Run $100 Swap Tx
             </button>
@@ -139,7 +149,7 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
               type="button"
               onClick={() => void runBlinkPostDryRun(1000)}
               disabled={dryRunning}
-              className="rounded-md bg-tq-elevated px-3 py-1.5 text-xs font-semibold text-cyan-300 ring-1 ring-cyan-500/40 hover:bg-cyan-500/20 disabled:opacity-50"
+              className="min-h-[44px] rounded-md bg-tq-elevated px-3 py-1.5 text-xs font-semibold text-cyan-300 ring-1 ring-cyan-500/40 hover:bg-cyan-500/20 disabled:opacity-50 sm:min-h-0"
             >
               Dry-Run $1,000 Swap Tx
             </button>
@@ -148,15 +158,28 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
                 type="number"
                 min={1}
                 max={250000}
-                value={blinkAmountUsd}
-                onChange={(e) => setBlinkAmountUsd(Number(e.target.value) || 250)}
-                className="w-20 rounded border border-tq-border bg-tq-bg px-2 py-1 font-mono-num text-xs text-slate-200"
+                aria-invalid={Boolean(amountWarning)}
+                value={blinkAmountInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setBlinkAmountInput(raw);
+                  const v = parseBoundedNumber(raw, 1, 250_000, 'Blink Amount', '$');
+                  setAmountWarning(v.warning);
+                  if (v.valid) setAmountWarning(null);
+                }}
+                className={`min-h-[44px] w-20 rounded border bg-tq-bg px-2 py-1 font-mono-num text-xs text-slate-200 sm:min-h-0 ${
+                  amountWarning ? 'border-rose-500 ring-1 ring-rose-500/50' : 'border-tq-border'
+                }`}
               />
               <button
                 type="button"
-                onClick={() => void runBlinkPostDryRun(blinkAmountUsd)}
+                onClick={() => {
+                  const v = parseBoundedNumber(blinkAmountInput, 1, 250_000, 'Blink Amount', '$');
+                  setAmountWarning(v.warning);
+                  if (v.valid) void runBlinkPostDryRun(v.clampedValue);
+                }}
                 disabled={dryRunning}
-                className="inline-flex items-center gap-1 rounded bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 sm:min-h-0"
               >
                 <Play className="h-3 w-3" />
                 Build Tx
@@ -164,15 +187,49 @@ export function BlinkQuoteSimulator({ walletAddress }: { walletAddress: string }
             </div>
           </div>
 
+          {amountWarning && (
+            <div role="alert" className="mt-2 rounded border border-rose-500/50 bg-rose-500/15 px-2.5 py-1.5 text-[11px] text-rose-300">
+              {amountWarning}
+            </div>
+          )}
+
           {blinkDryRun && (
             <div className="mt-3 rounded border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs">
               <div className="font-semibold text-emerald-300">
                 POST Response ({blinkDryRun.type}): {blinkDryRun.message}
               </div>
               {blinkDryRun.transaction && (
-                <div className="mt-1 truncate font-mono-num text-[10px] text-slate-300">
-                  Base64 Swap Tx ({blinkDryRun.transaction.length} chars):{' '}
-                  {blinkDryRun.transaction.slice(0, 72)}...
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="truncate font-mono-num text-[10px] text-slate-300">
+                    Base64 Swap Tx ({blinkDryRun.transaction.length} chars):{' '}
+                    {blinkDryRun.transaction.slice(0, 48)}...
+                  </span>
+                  {connectedWallet && (
+                    <button
+                      type="button"
+                      disabled={signingTx}
+                      onClick={() => {
+                        void (async () => {
+                          setSigningTx(true);
+                          try {
+                            const sig = await connectedWallet.signAndSendBase64Tx(blinkDryRun.transaction!);
+                            setBlinkDryRun((prev) => ({
+                              ...prev,
+                              message: `Submitted via ${connectedWallet.walletName}: ${sig}`,
+                            }));
+                          } catch (err) {
+                            setAmountWarning(err instanceof Error ? err.message : 'Wallet signing cancelled.');
+                          } finally {
+                            setSigningTx(false);
+                          }
+                        })();
+                      }}
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded bg-cyan-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 sm:min-h-0"
+                    >
+                      <Send className="h-3 w-3" />
+                      {signingTx ? 'Signing...' : `Sign & Send via ${connectedWallet.walletName}`}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

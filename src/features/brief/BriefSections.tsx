@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { fmtNum, fmtPct, fmtPrice, fmtUsd } from '@/domain/shared/format';
 import { getUsEquitySessionStatus } from '@/domain/shared/rwa-session';
 import type { BriefStateView } from './briefExport';
@@ -21,7 +22,15 @@ export function BriefSections({
           <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
             1. Survivorship-Bias Verdict (90d Solana Cohort + Delisted Dead Tokens)
           </h2>
-          <span className="font-mono-num text-[11px] text-slate-400">EMA (9/21) Breakout · 1d (90d)</span>
+          <div className="flex items-center gap-2">
+            <span className="font-mono-num text-[11px] text-slate-400">EMA (9/21) Breakout · 1d (90d)</span>
+            <Link
+              href="/?tab=backtester"
+              className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/20"
+            >
+              Open Backtester →
+            </Link>
+          </div>
         </div>
         {brief.basket ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-mono-num">
@@ -66,9 +75,17 @@ export function BriefSections({
           <h2 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
             2. Execution Dispersion &amp; RWA Net Arbitrage Check ($25K Notional)
           </h2>
-          <span className="font-mono-num text-[11px] text-slate-400">
-            US Equity Session: {equitySession.label}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="font-mono-num text-[11px] text-slate-400">
+              US Equity Session: {equitySession.label}
+            </span>
+            <Link
+              href="/?tab=execution"
+              className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/20"
+            >
+              Audit Execution →
+            </Link>
+          </div>
         </div>
         {brief.matrix && (
           <div className="overflow-x-auto">
@@ -100,9 +117,17 @@ export function BriefSections({
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <section className="rounded-xl border border-tq-border bg-tq-surface p-5">
-          <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-amber-300">
-            3. LP Yield vs LVR Arbitrage Bleed ({brief.lpTop?.poolName ?? 'SOL/USDC'})
-          </h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-amber-300">
+              3. LP Yield vs LVR Arbitrage Bleed ({brief.lpTop?.poolName ?? 'SOL/USDC'})
+            </h2>
+            <Link
+              href="/?tab=lp"
+              className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20"
+            >
+              Stress LP →
+            </Link>
+          </div>
           {brief.lpTop ? (
             <div className="grid grid-cols-2 gap-2.5 font-mono-num text-xs">
               <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
@@ -133,9 +158,17 @@ export function BriefSections({
         </section>
 
         <section className="rounded-xl border border-tq-border bg-tq-surface p-5">
-          <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-indigo-300">
-            4. Wallet Anti-Spoof NAV &amp; Concentration Audit
-          </h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+              4. Wallet Anti-Spoof NAV &amp; Concentration Audit
+            </h2>
+            <Link
+              href="/?tab=wallet"
+              className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/20"
+            >
+              Open Wallet &amp; De-Risk →
+            </Link>
+          </div>
           {brief.wallet ? (
             <div className="grid grid-cols-2 gap-2.5 font-mono-num text-xs">
               <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">

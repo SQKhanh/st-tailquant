@@ -3,7 +3,7 @@
 import React from 'react';
 import { Sliders } from 'lucide-react';
 import { simulateLpScenario } from '@/domain/lp/evaluator';
-import { fmtUsd } from '@/domain/shared/format';
+import { formatSignedUsd, fmtUsd } from '@/domain/shared/format';
 
 export function LpShockSimulator({
   capitalUsd,
@@ -99,7 +99,7 @@ export function LpShockSimulator({
             {fmtUsd(scenario.hodlValueUsd)}
           </div>
           <div className={`font-mono-num text-xs ${scenario.hodlPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            PnL: {fmtUsd(scenario.hodlPnlUsd)}
+            PnL: {formatSignedUsd(scenario.hodlPnlUsd)}
           </div>
         </div>
         <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
@@ -110,9 +110,9 @@ export function LpShockSimulator({
           <div className="font-mono-num text-xs text-slate-400">
             Net PnL:{' '}
             <span className={scenario.cpmmPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-              {fmtUsd(scenario.cpmmPnlUsd)}
+              {formatSignedUsd(scenario.cpmmPnlUsd)}
             </span>{' '}
-            · IL {fmtUsd(scenario.cpmmIlUsd)}
+            · IL {formatSignedUsd(scenario.cpmmIlUsd)}
           </div>
         </div>
         <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
@@ -130,13 +130,13 @@ export function LpShockSimulator({
           <div className="font-mono-num text-xs text-slate-400">
             {scenario.inRange ? 'Net PnL:' : 'Instant PnL:'}{' '}
             <span className={scenario.clmmPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-              {fmtUsd(scenario.clmmPnlUsd)}
+              {formatSignedUsd(scenario.clmmPnlUsd)}
             </span>{' '}
-            · IL {fmtUsd(scenario.clmmIlUsd)}
+            · IL {formatSignedUsd(scenario.clmmIlUsd)}
           </div>
           {!scenario.inRange && (
             <div className="mt-1 font-mono-num text-[10px] text-slate-500">
-              0d fees accrued · {horizonDays}d in-range cushion (+{fmtUsd(scenario.clmmMaxFeeCushionUsd)}) lost on breach
+              0d fees accrued · {horizonDays}d in-range cushion ({formatSignedUsd(scenario.clmmMaxFeeCushionUsd)}) lost on breach
             </div>
           )}
         </div>

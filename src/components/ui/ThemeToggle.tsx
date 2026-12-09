@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useSyncExternalStore } from 'react';
-import { Moon, Sun } from 'lucide-react';
+import { Sun } from 'lucide-react';
+import { getThemeControlAttrs, type ThemeMode } from '@/domain/shared/theme';
 
-export type ThemeMode = 'dark' | 'light';
+export type { ThemeMode };
 const STORAGE_KEY = 'tq-theme';
 const THEME_EVENT = 'tq-theme-change';
 
@@ -39,29 +40,24 @@ export function applyThemeMode(next: ThemeMode): void {
 
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
-  const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+  const attrs = getThemeControlAttrs(theme);
 
   return (
     <button
       type="button"
-      onClick={() => applyThemeMode(next)}
-      aria-label="Toggle color theme"
-      title={`Switch to ${next} mode`}
-      aria-pressed={theme === 'light'}
+      onClick={() => applyThemeMode(attrs.nextTheme)}
+      aria-label={attrs.ariaLabel}
+      title={attrs.title}
+      aria-pressed={attrs.ariaPressed}
       data-testid="theme-toggle"
-      className={`inline-flex items-center gap-1.5 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1 text-[11px] font-medium text-tq-ink hover:border-cyan-500/50 ${className}`}
+      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium sm:min-h-0 ${
+        attrs.ariaPressed
+          ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
+          : 'border-tq-border bg-tq-surface text-tq-ink hover:border-cyan-500/50'
+      } ${className}`}
     >
-      {theme === 'dark' ? (
-        <>
-          <Sun className="h-3.5 w-3.5 text-amber-400" />
-          <span>Light</span>
-        </>
-      ) : (
-        <>
-          <Moon className="h-3.5 w-3.5 text-cyan-700" />
-          <span>Dark</span>
-        </>
-      )}
+      <Sun className={`h-3.5 w-3.5 ${attrs.ariaPressed ? 'text-amber-600' : 'text-amber-400'}`} />
+      <span>{attrs.visibleLabel}</span>
     </button>
   );
 }

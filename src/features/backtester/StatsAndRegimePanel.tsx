@@ -7,7 +7,7 @@ import type {
   RegimeAttributionRow,
   StrategyValidationStatistics,
 } from '@/domain/backtest/statistics';
-import { fmtUsd } from '@/domain/shared/format';
+import { formatSignedUsd } from '@/domain/shared/format';
 
 export function StatsAndRegimePanel({
   statistics,
@@ -139,8 +139,7 @@ export function StatsAndRegimePanel({
                       {r.barCount} <span className="text-slate-500">({r.sharePct.toFixed(0)}%)</span>
                     </td>
                     <td className={`py-2 pr-3 text-right font-semibold ${r.netPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {r.netPnlUsd >= 0 ? '+' : ''}
-                      {fmtUsd(r.netPnlUsd)}
+                      {formatSignedUsd(r.netPnlUsd)}
                     </td>
                     <td className={`py-2 pr-3 text-right ${r.avgBarReturnPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
                       {r.avgBarReturnPct >= 0 ? '+' : ''}

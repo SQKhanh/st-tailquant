@@ -7,6 +7,8 @@ export interface WalletStressScenario {
   postShockUsd: number;
   drawdownUsd: number;
   drawdownPct: number;
+  drawdownVsExitUsd: number;
+  drawdownVsExitPct: number;
   thinExitHaircutUsd: number;
 }
 

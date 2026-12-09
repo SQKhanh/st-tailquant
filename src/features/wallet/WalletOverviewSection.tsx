@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Flame, ShieldAlert } from 'lucide-react';
+import { ArrowRight, Flame, ShieldAlert } from 'lucide-react';
 import { MetricCard } from '@/components/ui/MetricCard';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
 import type { WalletRiskReport, WalletStressScenario } from '@/domain/portfolio/types';
@@ -10,10 +10,18 @@ import { fmtUsd } from '@/domain/shared/format';
 export function WalletOverviewSection({
   report,
   stressScenarios,
+  onRouteDerisk,
 }: {
   report: WalletRiskReport;
   stressScenarios: WalletStressScenario[];
+  onRouteDerisk?: (mint: string, orderUsd: number) => void;
 }) {
+  const deriskTarget =
+    report.holdings.find((h) => h.bucket !== 'STABLE' && h.liquidityFlag === 'THIN_EXIT' && h.valueUsd >= 100) ||
+    report.holdings.find((h) => h.bucket !== 'STABLE' && h.valueUsd >= 100);
+  const deriskOrderUsd = deriskTarget
+    ? Math.max(1000, Math.min(5_000_000, Math.round(deriskTarget.valueUsd)))
+    : 25_000;
   return (
     <div className="space-y-4">
       {report.spoofFilteredCount !== undefined && report.spoofFilteredCount > 0 && (
@@ -116,30 +124,46 @@ export function WalletOverviewSection({
 
       {stressScenarios.length > 0 && (
         <div data-tour="wallet-stress" className="rounded-xl border border-tq-border bg-tq-surface p-4">
-          <div className="mb-2 flex items-center gap-2">
-            <Flame className="h-4 w-4 text-rose-400" />
-            <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
-              Beta-Scaled Portfolio Macro &amp; Liquidity Stress Tests
-              <QuantTooltip
-                label="Beta-Scaled Stress Tests"
-                summary="Applies SOL shock scaled by measured 30-day Beta plus reserve-ratio exit haircut; stables remain 1:1 cash."
-                formula="Shock_i = clamp(β_i × SOL_Shock, −96%, +150%)"
-              />
-            </h3>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Flame className="h-4 w-4 text-rose-400" />
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
+                Beta-Scaled Portfolio Macro &amp; Liquidity Stress Tests (Post-Stress Realizable Exit Value)
+                <QuantTooltip
+                  label="Monotonic Exit-Constrained Stress Tests"
+                  summary="Evaluates post-stress proceeds on the exact same exit-depth haircut model (with contracted pool TVL under liquidity freeze). Guarantees 0 ≤ Post-Stress ≤ Current True Exit Value ≤ Clean Paper NAV."
+                  formula="V_post = Σ V_i · (1 + Shock_i) · (1 − min(0.95, Freeze · Value_i / TVL_i))"
+                />
+              </h3>
+            </div>
+            {onRouteDerisk && deriskTarget && (
+              <button
+                type="button"
+                onClick={() => onRouteDerisk(deriskTarget.mint, deriskOrderUsd)}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-3 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/25 sm:min-h-0"
+              >
+                Route {deriskTarget.symbol} De-Risk TWAP ({fmtUsd(deriskOrderUsd, true)}) → Execution Auditor
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            {stressScenarios.map((sc) => (
-              <div key={sc.id} className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
-                <div className="text-xs font-semibold text-slate-200">{sc.label}</div>
-                <div className="mt-0.5 text-[11px] text-slate-400">{sc.description}</div>
-                <div className="mt-2 flex items-baseline justify-between font-mono-num">
-                  <span className="text-sm font-semibold text-rose-400">
-                    -{fmtUsd(sc.drawdownUsd)} (-{sc.drawdownPct.toFixed(1)}%)
-                  </span>
-                  <span className="text-[11px] text-slate-300">Post: {fmtUsd(sc.postShockUsd)}</span>
+            {stressScenarios.map((sc) => {
+              const vsExitUsd = sc.drawdownVsExitUsd ?? sc.drawdownUsd;
+              const vsExitPct = sc.drawdownVsExitPct ?? sc.drawdownPct;
+              return (
+                <div key={sc.id} className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
+                  <div className="text-xs font-semibold text-slate-200">{sc.label}</div>
+                  <div className="mt-0.5 text-[11px] text-slate-400">{sc.description}</div>
+                  <div className="mt-2 flex items-baseline justify-between font-mono-num">
+                    <span className="text-sm font-semibold text-rose-400">
+                      -{fmtUsd(vsExitUsd)} (-{vsExitPct.toFixed(1)}% vs Exit)
+                    </span>
+                    <span className="text-[11px] text-slate-300">Post Exit: {fmtUsd(sc.postShockUsd)}</span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

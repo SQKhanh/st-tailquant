@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Wallet } from 'lucide-react';
+import { Link2, Unplug, Wallet } from 'lucide-react';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import type {
   WalletHistoricalPnlSummary,
@@ -11,6 +11,7 @@ import type {
 import { PRESET_WALLETS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import { BlinkQuoteSimulator } from './BlinkQuoteSimulator';
+import { connectBrowserSolanaWallet, type ConnectedBrowserWallet } from './solanaWallet';
 import { WalletHoldingsSection } from './WalletHoldingsSection';
 import { WalletOverviewSection } from './WalletOverviewSection';
 
@@ -21,7 +22,13 @@ interface WalletApiResponse {
   error?: string;
 }
 
-export function WalletRiskTab({ selectedWalletOverride }: { selectedWalletOverride?: string | null }) {
+export function WalletRiskTab({
+  selectedWalletOverride,
+  onRouteDerisk,
+}: {
+  selectedWalletOverride?: string | null;
+  onRouteDerisk?: (mint: string, orderUsd: number) => void;
+}) {
   const initialAddr =
     selectedWalletOverride && isValidBase58(selectedWalletOverride)
       ? selectedWalletOverride
@@ -29,9 +36,26 @@ export function WalletRiskTab({ selectedWalletOverride }: { selectedWalletOverri
   const [address, setAddress] = useState(initialAddr);
   const [inputAddr, setInputAddr] = useState('');
   const [inputWarning, setInputWarning] = useState<string | null>(null);
+  const [connectedWallet, setConnectedWallet] = useState<ConnectedBrowserWallet | null>(null);
+  const [connecting, setConnecting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<WalletApiResponse | null>(null);
+
+  const handleConnectWallet = async () => {
+    setConnecting(true);
+    setInputWarning(null);
+    try {
+      const wallet = await connectBrowserSolanaWallet();
+      setConnectedWallet(wallet);
+      setAddress(wallet.address);
+      setInputAddr(wallet.address);
+    } catch (e) {
+      setInputWarning(e instanceof Error ? e.message : 'Unable to connect Solana browser wallet.');
+    } finally {
+      setConnecting(false);
+    }
+  };
 
   const scanWallet = useCallback(
     async (signal?: AbortSignal) => {
@@ -79,7 +103,7 @@ export function WalletRiskTab({ selectedWalletOverride }: { selectedWalletOverri
                   setAddress(w.address);
                 }}
                 title={w.description}
-                className={`rounded border px-2.5 py-1 text-xs font-medium transition ${
+                className={`min-h-[44px] rounded border px-2.5 py-1 text-xs font-medium sm:min-h-0 ${
                   address === w.address
                     ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
                     : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
@@ -112,16 +136,39 @@ export function WalletRiskTab({ selectedWalletOverride }: { selectedWalletOverri
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 sm:min-h-0"
             >
               <Wallet className="h-3.5 w-3.5" />
               {loading ? 'Scanning...' : 'Scan Wallet'}
             </button>
+            {connectedWallet ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void connectedWallet.disconnect();
+                  setConnectedWallet(null);
+                }}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/15 px-2.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25 sm:min-h-0"
+              >
+                <Unplug className="h-3.5 w-3.5" />
+                {connectedWallet.walletName} Connected
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleConnectWallet()}
+                disabled={connecting}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50 sm:min-h-0"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                {connecting ? 'Connecting...' : 'Connect Wallet'}
+              </button>
+            )}
           </form>
         </div>
 
         {inputWarning && (
-          <div className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-300">
+          <div role="alert" className="rounded border border-rose-500/50 bg-rose-500/15 px-3 py-2 text-[11px] font-medium text-rose-300">
             {inputWarning}
           </div>
         )}
@@ -131,12 +178,16 @@ export function WalletRiskTab({ selectedWalletOverride }: { selectedWalletOverri
 
       {data?.report && (
         <>
-          <WalletOverviewSection report={data.report} stressScenarios={data.stressScenarios || []} />
+          <WalletOverviewSection
+            report={data.report}
+            stressScenarios={data.stressScenarios || []}
+            onRouteDerisk={onRouteDerisk}
+          />
           <WalletHoldingsSection report={data.report} historicalPnl={data.historicalPnl ?? null} />
         </>
       )}
 
-      <BlinkQuoteSimulator walletAddress={address} />
+      <BlinkQuoteSimulator walletAddress={address} connectedWallet={connectedWallet} />
     </div>
   );
 }

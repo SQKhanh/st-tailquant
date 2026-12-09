@@ -1,24 +1,26 @@
-# 04 — Institutional Terminal UX Contract & Dual-Theme Spec (`TailQuant v8.0`)
+# 04 — Institutional Terminal UX Contract & Dual-Theme Spec (`TailQuant v9.0`)
 
-> **Design North Star:** Bloomberg Dark Terminal (Night / Execution Desk) paired seamlessly with crisp Institutional Research Paper Light Mode (Daylight / IC Memos / PDF Export) — **maximum signal-to-pixel ratio, WCAG 2.1 AA contrast in every component and SVG chart, zero flash-of-unstyled-content (Anti-FOUC), and zero mobile horizontal overflow.**
+> **Design North Star:** Bloomberg Dark Terminal (Night / Execution Desk, **strict default on first load regardless of OS light mode**) paired with Institutional Research Paper Light Mode — **WCAG 2.1 AA contrast, `<= 115px` Mobile Header with `>= 44px` tap targets, zero silent input clamping, CoinGecko/GeckoTerminal Combination Mark attribution, and 60s Cross-Desk Handoffs.**
 
 ---
 
-## 1. Information Architecture (`IA v8.0`)
+## 1. Information Architecture (`IA v9.0`)
 
 ```text
-TailQuant Shell (Header: Brand + v8.0 Badge + Telemetry Dots + ThemeToggle [Dark/Light] + Guided Tour + /brief + /methodology)
-├── [Tab 1] DEX Backtester       -> Strategy Benchmarks + Unbiased Cohort + 60/40 Walk-Forward + 3×3 Grid + DSR/MinBTL/CF-VaR + Regime Attribution
-├── [Tab 2] LP Planner           -> CPMM/CLMM Comparison + Range Vol (Parkinson/GK/Yang-Zhang) + Break-Even σ* + Delta-Hedged Perp Carry + -40% Shock
-├── [Tab 3] Execution Auditor    -> 5-Asset Depth Matrix + Almgren-Chriss Frontier + Cross-DEX Dislocation Scanner + Crash-Tail Crypto/RWA Matrix + Net Arb
-├── [Tab 4] Wallet Risk & Blink  -> RPC+CG Fusion + Anti-Spoof/Homoglyph Quarantine + HHI/30d β + Solana Blink v2.1.3 Interactive Simulator
-├── /brief                       -> Unified /api/brief BFF Executive Risk Memo (Copy MD + Export CSV + Print PDF)
-└── /methodology                 -> Peer-Reviewed Equations, Model Boundaries & 58+ Vitest Spec Verification
+TailQuant Shell (Header: Brand + v9.0 + Compact Status + ThemeToggle + /brief + /methodology)
+├── [Tab 1] DEX Backtester       -> Strategy/Cohort + Carry-Forward Timeline + <footer> Gap Proof + DSR/CF-VaR + Stress LP & Audit Exec Handoffs
+├── [Tab 2] LP Planner           -> Strict >= $100 Deposit Guard + Yang-Zhang/σ*/Delta-Hedged Carry + CPMM/CLMM Shock
+├── [Tab 3] Execution Auditor    -> 5-Asset Depth Matrix + Multi-DEX Dislocation + Lazy RWA Correlation Matrix + Net Arb
+├── [Tab 4] Wallet Risk & Blink  -> Connect Wallet (Wallet Standard/Phantom/Solflare) + Monotonic Stress + Route De-Risk TWAP Handoff + Blink Sign/Send
+├── /brief                       -> Unified /api/brief Memo + Direct Deep-Link Handoffs (`/?tab=...`) + Compact 390px 2-Row Toolbar
+└── /methodology                 -> Equations, Risk Boundaries & Unit Spec Verification
 ```
 
-### Header & Mobile `/brief` Polish Spec (`390×844` Bugfix)
-- **Header Theme Toggle:** Compact 1-click pill (`Sun` icon + `Light` in Dark mode; `Moon` icon + `Dark` in Light mode) with `aria-label="Toggle color theme"` and `aria-pressed` state, always visible in top utility bar on both Desktop (`1440px`) and Mobile (`390px`) without wrapping awkwardly.
-- **`/brief` Mobile Icon Spacing Fix (`LOW` Polish from `v7.0` Audit):** Header identity flex container sets `items-start sm:items-center gap-3` with explicit `shrink-0 mt-0.5 sm:mt-0` on `<Activity className="h-6 w-6 shrink-0 ..." />` so wrapped multi-line mobile titles NEVER clip or crowd the SVG pulse mark at `390px`.
+### Header, Tap Target (`WCAG 2.5.5`) & Attribution Spec (`v9.0`)
+- **Mobile Header (`390×844`):** Compact single utility strip + 1-row 4-tab bar (`1. Backtest`, `2. LP Risk`, `3. Execution`, `4. Wallet` on `< sm`) capping total `<header>` height at **`<= 115px`**.
+- **Tap Targets (`< sm`):** Interactive buttons, tab triggers, theme pill, and presets enforce `min-h-[44px] sm:min-h-0` (WCAG 2.5.5).
+- **Theme Toggle Consistency:** Single `ThemeToggle` pill with static `aria-label="Toggle Light Paper theme"` and `aria-pressed={theme === 'light'}` (`false` in Dark Void default, `true` in Light Paper), instant `0ms` paint without transition wash.
+- **Official Brand Attribution (`BrandAttribution.tsx`):** Dual-Theme adaptive **CoinGecko** and **GeckoTerminal** vector combination marks with clickable links to `https://www.coingecko.com/en/api` & `https://www.geckoterminal.com` plus non-endorsement notice in the footer.
 
 ---
 

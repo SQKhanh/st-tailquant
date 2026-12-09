@@ -12,6 +12,7 @@ import {
   Printer,
   RefreshCw,
 } from 'lucide-react';
+import { BrandAttribution } from '@/components/ui/BrandAttribution';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import type { BasketBacktestResult } from '@/domain/backtest/types';
@@ -153,7 +154,7 @@ export function BriefReportView() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <h1 className="text-base font-bold text-tq-ink sm:text-xl print:text-black">
-                  TailQuant v8.0 — 60s Risk Brief
+                  TailQuant v9.0 — 60s Risk Brief
                 </h1>
                 <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
                   LIVE BFF SNAPSHOT
@@ -224,6 +225,9 @@ export function BriefReportView() {
         )}
 
         <BriefSections brief={brief} loading={loading} />
+        <footer className="mt-6 border-t border-tq-border pt-4">
+          <BrandAttribution />
+        </footer>
       </div>
     </div>
   );

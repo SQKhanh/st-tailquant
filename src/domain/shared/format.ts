@@ -24,6 +24,16 @@ export function fmtUsd(n: number, compact = false): string {
   })}`;
 }
 
+/**
+ * Formats a signed USD delta cleanly (+$X.XX, -$X.XX, or $0.00).
+ * Structurally prevents invalid "+-$" concatenation across any input.
+ */
+export function formatSignedUsd(n: number, compact = false): string {
+  if (!Number.isFinite(n) || Math.abs(n) < 0.005) return '$0.00';
+  if (n < 0) return fmtUsd(n, compact);
+  return `+${fmtUsd(n, compact)}`;
+}
+
 export function fmtPct(n: number, showSign = true): string {
   if (!Number.isFinite(n)) return '0.00%';
   const clean = Math.abs(n) < 0.005 ? 0 : n;
