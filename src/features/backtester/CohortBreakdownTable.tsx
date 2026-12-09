@@ -58,7 +58,7 @@ export function CohortBreakdownTable({
                     <button
                       type="button"
                       onClick={() => onSelectPool(r.poolAddress)}
-                      className="text-left hover:text-emerald-300"
+                      className="min-h-[44px] text-left hover:text-emerald-300 sm:min-h-0"
                     >
                       {r.poolName} <span className="text-[10px] text-slate-500">({r.dex})</span>
                     </button>
@@ -69,7 +69,7 @@ export function CohortBreakdownTable({
                           type="button"
                           onClick={() => onRemoveCustomPool(r.poolAddress)}
                           aria-label={`Remove ${r.poolName}`}
-                          className="hover:text-rose-300"
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center hover:text-rose-300 sm:min-h-0 sm:min-w-0"
                         >
                           ×
                         </button>
@@ -127,7 +127,7 @@ export function CohortBreakdownTable({
                       <button
                         type="button"
                         onClick={() => onInspectLp(r.baseMint!)}
-                        className="rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] text-cyan-300 hover:border-cyan-500/50"
+                        className="min-h-[44px] min-w-[44px] rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-[10px] text-cyan-300 hover:border-cyan-500/50 sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:py-0.5"
                       >
                         LP
                       </button>
@@ -136,7 +136,7 @@ export function CohortBreakdownTable({
                       <button
                         type="button"
                         onClick={() => onAuditExecution(r.baseMint!, r.poolAddress)}
-                        className="rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] text-emerald-300 hover:border-emerald-500/50"
+                        className="min-h-[44px] min-w-[44px] rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-[10px] text-emerald-300 hover:border-emerald-500/50 sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:py-0.5"
                       >
                         Exec
                       </button>

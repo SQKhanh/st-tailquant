@@ -118,6 +118,8 @@ export function ExecutionTab({
         const res = await fetch(`/api/execution/matrix?sizeUsd=${orderUsd}&direction=${direction}`, { signal });
         const json = (await res.json()) as { matrix?: ExecutionDepthMatrixResult };
         if (res.ok && json.matrix) setMatrix(json.matrix);
+      } catch {
+        // Ignore expected request abort or soft matrix failure
       } finally {
         if (!signal?.aborted) setMatrixLoading(false);
       }
@@ -183,11 +185,11 @@ export function ExecutionTab({
               value={customMint}
               onChange={(e) => setCustomMint(e.target.value)}
               placeholder="Custom SPL mint..."
-              className="w-36 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500"
+              className="min-h-[44px] w-36 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500 sm:min-h-0"
             />
             <button
               type="submit"
-              className="rounded-md border border-tq-border bg-tq-elevated px-2.5 py-1.5 text-xs text-cyan-300 hover:border-cyan-500/50"
+              className="min-h-[44px] rounded-md border border-tq-border bg-tq-elevated px-2.5 py-1.5 text-xs text-cyan-300 hover:border-cyan-500/50 sm:min-h-0"
             >
               Mint
             </button>

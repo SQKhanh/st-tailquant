@@ -21,7 +21,7 @@ export function ErrorBanner({
         <button
           type="button"
           onClick={onRetry}
-          className="rounded border border-rose-500/40 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/30"
+          className="inline-flex min-h-[44px] items-center rounded border border-rose-500/40 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/30 sm:min-h-0"
         >
           Retry Live Fetch
         </button>

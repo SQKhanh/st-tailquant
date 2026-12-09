@@ -101,18 +101,19 @@ Every invariant below is strictly enforced in `src/domain/*.test.ts`:
 24. **Milionis Break-Even $\sigma^*$ & Carry Identity:** Exact equality holds at $\sigma = \sigma^* \implies \text{AnnualizedLVR}(\sigma^*) \equiv \text{EffectiveRangeFeeAPR}$; short-perp funding carry flips sign cleanly when funding transitions positive -> negative.
 25. **Correlation Symmetry & Cross-DEX Net Arb Bound:** Pearson & Spearman matrices satisfy $\rho_{ii} === 1$, $\rho_{ij} === \rho_{ji}$, $|\rho_{ij}| \le 1$; every Cross-DEX candidate satisfies `0 <= netSpreadBps <= max(0, grossSpreadBps - roundTripFees)`.
 
-### New `v9.0` Re-Hearing Locks (`26–29`)
+### New `v9.1` Re-Hearing Locks (`26–30`)
 26. **Wallet Monotonic Realizable Stress (`0 <= Post <= True Exit <= Clean Paper NAV`):** Across every portfolio (including 98%+ illiquid `1111...1111`), `computeWalletStressScenarios` reuses `computePositionRealizableExitUsd` so `0 <= Post <= True Exit <= Clean Paper NAV`, `Post(-50%, 2x) <= Post(-30%, 1x)`, `Post(s, 2x) <= Post(s, 1x)`, and `drawdownVsExitUsd === Math.max(0, trueExitValueUsd - postShockUsd)`.
 27. **Cohort Calendar Carry-Forward & Gap Parity:** `runBasketBacktest` aligns by true calendar bar timestamp through the latest active pool date, carrying forward dead-pool terminal NAV without truncating live bars (`2026-11-25` bug), and enforces `assetSurvivorshipGapPct === survivorAssetReturnPct - unbiasedAssetReturnPct`.
 28. **Zero `+-$` & Zero Silent Parameter Clamping:** `formatSignedUsd` guarantees `0` `+-$` strings across negative/zero/`-0.004`/`NaN`/positive values; `parseBoundedNumber` explicitly rejects/flags `<= 0` or out-of-range inputs (`LP Deposit = -1000`, `Capital = 0`, `Fee = 15000`, `Size = 999B`) without silently running unshown parameters.
-29. **Dual-Endpoint Actions Discovery & Deployment Parity:** `GET /.well-known/actions.json` mirrors `GET /actions.json` with HTTP `200` + `X-Action-Version: 2.1.3`; `GET /api/health` exposes live `{ version: '9.0.0', commitSha }` to detect Vercel deployment skew instantly.
+29. **Dual-Endpoint Actions Discovery & Deployment Parity:** `GET /.well-known/actions.json` mirrors `GET /actions.json` with HTTP `200` + `X-Action-Version: 2.1.3`; `GET /api/health` exposes live `{ version: '9.1.0', commitSha }` to detect Vercel deployment skew instantly.
+30. **Perps Cross-Asset Basis Guard & Matrix Pool Depth Resilience:** `analyzeDerivativesDivergence` normalizes `1000x/XYZ:` perps, rejects mismatched `[0.5, 2.0]` basis ratios, and isolates SOL benchmark fallbacks strictly to fresh SOL spot; `resolveMatrixPoolDepth` falls back cleanly through `getPoolDetails -> getTokenPools -> getSolanaPoolsDiscovery` with 300s LRU + stale protection.
 
 ---
 
-## 4. API Surface (`v9.0` Additive Endpoints)
+## 4. API Surface (`v9.1` Additive Endpoints)
 
-All `v7.0`/`v8.0` endpoints preserve 100% existing JSON fields while appending `v9.0` telemetry:
-- `GET /api/health`: appends `{ version: '9.0.0', commitSha }`.
+All `v7.0`/`v8.0`/`v9.0` endpoints preserve 100% existing JSON fields while appending `v9.1` telemetry:
+- `GET /api/health`: exposes `{ version: '9.1.0', commitSha }`.
 - `GET /.well-known/actions.json` & `GET /actions.json`: CORS-enabled Solana Actions v2 rules.
 - `GET /api/backtest?mode=basket`: appends `{ cohortMeta: { activeCandidateCount, deadCandidateCount, skippedShortHistoryPools } }`.
 - `GET /api/wallet`: appends `drawdownVsExitUsd` and `drawdownVsExitPct` on `stressScenarios`.

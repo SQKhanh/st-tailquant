@@ -188,7 +188,7 @@ export function WalletHoldingsSection({
             <button
               type="button"
               onClick={() => setShowUnpricedDust((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-200"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-200 sm:min-h-0"
             >
               {showUnpricedDust ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               {showUnpricedDust ? 'Hide' : 'Show'} {dustHoldings.length} unpriced dust accounts ($0.00)

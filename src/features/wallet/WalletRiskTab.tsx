@@ -124,19 +124,20 @@ export function WalletRiskTab({
               setInputWarning(null);
               setAddress(inputAddr.trim());
             }}
-            className="flex flex-wrap gap-1.5 sm:flex-nowrap"
+            className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-nowrap sm:items-center"
           >
             <input
               type="text"
               value={inputAddr}
               onChange={(e) => setInputAddr(e.target.value)}
-              placeholder="Paste any Solana wallet address..."
-              className="w-full min-w-0 flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500 sm:w-64"
+              placeholder="Paste Solana wallet..."
+              aria-label="Solana wallet address"
+              className="col-span-2 min-h-[44px] w-full min-w-0 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500 sm:min-h-0 sm:w-64 sm:flex-1"
             />
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 sm:min-h-0"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 sm:min-h-0 sm:w-auto"
             >
               <Wallet className="h-3.5 w-3.5" />
               {loading ? 'Scanning...' : 'Scan Wallet'}
@@ -148,7 +149,7 @@ export function WalletRiskTab({
                   void connectedWallet.disconnect();
                   setConnectedWallet(null);
                 }}
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/15 px-2.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25 sm:min-h-0"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/15 px-2.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25 sm:min-h-0 sm:w-auto"
               >
                 <Unplug className="h-3.5 w-3.5" />
                 {connectedWallet.walletName} Connected
@@ -158,7 +159,7 @@ export function WalletRiskTab({
                 type="button"
                 onClick={() => void handleConnectWallet()}
                 disabled={connecting}
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50 sm:min-h-0"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50 sm:min-h-0 sm:w-auto"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 {connecting ? 'Connecting...' : 'Connect Wallet'}

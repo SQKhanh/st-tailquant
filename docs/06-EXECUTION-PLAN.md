@@ -41,4 +41,15 @@
 |---|---|---|
 | **Phase 1 (Domain)** | Monotonic Realizable Wallet Stress (`stress.ts` + `risk-engine.ts`), `formatSignedUsd` (0 `+-$`), `parseBoundedNumber` validator, Cohort Calendar Carry-Forward + Gap Proof (`basket.ts`) + `quant-v9.test.ts` locks (`Invariants 26–29`). | ✅ `npm run check:arch` (`52/52` specs, `exit 0`) |
 | **Phase 2 (Services & API)** | `/api/health` `{ version: '9.0.0', commitSha }`, `/.well-known/actions.json` route, expanded deterministic Cohort discovery + `cohortMeta` skipping telemetry (`backtest-basket.service.ts`). | ✅ `npm run check:arch` + route tests |
-| **Phase 3 (UI, Mobile & Flows)** | CoinGecko + GeckoTerminal SVG Combination Marks (`BrandAttribution.tsx`), Zero Silent Clamping across all 4 tabs, `109px <= 115px` Mobile Header + `min-h-[44px]` touch targets, `aria-pressed` `ThemeToggle`, `Connect Wallet` + Sign/Send, and **60s Cross-Desk Handoffs** (`Tab 1 <-> 2/3`, `Tab 4 -> 3`, `/brief -> /?tab=...`). | ✅ **`COMPLETED`** (`138 modules / 514 deps / 0 violations`, `52/52` Vitest, `19` routes built, `9/9` red-team API blocks, `0` Playwright errors, `headerH=109px`) |
+| **Phase 3 (UI, Mobile & Flows)** | CoinGecko + GeckoTerminal SVG Combination Marks (`BrandAttribution.tsx`), Zero Silent Clamping across all 4 tabs, `<= 115px` Mobile Header + `min-h-[44px]` touch targets, `aria-pressed` `ThemeToggle`, `Connect Wallet` + Sign/Send, and **60s Cross-Desk Handoffs**. | ✅ `COMPLETED` (`v9.0` baseline) |
+
+---
+
+## `TailQuant v9.1` — Round #3 Re-Hearing Final Remediation Plan (`89/100 -> >= 96/100`)
+
+| Item | Root Fix Delivered | Verification Gate |
+|---|---|---|
+| **`[BLOCKER #1]` Perp Basis Explosion** | Separate SOL benchmark spot (`getFreshSolSpotUsd`) in `execution.service.ts` & `lp.service.ts`, scale `1000x`/`XYZ:` contracts & enforce `[0.5, 2.0]` ratio guard in `flow-derivatives.ts` + explicit SOL benchmark banner in `PerpsAndFlowPanel.tsx` + Invariant 30 / `v9-regression.test.ts`. | ✅ Vitest (`JUP`, `BONK`, `NVDAx`, `SOL`) + live `/api/execution` |
+| **`[MAJOR #1]` `#1 SOL TVL $0` Flakiness** | Added `resolveMatrixPoolDepth` (`getPoolDetails -> getTokenPools -> getSolanaPoolsDiscovery` + `300s` LRU & stale guard) + regression unit test. | ✅ Vitest + live `/api/execution/matrix` |
+| **`[MAJOR #2]` Mobile `390px` Full Polish** | Full `"TailQuant"` wordmark (`whitespace-nowrap`), `grid-cols-2` full-width wallet `<input>`, `break-words` `/methodology`, and `min-h-[44px]` across EVERY control on Tabs 1–4, `/brief`, and `/methodology`. | ✅ Playwright `390×844` (`0` `< 44px` controls, `scrollWidth=390`) |
+| **`[MINOR #1–#3]` SVGs, Sign CTA & `v9.1` Sync** | Official `public/brand/*.svg` loaded eagerly for Dark/Light, always-rendered disabled `Sign & Send` pre-connect CTA, and full `v9.1` parity across routes, UI, exports, `README.md` & `docs/01..06`. | ✅ `npm run check:arch` + `npm run build` + Playwright |

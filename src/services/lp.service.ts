@@ -1,5 +1,6 @@
 import {
   getDerivativesTickers,
+  getFreshSolSpotUsd,
   getPoolDetails,
   getPoolOhlcv,
   getTokenPools,
@@ -70,15 +71,19 @@ async function computeHedgedCarrySummary(
     realizedVolPct,
   });
 
-  const derivsRes = await getDerivativesTickers().catch(() => null);
+  const [derivsRes, solSpotRes] = await Promise.all([
+    getDerivativesTickers().catch(() => null),
+    getFreshSolSpotUsd().catch(() => null),
+  ]);
   let perpAnnualFundingPct = 0;
   let perpVenue = 'Solana Perp Benchmark';
   if (derivsRes?.data) {
+    const solBenchmarkUsd = solSpotRes?.data?.priceUsd ?? 0;
     const primary = analyzeDerivativesDivergence(derivsRes.data, leadPool.baseSymbol, leadPool.basePriceUsd);
     const chosen =
       primary.venueCount > 0 || leadPool.baseSymbol === 'SOL'
         ? primary
-        : analyzeDerivativesDivergence(derivsRes.data, 'SOL', leadPool.basePriceUsd);
+        : analyzeDerivativesDivergence(derivsRes.data, 'SOL', solBenchmarkUsd);
     if (chosen.venueCount > 0) {
       perpAnnualFundingPct = chosen.annualizedFundingPct;
       perpVenue = chosen.tickers[0]?.market || perpVenue;

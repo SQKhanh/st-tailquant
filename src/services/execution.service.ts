@@ -129,16 +129,16 @@ export async function runExecutionService(
       poolAddress ? getPoolOhlcv(poolAddress, 'hour', 1, 168).catch(() => null) : Promise.resolve(null),
       poolAddress ? getPoolOhlcv(poolAddress, 'day', 1, 30).catch(() => null) : Promise.resolve(null),
       poolAddress ? getPoolTrades(poolAddress, 100).catch(() => null) : Promise.resolve(null),
-      getBatchSolanaTokenPrices([mint]).catch(
+      getBatchSolanaTokenPrices(mint === SOL_MINT ? [mint] : [mint, SOL_MINT]).catch(
         () => ({} as Record<string, { priceUsd: number }>)
       ),
-      mint === SOL_MINT ? getFreshSolSpotUsd().catch(() => null) : Promise.resolve(null),
+      getFreshSolSpotUsd().catch(() => null),
       includeDerivatives ? getDerivativesTickers().catch(() => null) : Promise.resolve(null),
       includeRwa ? getTokenizedStocksBoard().catch(() => null) : Promise.resolve(null),
     ]);
 
   const referencePriceUsd =
-    freshSolRes?.data?.priceUsd ||
+    (mint === SOL_MINT ? freshSolRes?.data?.priceUsd : undefined) ||
     pricesMap[mint]?.priceUsd ||
     poolRes?.data?.basePriceUsd ||
     0;
@@ -179,13 +179,18 @@ export async function runExecutionService(
 
   const tradeFlow = analyzeTradeFlow(tradesRes?.data || []);
 
+  const solBenchmarkSpotUsd =
+    freshSolRes?.data?.priceUsd ||
+    pricesMap[SOL_MINT]?.priceUsd ||
+    (mint === SOL_MINT ? referencePriceUsd : 0);
+
   let derivatives: DerivativesDivergenceReport | null = null;
   if (derivsRes?.data) {
     const primary = analyzeDerivativesDivergence(derivsRes.data, symbol, referencePriceUsd);
     derivatives =
       primary.venueCount > 0 || symbol === 'SOL'
         ? primary
-        : analyzeDerivativesDivergence(derivsRes.data, 'SOL', referencePriceUsd, {
+        : analyzeDerivativesDivergence(derivsRes.data, 'SOL', solBenchmarkSpotUsd, {
             requestedSymbol: symbol,
             isSolanaBenchmark: true,
           });

@@ -1,8 +1,11 @@
+import { withTtlCache } from '@/adapters/cache';
 import {
   getBatchSolanaTokenPrices,
   getFreshSolSpotUsd,
   getPoolDetails,
   getPoolOhlcv,
+  getSolanaPoolsDiscovery,
+  getTokenPools,
 } from '@/adapters/coingecko';
 import { auditJupiterSlippageCurve } from '@/adapters/jupiter';
 import {
@@ -29,6 +32,55 @@ export interface MatrixServiceResult {
   ageSeconds: number;
 }
 
+export async function resolveMatrixPoolDepth(
+  token: PresetToken
+): Promise<{ reserveUsd: number; volume24hUsd: number; poolAddress: string }> {
+  try {
+    const cachedRes = await withTtlCache(`matrix:pool-depth:v1:${token.mint}`, 300_000, async () => {
+      const primary = await getPoolDetails(token.defaultPool).catch(() => null);
+      if (primary?.data && primary.data.reserveUsd > 0) {
+        return {
+          reserveUsd: primary.data.reserveUsd,
+          volume24hUsd: primary.data.volume24hUsd ?? 0,
+          poolAddress: primary.data.address || token.defaultPool,
+        };
+      }
+
+      const tokenPools = await getTokenPools(token.mint).catch(() => null);
+      const cleanPool = tokenPools?.data
+        ?.filter((p) => p.reserveUsd > 0 && !p.isAnomalyFlagged)
+        .sort((a, b) => b.reserveUsd - a.reserveUsd)[0];
+      if (cleanPool) {
+        return {
+          reserveUsd: cleanPool.reserveUsd,
+          volume24hUsd: cleanPool.volume24hUsd ?? 0,
+          poolAddress: cleanPool.address || token.defaultPool,
+        };
+      }
+
+      const disc = await getSolanaPoolsDiscovery().catch(() => null);
+      const discPools = disc
+        ? [...disc.data.bluechips, ...disc.data.trending, ...disc.data.microLongTail]
+        : [];
+      const fallbackPool = discPools
+        .filter((p) => p.baseMint === token.mint && p.reserveUsd > 0 && !p.isAnomalyFlagged)
+        .sort((a, b) => b.reserveUsd - a.reserveUsd)[0];
+      if (fallbackPool) {
+        return {
+          reserveUsd: fallbackPool.reserveUsd,
+          volume24hUsd: fallbackPool.volume24hUsd ?? 0,
+          poolAddress: fallbackPool.address || token.defaultPool,
+        };
+      }
+
+      throw new Error(`No positive TVL pool found for ${token.symbol}`);
+    });
+    return cachedRes.data;
+  } catch {
+    return { reserveUsd: 0, volume24hUsd: 0, poolAddress: token.defaultPool };
+  }
+}
+
 async function fetchBenchmarkAsset(
   token: PresetToken,
   orderUsd: number,
@@ -36,7 +88,8 @@ async function fetchBenchmarkAsset(
   priceMap: Record<string, { priceUsd: number }>,
   freshSolUsd: number | null
 ): Promise<ExecutionMatrixAssetInput> {
-  const [poolRes, hourlyRes, dailyRes] = await Promise.all([
+  const [depth, poolRes, hourlyRes, dailyRes] = await Promise.all([
+    resolveMatrixPoolDepth(token),
     getPoolDetails(token.defaultPool).catch(() => null),
     getPoolOhlcv(token.defaultPool, 'hour', 1, 168).catch(() => ({ data: [] })),
     getPoolOhlcv(token.defaultPool, 'day', 1, 30).catch(() => ({ data: [] })),
@@ -61,11 +114,11 @@ async function fetchBenchmarkAsset(
     symbol: token.symbol,
     name: token.name,
     mint: token.mint,
-    poolAddress: token.defaultPool,
+    poolAddress: depth.poolAddress,
     badge: token.badge,
     isRwa: token.symbol === 'NVDAx',
-    reserveUsd: poolRes?.data?.reserveUsd ?? 0,
-    poolVolume24hUsd: poolRes?.data?.volume24hUsd ?? 0,
+    reserveUsd: depth.reserveUsd,
+    poolVolume24hUsd: depth.volume24hUsd,
     referencePriceUsd: refPrice,
     crossVenueBasisBps: jupRes.data.crossVenueBasisBps,
     points: jupRes.data.points,

@@ -154,7 +154,7 @@ export function BriefReportView() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <h1 className="text-base font-bold text-tq-ink sm:text-xl print:text-black">
-                  TailQuant v9.0 — 60s Risk Brief
+                  TailQuant v9.1 — 60s Risk Brief
                 </h1>
                 <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
                   LIVE BFF SNAPSHOT
@@ -172,7 +172,7 @@ export function BriefReportView() {
             <button
               type="button"
               onClick={copyMd}
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2 py-1 text-[11px] text-tq-ink hover:border-cyan-500/50 sm:px-2.5 sm:py-1.5 sm:text-xs"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-[11px] text-tq-ink hover:border-cyan-500/50 sm:min-h-0 sm:text-xs"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-cyan-400" />}
               {copied ? 'Copied MD' : 'Copy MD'}
@@ -180,7 +180,7 @@ export function BriefReportView() {
             <button
               type="button"
               onClick={exportCsv}
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2 py-1 text-[11px] text-tq-ink hover:border-emerald-500/50 sm:px-2.5 sm:py-1.5 sm:text-xs"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-[11px] text-tq-ink hover:border-emerald-500/50 sm:min-h-0 sm:text-xs"
             >
               <Download className="h-3.5 w-3.5 text-emerald-400" />
               Export CSV
@@ -188,7 +188,7 @@ export function BriefReportView() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2 py-1 text-[11px] text-tq-ink hover:border-amber-500/50 sm:px-2.5 sm:py-1.5 sm:text-xs"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-[11px] text-tq-ink hover:border-amber-500/50 sm:min-h-0 sm:text-xs"
             >
               <Printer className="h-3.5 w-3.5 text-amber-400" />
               Print PDF
@@ -197,20 +197,20 @@ export function BriefReportView() {
               type="button"
               onClick={handleManualRefresh}
               disabled={loading}
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2 py-1 text-[11px] text-tq-ink hover:border-emerald-500/50 disabled:opacity-50 sm:px-2.5 sm:py-1.5 sm:text-xs"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-[11px] text-tq-ink hover:border-emerald-500/50 disabled:opacity-50 sm:min-h-0 sm:text-xs"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Refresh
             </button>
             <Link
               href="/methodology"
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2 py-1 text-[11px] text-cyan-300 sm:px-2.5 sm:py-1.5 sm:text-xs"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-[11px] text-cyan-300 sm:min-h-0 sm:text-xs"
             >
               <BookOpen className="h-3.5 w-3.5" /> Formulas
             </Link>
             <Link
               href="/"
-              className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 sm:px-3 sm:py-1.5 sm:text-xs"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md bg-emerald-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 sm:min-h-0 sm:text-xs"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Terminal
             </Link>

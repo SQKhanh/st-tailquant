@@ -78,7 +78,7 @@ export function QuantTooltip({
         type="button"
         aria-label={`Explain ${label}`}
         onClick={(e) => e.stopPropagation()}
-        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:text-cyan-300 focus:text-cyan-300 focus:outline-none"
+        className="inline-flex min-h-[44px] min-w-[44px] -mx-2 -my-3 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:text-cyan-300 focus:text-cyan-300 focus:outline-none sm:m-0 sm:h-4 sm:w-4 sm:min-h-0 sm:min-w-0"
         {...getReferenceProps()}
       >
         <Info className="h-3 w-3" />

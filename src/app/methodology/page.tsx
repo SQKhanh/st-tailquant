@@ -78,32 +78,32 @@ export default function MethodologyPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-tq-bg text-slate-200">
-      <div className="mx-auto max-w-5xl px-4 py-8">
+    <div className="min-h-screen overflow-x-hidden bg-tq-bg text-slate-200">
+      <div className="mx-auto max-w-5xl px-3 py-6 sm:px-4 sm:py-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-tq-border pb-4">
-          <div className="flex items-center gap-3">
-            <BookOpen className="h-6 w-6 text-cyan-400" />
-            <div>
-              <h1 className="text-xl font-bold text-white">
-                TailQuant v9.0 — Mathematical Methodology &amp; Verification
+          <div className="flex min-w-0 items-center gap-3">
+            <BookOpen className="h-6 w-6 shrink-0 text-cyan-400" />
+            <div className="min-w-0">
+              <h1 className="break-words text-lg font-bold text-white sm:text-xl">
+                TailQuant v9.1 — Mathematical Methodology &amp; Verification
               </h1>
               <p className="text-xs text-slate-400">
                 Full formula transparency, non-custodial security controls &amp; explicit model boundaries
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ThemeToggle />
             <Link
               href="/brief"
-              className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 sm:min-h-0"
             >
               <Activity className="h-3.5 w-3.5" />
               60s Risk Brief
             </Link>
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-md border border-tq-border bg-tq-surface px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:border-emerald-500/50"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-tq-border bg-tq-surface px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:border-emerald-500/50 sm:min-h-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Terminal
@@ -133,14 +133,14 @@ export default function MethodologyPage() {
               className="rounded-xl border border-tq-border bg-tq-surface p-5"
             >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-emerald-300">{f.title}</h2>
-                <span className="font-mono-num text-[11px] text-slate-400">{f.source}</span>
+                <h2 className="min-w-0 break-words text-sm font-bold text-emerald-300">{f.title}</h2>
+                <span className="min-w-0 break-words [overflow-wrap:anywhere] font-mono-num text-[11px] text-slate-400">{f.source}</span>
               </div>
               <ul className="space-y-1.5 font-mono-num text-xs text-slate-300">
                 {f.equations.map((eq) => (
-                  <li key={eq} className="flex items-start gap-2">
+                  <li key={eq} className="flex min-w-0 items-start gap-2">
                     <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
-                    <span>{eq}</span>
+                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">{eq}</span>
                   </li>
                 ))}
               </ul>
@@ -170,7 +170,7 @@ export default function MethodologyPage() {
                 href="https://www.coingecko.com/en/api"
                 target="_blank"
                 rel="noreferrer"
-                className="font-semibold text-emerald-400 hover:underline"
+                className="inline-flex min-h-[44px] items-center font-semibold text-emerald-400 hover:underline sm:inline sm:min-h-0"
               >
                 CoinGecko API (Analyst Plan)
               </a>{' '}
@@ -180,8 +180,8 @@ export default function MethodologyPage() {
             <div className="mb-3">
               <BrandAttribution showDisclaimer={true} />
             </div>
-            <p className="font-mono-num text-[11px] text-slate-400">
-              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (52 Vitest specs across 7 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
+            <p className="break-words font-mono-num text-[11px] text-slate-400">
+              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (55 Vitest specs across 8 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
             </p>
           </section>
         </div>

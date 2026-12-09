@@ -25,7 +25,7 @@ npm run start
 ### Mandatory Pre-Release Checklist (All Must Pass 100%)
 1. `npm run check:arch`: `eslint` (`max-lines <= 300`, `0` `eslint-disable`), `depcruise src` (`0` violations), `tsc --noEmit` (`0` errors), `vitest run` (`100%` specs pass across all suites).
 2. `npm run build` (`0` errors, all dynamic API routes + static routes + `/.well-known/actions.json` + `/opengraph-image` compiled cleanly).
-3. Live API security & `v9.0` payload check on `http://localhost:3002`: verify `/api/health` includes `{ version: '9.0.0', commitSha }`, `/.well-known/actions.json` returns `200`, zero `+-$`, monotonic wallet stress on `11111111...`, and `/api/correlation` stays lazy-loaded.
+3. Live API security & `v9.1` payload check on `http://localhost:3002`: verify `/api/health` includes `{ version: '9.1.0', commitSha }`, `/.well-known/actions.json` returns `200`, `JUP` execution basis `< 500 bps` (zero cross-asset spike), `#1 SOL` matrix TVL `> $0`, zero `+-$`, monotonic wallet stress on `11111111...`, and `/api/correlation` stays lazy-loaded.
 4. Playwright Chromium audit across **BOTH Dark & Light Themes** at Desktop `1440×900` and Mobile `390×844`: `consoleErrors === 0`, `pageErrors === 0`, `unexpectedResponses === 0`, `failedRequests === 0`, `scrollWidth <= 390`, mobile header height `<= 115px`, mobile tap targets `>= 44px`, and first-visit `data-theme="dark"` even under OS light mode.
 5. Secret scan: verify `.gitignore` blocks `.env*` & `*keypair*.json` (`git ls-files "*.env*"` shows only `.env.example`; `0` real `CG-*` keys anywhere in repo history).
 

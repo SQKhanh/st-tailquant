@@ -1,10 +1,10 @@
-# 02 — Quantitative Theory, `v9.0` Econometric Frontier & Monotonic Stress Bounds
+# 02 — Quantitative Theory, `v9.1` Econometric Frontier & Monotonic Stress Bounds
 
-> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v9.0`**, explicitly locking numerical boundary safety, monotonic wallet stress bounds, and dead-pool cohort carry-forward identities.
+> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v9.1`**, explicitly locking numerical boundary safety, cross-asset perp basis sanity bounds, monotonic wallet stress bounds, and dead-pool cohort carry-forward identities.
 
 ---
 
-## 0. `v9.0` Foundational Coherence Axioms (Round #2 Locks)
+## 0. `v9.1` Foundational Coherence Axioms (Round #2 & #3 Locks)
 
 1. **Monotonic Exit-Constrained Portfolio Stress Theorem (`src/domain/portfolio/{risk-engine,stress}.ts`):**
    Both baseline liquidation and macro/liquidity stress share the identical per-position exit-haircut law (`computePositionRealizableExitUsd`):
@@ -17,6 +17,8 @@
    Multi-pool equity aggregation aligns on sorted unique **calendar bar timestamps** `[minTs .. maxLatestTs]` ending on the latest active pool date (not `longestRun.length` which can pick an old dead token stopped weeks earlier). Pools whose trading ended before `t` carry forward their terminal realized NAV; pools listing after `t` hold `perPoolCapital` uninvested until inception. `Asset B&H Gap = avg(SURVIVOR Asset Return) − avg(ALL Cohort Asset Return)` matches table columns identically to `1e-10`.
 3. **Signed Currency Formatting Law (`src/domain/shared/format.ts`):**
    `formatSignedUsd(n)` disallows concatenated prefixes (`+-$`) for all `n ∈ ℝ ∪ {±Infinity, NaN}`: `|n| < 0.005 || !isFinite(n)` -> `'$0.00'`; `n < 0` -> `'-$...'`; `n > 0` -> `'+$...'`.
+4. **Cross-Asset Perps Basis Sanity Guard & Contract Multiplier Scaling (`src/domain/execution/flow-derivatives.ts`):**
+   Prefixed perp contracts (`1000x` / `10000x` / `XYZ:`) normalize by contract multiplier cleanly before comparing mark price $P_{\text{perp}}$ against matched asset spot $P_{\text{spot}}$. Contracts outside $[0.5, 2.0]$ ratio are rejected cleanly, and SOL ecosystem fallbacks bind strictly to fresh SOL benchmark spot (never altcoin spot) to prevent `+3,000,000 bps` cross-asset basis explosions.
 
 ---
 

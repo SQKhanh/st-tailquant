@@ -165,3 +165,19 @@ body {
     border-radius: 3px;
   }
 }
+
+.tq-brand-for-dark {
+  display: block;
+}
+
+.tq-brand-for-light {
+  display: none;
+}
+
+[data-theme="light"] .tq-brand-for-dark {
+  display: none;
+}
+
+[data-theme="light"] .tq-brand-for-light {
+  display: block;
+}

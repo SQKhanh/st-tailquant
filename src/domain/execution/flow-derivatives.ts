@@ -105,21 +105,33 @@ export function analyzeDerivativesDivergence(
 ): DerivativesDivergenceReport {
   const rawSym = baseSymbol.toUpperCase().replace(/^\$/, '');
   const symUpper = rawSym.length >= 5 && rawSym.endsWith('X') ? rawSym.slice(0, -1) : rawSym;
-  const regex = new RegExp(`^(?:1000|XYZ:)?${symUpper}(?:USDT|USD|PERP|_|-|\\/)`, 'i');
+  const regex = new RegExp(`^(?:100000|10000|1000|XYZ:)?${symUpper}(?:USDT|USD|PERP|_|-|\\/)`, 'i');
 
   const matched = rawTickers
-    .filter(
-      (t) =>
-        t.contract_type === 'perpetual' &&
-        regex.test((t.symbol || '').toUpperCase()) &&
-        Number(t.open_interest || 0) > 10_000
-    )
+    .filter((t) => {
+      if (t.contract_type !== 'perpetual') return false;
+      if (!regex.test((t.symbol || '').toUpperCase())) return false;
+      if (!(Number(t.open_interest || 0) > 10_000)) return false;
+
+      let px = Number(t.price || 0);
+      const scaleMatch = /^(100000|10000|1000)(?=[A-Z])/i.exec(t.symbol || '');
+      if (scaleMatch && px > 0) px /= Number(scaleMatch[1]);
+      if (!(px > 0)) return false;
+      // Sanity Guard: prevent cross-asset or unscaled contract basis explosion
+      if (solanaDexSpotUsd > 0) {
+        const ratio = px / solanaDexSpotUsd;
+        if (ratio < 0.5 || ratio > 2.0) return false;
+      }
+      return true;
+    })
     .map((t): DerivativesTickerRow => {
       let markPriceUsd = Number(t.price || 0);
       let indexPriceUsd = Number(t.index || 0);
-      if (/^1000/i.test(t.symbol || '') && markPriceUsd > 0) {
-        markPriceUsd /= 1000;
-        indexPriceUsd /= 1000;
+      const scaleMatch = /^(100000|10000|1000)(?=[A-Z])/i.exec(t.symbol || '');
+      if (scaleMatch && markPriceUsd > 0) {
+        const div = Number(scaleMatch[1]);
+        markPriceUsd /= div;
+        indexPriceUsd /= div;
       }
       const fundingRatePct = Number(t.funding_rate || 0);
       const dexSpreadBps =

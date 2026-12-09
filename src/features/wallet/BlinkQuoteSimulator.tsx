@@ -97,7 +97,8 @@ export function BlinkQuoteSimulator({
           <select
             value={blinkMint}
             onChange={(e) => setBlinkMint(e.target.value)}
-            className="rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-xs text-slate-200"
+            aria-label="Select Blink Token"
+            className="min-h-[44px] rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-slate-200 sm:min-h-0 sm:px-2"
           >
             {PRESET_TOKENS.map((t) => (
               <option key={t.mint} value={t.mint}>
@@ -108,7 +109,7 @@ export function BlinkQuoteSimulator({
           <button
             type="button"
             onClick={copyBlinkUrl}
-            className="inline-flex items-center gap-1 rounded border border-tq-border bg-tq-elevated px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500/50"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-elevated px-2.5 py-1 text-xs text-slate-200 hover:border-emerald-500/50 sm:min-h-0"
           >
             <Copy className="h-3 w-3" />
             {copiedBlink ? 'Copied!' : 'Copy Blink URL'}
@@ -204,32 +205,40 @@ export function BlinkQuoteSimulator({
                     Base64 Swap Tx ({blinkDryRun.transaction.length} chars):{' '}
                     {blinkDryRun.transaction.slice(0, 48)}...
                   </span>
-                  {connectedWallet && (
-                    <button
-                      type="button"
-                      disabled={signingTx}
-                      onClick={() => {
-                        void (async () => {
-                          setSigningTx(true);
-                          try {
-                            const sig = await connectedWallet.signAndSendBase64Tx(blinkDryRun.transaction!);
-                            setBlinkDryRun((prev) => ({
-                              ...prev,
-                              message: `Submitted via ${connectedWallet.walletName}: ${sig}`,
-                            }));
-                          } catch (err) {
-                            setAmountWarning(err instanceof Error ? err.message : 'Wallet signing cancelled.');
-                          } finally {
-                            setSigningTx(false);
-                          }
-                        })();
-                      }}
-                      className="inline-flex min-h-[44px] items-center gap-1 rounded bg-cyan-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 sm:min-h-0"
-                    >
-                      <Send className="h-3 w-3" />
-                      {signingTx ? 'Signing...' : `Sign & Send via ${connectedWallet.walletName}`}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={signingTx || !connectedWallet}
+                    title={connectedWallet ? `Sign & send transaction via ${connectedWallet.walletName}` : 'Connect wallet first'}
+                    onClick={() => {
+                      if (!connectedWallet) return;
+                      void (async () => {
+                        setSigningTx(true);
+                        try {
+                          const sig = await connectedWallet.signAndSendBase64Tx(blinkDryRun.transaction!);
+                          setBlinkDryRun((prev) => ({
+                            ...prev,
+                            message: `Submitted via ${connectedWallet.walletName}: ${sig}`,
+                          }));
+                        } catch (err) {
+                          setAmountWarning(err instanceof Error ? err.message : 'Wallet signing cancelled.');
+                        } finally {
+                          setSigningTx(false);
+                        }
+                      })();
+                    }}
+                    className={`inline-flex min-h-[44px] items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold sm:min-h-0 ${
+                      connectedWallet
+                        ? 'bg-cyan-500 text-slate-950 hover:bg-cyan-400 disabled:opacity-50'
+                        : 'cursor-not-allowed border border-tq-border bg-tq-elevated text-slate-400 opacity-65'
+                    }`}
+                  >
+                    <Send className="h-3 w-3" />
+                    {signingTx
+                      ? 'Signing...'
+                      : connectedWallet
+                        ? `Sign & Send via ${connectedWallet.walletName}`
+                        : 'Sign & Send (Connect Wallet)'}
+                  </button>
                 </div>
               )}
             </div>

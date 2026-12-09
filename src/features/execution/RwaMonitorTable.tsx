@@ -49,7 +49,7 @@ export function RwaMonitorTable({
           <button
             type="button"
             onClick={() => onJumpToBacktest('49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6')}
-            className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] text-cyan-300 hover:bg-cyan-500/20"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] text-cyan-300 hover:bg-cyan-500/20 sm:min-h-0 sm:px-2 sm:py-0.5"
           >
             Backtest NVDAx/USDC <ArrowRight className="h-3 w-3" />
           </button>

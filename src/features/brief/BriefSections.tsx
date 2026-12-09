@@ -26,7 +26,7 @@ export function BriefSections({
             <span className="font-mono-num text-[11px] text-slate-400">EMA (9/21) Breakout · 1d (90d)</span>
             <Link
               href="/?tab=backtester"
-              className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/20"
+              className="inline-flex min-h-[44px] items-center rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/20 sm:min-h-0 sm:px-2 sm:py-0.5"
             >
               Open Backtester →
             </Link>
@@ -81,7 +81,7 @@ export function BriefSections({
             </span>
             <Link
               href="/?tab=execution"
-              className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/20"
+              className="inline-flex min-h-[44px] items-center rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/20 sm:min-h-0 sm:px-2 sm:py-0.5"
             >
               Audit Execution →
             </Link>
@@ -123,7 +123,7 @@ export function BriefSections({
             </h2>
             <Link
               href="/?tab=lp"
-              className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20"
+              className="inline-flex min-h-[44px] items-center rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20 sm:min-h-0 sm:px-2 sm:py-0.5"
             >
               Stress LP →
             </Link>
@@ -164,7 +164,7 @@ export function BriefSections({
             </h2>
             <Link
               href="/?tab=wallet"
-              className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/20"
+              className="inline-flex min-h-[44px] items-center rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/20 sm:min-h-0 sm:px-2 sm:py-0.5"
             >
               Open Wallet &amp; De-Risk →
             </Link>

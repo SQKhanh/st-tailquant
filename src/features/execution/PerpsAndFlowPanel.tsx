@@ -29,11 +29,18 @@ export function PerpsAndFlowPanel({
       {derivatives && (
         <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
-              <Flame className="h-3.5 w-3.5 text-amber-400" />
-              Global Perpetuals Funding &amp; Solana DEX Basis ({derivatives.baseSymbol}
-              {derivatives.isSolanaBenchmark ? ' Ecosystem Benchmark' : ''})
-            </h3>
+            <div>
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
+                <Flame className="h-3.5 w-3.5 text-amber-400" />
+                Global Perpetuals Funding &amp; Solana DEX Basis ({derivatives.baseSymbol}
+                {derivatives.isSolanaBenchmark ? ' Ecosystem Benchmark' : ''})
+              </h3>
+              {derivatives.isSolanaBenchmark && derivatives.requestedSymbol && (
+                <p className="mt-0.5 font-mono-num text-[10px] text-amber-300">
+                  No direct {derivatives.requestedSymbol} perp found in CoinGecko Top-100 OI — displaying SOL benchmark basis vs SOL spot (${derivatives.solanaDexSpotUsd.toFixed(2)}).
+                </p>
+              )}
+            </div>
             <span className={`rounded border px-2 py-0.5 font-mono-num text-[10px] font-semibold ${regimeBadge}`}>
               {derivatives.regime} · {derivatives.venueCount} Venues
             </span>

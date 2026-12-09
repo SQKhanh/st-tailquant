@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runBasketBacktest } from './backtest/basket';
+import { analyzeDerivativesDivergence } from './execution/flow-derivatives';
 import { buildWalletRiskReport } from './portfolio/risk-engine';
 import {
   computeSingleStressScenario,
@@ -26,7 +27,7 @@ function mkDailyBars(startIso: string, days: number, closeFn: (i: number) => num
   });
 }
 
-describe('TailQuant v9.0 Audit Remediation Invariants (26–29)', () => {
+describe('TailQuant v9.1 Audit Remediation Invariants (26–30)', () => {
   it('Invariant 26: 98.3% illiquid wallet (11111111... profile) enforces 0 <= Post <= TrueExit <= PaperNAV', () => {
     const report = buildWalletRiskReport('11111111111111111111111111111111', 5, [
       {
@@ -181,5 +182,64 @@ describe('TailQuant v9.0 Audit Remediation Invariants (26–29)', () => {
     expect(lightState.ariaPressed).toBe(true);
     expect(lightState.visibleLabel).toBe('Light');
     expect(lightState.nextTheme).toBe('dark');
+  });
+
+  it('Invariant 30: Perps divergence normalizes 1000x/XYZ contracts & blocks cross-asset spot contamination', () => {
+    const tickers = [
+      {
+        market: 'Bitget Futures',
+        symbol: 'SOLUSDT',
+        price: 62.1,
+        index: 62.0,
+        funding_rate: 0.00012,
+        open_interest: 120_000_000,
+        volume_24h: 450_000_000,
+        contract_type: 'perpetual',
+      },
+      {
+        market: 'Binance Futures',
+        symbol: '1000BONKUSDT',
+        price: 0.00552,
+        index: 0.0055,
+        funding_rate: 0.0002,
+        open_interest: 35_000_000,
+        volume_24h: 80_000_000,
+        contract_type: 'perpetual',
+      },
+      {
+        market: 'Hyperliquid',
+        symbol: 'XYZ:NVDAUSDT',
+        price: 186.1,
+        index: 186.0,
+        funding_rate: 0.0001,
+        open_interest: 8_000_000,
+        volume_24h: 22_000_000,
+        contract_type: 'perpetual',
+      },
+    ];
+
+    // 1. 1000BONKUSDT automatically scales down by 1000x vs BONK spot ($0.0000055)
+    const bonkReport = analyzeDerivativesDivergence(tickers, 'BONK', 0.0000055);
+    expect(bonkReport.venueCount).toBe(1);
+    expect(Math.abs(bonkReport.avgDexBasisBps)).toBeLessThan(150);
+
+    // 2. Missing JUP contract yields 0 direct venues cleanly (does NOT match SOLUSDT)
+    const jupReport = analyzeDerivativesDivergence(tickers, 'JUP', 0.205);
+    expect(jupReport.venueCount).toBe(0);
+
+    // 3. Cross-asset contamination guard rejects SOLUSDT if mismatched spot ($0.20) is passed
+    const contaminated = analyzeDerivativesDivergence(tickers, 'SOL', 0.205);
+    expect(contaminated.venueCount).toBe(0);
+    expect(contaminated.avgDexBasisBps).toBe(0);
+
+    // 4. Matched SOL benchmark uses SOL spot cleanly (not +3,000,000 bps)
+    const solReport = analyzeDerivativesDivergence(tickers, 'SOL', 62.0);
+    expect(solReport.venueCount).toBe(1);
+    expect(Math.abs(solReport.avgDexBasisBps)).toBeLessThan(50);
+
+    // 5. XYZ:NVDAUSDT strips HIP-3 prefix cleanly for NVDAx vs $185.9 spot
+    const nvdaReport = analyzeDerivativesDivergence(tickers, 'NVDAx', 185.9);
+    expect(nvdaReport.venueCount).toBe(1);
+    expect(Math.abs(nvdaReport.avgDexBasisBps)).toBeLessThan(50);
   });
 });

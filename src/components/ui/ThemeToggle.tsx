@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useSyncExternalStore } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 import { Sun } from 'lucide-react';
 import { getThemeControlAttrs, type ThemeMode } from '@/domain/shared/theme';
 
@@ -41,6 +41,17 @@ export function applyThemeMode(next: ThemeMode): void {
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
   const attrs = getThemeControlAttrs(theme);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if ((saved === 'light' || saved === 'dark') && document.documentElement.getAttribute('data-theme') !== saved) {
+        applyThemeMode(saved);
+      }
+    } catch {
+      // ignore storage access errors in strict privacy mode
+    }
+  }, []);
 
   return (
     <button

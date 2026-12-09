@@ -33,7 +33,7 @@ export async function getSystemHealthReport(telemetry?: TelemetryContext): Promi
 
   return {
     ok: cgRes.ok && rpcRes.ok && jupRes.ok,
-    version: '9.0.0',
+    version: '9.1.0',
     commitSha: rawSha.slice(0, 12),
     timestamp: new Date().toISOString(),
     latencyMs: Date.now() - start,

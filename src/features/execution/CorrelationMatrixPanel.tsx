@@ -89,7 +89,7 @@ export function CorrelationMatrixPanel() {
               key={d}
               type="button"
               onClick={() => handleDaysChange(d)}
-              className={`rounded border px-2 py-1 transition ${
+              className={`min-h-[44px] min-w-[44px] rounded border px-2.5 py-1 transition sm:min-h-0 sm:min-w-0 sm:px-2 ${
                 days === d
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
                   : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
@@ -101,7 +101,7 @@ export function CorrelationMatrixPanel() {
           <button
             type="button"
             onClick={() => setMetric(metric === 'pearson' ? 'spearman' : 'pearson')}
-            className="rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-cyan-300 transition hover:bg-cyan-500/25"
+            className="min-h-[44px] rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-cyan-300 transition hover:bg-cyan-500/25 sm:min-h-0"
           >
             {metric === 'pearson' ? 'Pearson (ρ)' : 'Spearman Rank'}
           </button>
@@ -112,7 +112,7 @@ export function CorrelationMatrixPanel() {
               void loadMatrix(days);
             }}
             aria-label="Reload correlation matrix"
-            className="rounded border border-tq-border bg-tq-surface-alt p-1.5 text-slate-300 hover:text-white"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded border border-tq-border bg-tq-surface-alt p-1.5 text-slate-300 hover:text-white sm:min-h-0 sm:min-w-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>

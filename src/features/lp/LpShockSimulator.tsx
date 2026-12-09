@@ -80,7 +80,7 @@ export function LpShockSimulator({
               key={preset}
               type="button"
               onClick={() => setShockPct(preset)}
-              className={`rounded border px-2 py-1 font-mono-num text-[11px] ${
+              className={`min-h-[44px] min-w-[44px] rounded border px-2.5 py-1 font-mono-num text-[11px] sm:min-h-0 sm:min-w-0 sm:px-2 ${
                 shockPct === preset
                   ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
                   : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
