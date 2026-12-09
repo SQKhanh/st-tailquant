@@ -5,15 +5,18 @@ import { Calculator } from 'lucide-react';
 import { ImpermanentLossChart } from '@/components/charts/ImpermanentLossChart';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { MetricCard } from '@/components/ui/MetricCard';
+import type { BreakEvenVolatilityReport, DeltaHedgedCarryReport } from '@/domain/lp/carry-hedging';
 import { evaluateLpPools } from '@/domain/lp/evaluator';
 import { buildIlCurve } from '@/domain/lp/math';
 import { fmtPct } from '@/domain/shared/format';
 import { PRESET_TOKENS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import type { SolanaPoolSummary, WhaleHolderSummary } from '@/domain/shared/types';
+import type { VolatilityEstimatorReport } from '@/domain/shared/volatility';
 import { LpPoolsTable } from './LpPoolsTable';
 import { LpShockSimulator } from './LpShockSimulator';
 import { LpWhaleHoldersSection } from './LpWhaleHoldersSection';
+import { VolatilityAndCarryPanel } from './VolatilityAndCarryPanel';
 
 interface LpApiResponse {
   mint: string;
@@ -25,6 +28,8 @@ interface LpApiResponse {
     dailyVolPct: number;
     ohlcvBars: number;
   };
+  volEstimators?: VolatilityEstimatorReport;
+  hedgedCarry?: (BreakEvenVolatilityReport & DeltaHedgedCarryReport) | null;
   whaleHolders: WhaleHolderSummary | null;
   error?: string;
 }
@@ -293,6 +298,7 @@ export function LpPlannerTab({
           )}
 
           <ImpermanentLossChart curve={ilCurve} lowerRatio={lowerRatio} upperRatio={upperRatio} />
+          <VolatilityAndCarryPanel volEstimators={data.volEstimators} hedgedCarry={data.hedgedCarry} />
           <LpPoolsTable evaluations={evaluations} horizonDays={horizonDays} mint={mint} />
           <LpWhaleHoldersSection
             whaleHolders={data.whaleHolders}

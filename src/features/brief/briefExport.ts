@@ -3,9 +3,11 @@ import type {
   ExecutionDepthMatrixResult,
   TokenizedStockRow,
 } from '@/domain/execution/types';
+import type { BreakEvenVolatilityReport, DeltaHedgedCarryReport } from '@/domain/lp/carry-hedging';
 import type { LpPoolEvaluation } from '@/domain/lp/types';
 import type { WalletRiskReport, WalletStressScenario } from '@/domain/portfolio/types';
 import { fmtNum, fmtPct, fmtUsd } from '@/domain/shared/format';
+import type { VolatilityEstimatorReport } from '@/domain/shared/volatility';
 
 export interface BriefStateView {
   generatedAt: string;
@@ -14,6 +16,8 @@ export interface BriefStateView {
   lpTop: LpPoolEvaluation | null;
   lpVolPct: number;
   lpDailyVolPct: number;
+  lpVolReport?: VolatilityEstimatorReport | null;
+  lpHedgedCarry?: (BreakEvenVolatilityReport & DeltaHedgedCarryReport) | null;
   matrix: ExecutionDepthMatrixResult | null;
   topRwas: TokenizedStockRow[];
   wallet: WalletRiskReport | null;
@@ -43,7 +47,11 @@ export function buildBriefMarkdownSummary(s: BriefStateView): string {
     '',
     '## 3. Concentrated LP & LVR Reality (168h Realized Vol)',
     lp
-      ? `- ${lp.poolName}: Range APR ${lp.effectiveRangeFeeAprPct.toFixed(1)}% vs LVR Bleed -${lp.expectedLvrCostPct.toFixed(2)}% -> Net LVR Edge ${fmtPct(lp.netClmmEdgeAfterLvrPct)} | 1st-Passage Touch Prob ${lp.firstPassageTouchProbPct.toFixed(0)}%`
+      ? `- ${lp.poolName}: Range APR ${lp.effectiveRangeFeeAprPct.toFixed(1)}% vs LVR Bleed -${lp.expectedLvrCostPct.toFixed(2)}% -> Net LVR Edge ${fmtPct(lp.netClmmEdgeAfterLvrPct)} | 1st-Passage Touch Prob ${lp.firstPassageTouchProbPct.toFixed(0)}%${
+          s.lpHedgedCarry
+            ? ` | Break-Even σ* ${s.lpHedgedCarry.breakEvenVolPct.toFixed(1)}% | 0.5× Hedged Carry ${fmtPct(s.lpHedgedCarry.deltaHedgedCarryAprPct)}`
+            : ''
+        }`
       : '- LP metrics unavailable',
     '',
     '## 4. Wallet Risk & RWA Arbitrage Reality',

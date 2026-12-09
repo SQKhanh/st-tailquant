@@ -27,6 +27,8 @@ interface BriefBffResponse {
     data?: {
       evaluations: BriefStateView['lpTop'][];
       volatility: { annualizedVolPct: number; dailyVolPct: number };
+      volEstimators?: BriefStateView['lpVolReport'];
+      hedgedCarry?: BriefStateView['lpHedgedCarry'];
     };
     error?: string;
   };
@@ -64,6 +66,8 @@ export function BriefReportView() {
     lpTop: null,
     lpVolPct: 0,
     lpDailyVolPct: 0,
+    lpVolReport: null,
+    lpHedgedCarry: null,
     matrix: null,
     topRwas: [],
     wallet: null,
@@ -90,6 +94,8 @@ export function BriefReportView() {
         lpTop: topClean,
         lpVolPct: json.lp.ok && json.lp.data ? json.lp.data.volatility.annualizedVolPct : 0,
         lpDailyVolPct: json.lp.ok && json.lp.data ? json.lp.data.volatility.dailyVolPct : 0,
+        lpVolReport: json.lp.ok && json.lp.data ? json.lp.data.volEstimators ?? null : null,
+        lpHedgedCarry: json.lp.ok && json.lp.data ? json.lp.data.hedgedCarry ?? null : null,
         matrix: json.matrix.ok && json.matrix.data ? json.matrix.data.matrix : null,
         topRwas:
           json.execution.ok && json.execution.data

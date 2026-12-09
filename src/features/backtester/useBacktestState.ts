@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type {
+  RegimeAttributionRow,
+  StrategyValidationStatistics,
+} from '@/domain/backtest/statistics';
+import type {
   BacktestResult,
   BacktestStrategyId,
   BasketBacktestResult,
@@ -25,6 +29,8 @@ export interface BacktestApiResponse {
   benchmarks?: StrategyBenchmarkRow[];
   walkForward?: WalkForwardValidationReport;
   sensitivity?: ParameterSensitivitySummary;
+  statistics?: StrategyValidationStatistics;
+  regimes?: RegimeAttributionRow[];
   basket?: BasketBacktestResult;
   customPoolsRejected?: string[];
   cached?: boolean;

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeftRight, RefreshCw } from 'lucide-react';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { MetricCard } from '@/components/ui/MetricCard';
+import type { CrossDexDislocationRow } from '@/domain/execution/cross-dex';
 import type {
   DerivativesDivergenceReport,
   ExecutionDepthMatrixResult,
@@ -16,6 +17,8 @@ import type {
 import { fmtNum, fmtPrice, fmtUsd } from '@/domain/shared/format';
 import { PRESET_TOKENS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
+import { CorrelationMatrixPanel } from './CorrelationMatrixPanel';
+import { CrossDexDislocationPanel } from './CrossDexDislocationPanel';
 import { DepthMatrixPanel } from './DepthMatrixPanel';
 import { ExitLadderPanel } from './ExitLadderPanel';
 import { PerpsAndFlowPanel } from './PerpsAndFlowPanel';
@@ -41,6 +44,7 @@ interface ExecutionApiResponse {
   tradeFlow: TradeFlowSummary;
   derivatives: DerivativesDivergenceReport | null;
   tokenizedStocks: TokenizedStockRow[];
+  dislocations?: CrossDexDislocationRow[];
   error?: string;
 }
 
@@ -268,9 +272,12 @@ export function ExecutionTab({ onJumpToBacktest }: { onJumpToBacktest?: (pool: s
             direction={direction}
           />
           <PerpsAndFlowPanel derivatives={data.derivatives} tradeFlow={data.tradeFlow} symbol={data.symbol} />
+          <CrossDexDislocationPanel rows={data.dislocations || []} symbol={data.symbol} />
+          <CorrelationMatrixPanel />
           <RwaMonitorTable rows={data.tokenizedStocks} onJumpToBacktest={onJumpToBacktest} />
         </>
       )}
+      {!data && <CorrelationMatrixPanel />}
     </div>
   );
 }

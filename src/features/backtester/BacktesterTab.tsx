@@ -11,6 +11,7 @@ import { MetricCard } from '@/components/ui/MetricCard';
 import { fmtNum, fmtPct, fmtUsd } from '@/domain/shared/format';
 import { CohortBreakdownTable } from './CohortBreakdownTable';
 import { CohortControls } from './CohortControls';
+import { StatsAndRegimePanel } from './StatsAndRegimePanel';
 import { TradeAuditTable } from './TradeAuditTable';
 import { useBacktestState } from './useBacktestState';
 import { ValidationStabilityPanel } from './ValidationStabilityPanel';
@@ -214,6 +215,10 @@ export function BacktesterTab({
           sensitivity={s.data.sensitivity}
           liquidityNote={single?.liquidityAssumptionNote}
         />
+      )}
+
+      {s.mode === 'single' && s.data?.statistics && (
+        <StatsAndRegimePanel statistics={s.data.statistics} regimes={s.data.regimes} />
       )}
 
       {s.mode === 'single' && single && (

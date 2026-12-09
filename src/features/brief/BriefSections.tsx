@@ -108,7 +108,11 @@ export function BriefSections({
               <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
                 <div className="text-[10px] uppercase text-slate-400">Range Fee APR</div>
                 <div className="mt-1 text-base font-bold text-emerald-400">{brief.lpTop.effectiveRangeFeeAprPct.toFixed(1)}%</div>
-                <div className="text-[10px] text-slate-500">168h Ann. σ {brief.lpVolPct.toFixed(1)}%</div>
+                <div className="text-[10px] text-slate-500">
+                  {brief.lpVolReport?.activeEstimator === 'YANG_ZHANG' ? 'Yang-Zhang σ' : '168h Ann. σ'}{' '}
+                  {brief.lpVolPct.toFixed(1)}%
+                  {brief.lpHedgedCarry ? ` · σ* ${brief.lpHedgedCarry.breakEvenVolPct.toFixed(1)}%` : ''}
+                </div>
               </div>
               <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
                 <div className="text-[10px] uppercase text-slate-400">Net LVR Edge (30d)</div>
@@ -116,7 +120,10 @@ export function BriefSections({
                   {fmtPct(brief.lpTop.netClmmEdgeAfterLvrPct)}
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  LVR -{brief.lpTop.expectedLvrCostPct.toFixed(2)}% · Touch {brief.lpTop.firstPassageTouchProbPct.toFixed(0)}%
+                  {brief.lpHedgedCarry
+                    ? `0.5× Hedged ${fmtPct(brief.lpHedgedCarry.deltaHedgedCarryAprPct)}`
+                    : `LVR -${brief.lpTop.expectedLvrCostPct.toFixed(2)}%`}{' '}
+                  · Touch {brief.lpTop.firstPassageTouchProbPct.toFixed(0)}%
                 </div>
               </div>
             </div>
