@@ -30,13 +30,12 @@ To guarantee zero light/dark flash on hard navigation or reload without adding e
    ```js
    try {
      var saved = localStorage.getItem('tq-theme');
-     var prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
-     var theme = saved === 'light' || saved === 'dark' ? saved : (prefersLight ? 'light' : 'dark');
+     var theme = saved === 'light' ? 'light' : 'dark';
      document.documentElement.setAttribute('data-theme', theme);
      document.documentElement.classList.toggle('dark', theme === 'dark');
    } catch (e) {}
    ```
-   *(Default preference falls back to `'dark'` institutional terminal when OS has no light preference; explicit user click persists across reloads via `localStorage('tq-theme')` and updates `data-theme` immediately in `0ms`.)*
+   *(Institutional Bloomberg Dark Void `'dark'` is ALWAYS the default on first load regardless of OS light-mode preference; explicit user click persists across reloads via `localStorage('tq-theme')` and updates `data-theme` in `0ms`.)*
 2. `globals.css` configures Tailwind CSS v4 `@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));` + `@theme inline` runtime CSS variable bindings so Tailwind utility classes (`bg-tq-bg`, `bg-tq-surface`, `text-tq-ink`, `border-tq-border`) resolve dynamically without CSS rebuilds.
 
 ### 2.2 Semantic Color Token Contract & WCAG 2.1 AA Contrast Matrix (`>= 4.5:1`)

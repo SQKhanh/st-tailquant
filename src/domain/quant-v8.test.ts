@@ -5,6 +5,7 @@ import {
   computeStrategyStatistics,
   isCornishFisherMonotonic,
 } from './backtest/statistics';
+import { runParameterSensitivityGrid } from './backtest/validation';
 import type { EquityPoint } from './backtest/types';
 import { scanCrossDexDislocations } from './execution/cross-dex';
 import { computeBreakEvenVolatilityPct, computeDeltaHedgedLpCarry } from './lp/carry-hedging';
@@ -208,5 +209,22 @@ describe('TailQuant v8.0 Econometric Frontier & Invariants (18–25)', () => {
     expect(disc[0].grossSpreadBps).toBeCloseTo(20, 1);
     expect(disc[0].netExecutableSpreadBps).toBe(0);
     expect(disc[0].isNetExecutable).toBe(false);
+  });
+
+  it('locks 0/9 unprofitable sensitivity grid never labeled ROBUST (returns UNPROFITABLE + 0%)', () => {
+    const declining = buildBars(120, -0.008, false);
+    const grid = runParameterSensitivityGrid('DecliningPool111', 'TEST / USDC', declining, {
+      strategy: 'ema_breakout',
+      capitalUsd: 10_000,
+      positionPct: 50,
+      feeBps: 50,
+      stopLossPct: 4,
+      poolReserveUsd: 50_000,
+      timeframeSeconds: 3600,
+    });
+    expect(grid.positiveOosCount).toBe(0);
+    expect(grid.medianOosReturnPct).toBeLessThanOrEqual(0);
+    expect(grid.fragilityStatus).toBe('UNPROFITABLE');
+    expect(grid.stabilityScorePct).toBe(0);
   });
 });

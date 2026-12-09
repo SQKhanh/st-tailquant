@@ -140,7 +140,7 @@ describe('TailQuant v7.0 Domain Invariants & Upgrades', () => {
     const grid = runParameterSensitivityGrid('Pool111', 'SOL / USDC', bars, params);
     expect(grid.cells.length).toBe(9);
     expect(grid.cells.filter((c) => c.isChampion).length).toBe(1);
-    expect(['ROBUST', 'MODERATE', 'FRAGILE']).toContain(grid.fragilityStatus);
+    expect(['ROBUST', 'MODERATE', 'FRAGILE', 'UNPROFITABLE']).toContain(grid.fragilityStatus);
   });
 
   it('catches Greek Unicode confusables (MASΚ, LΑΥER) while preserving SOL/EURC & RWA net arb spread', () => {

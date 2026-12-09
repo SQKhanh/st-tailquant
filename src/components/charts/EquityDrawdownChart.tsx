@@ -14,16 +14,24 @@ export interface EquitySeriesPoint {
 export function EquityDrawdownChart({
   data,
   mode,
+  loading = false,
 }: {
   data: EquitySeriesPoint[];
   mode: 'single' | 'basket';
+  loading?: boolean;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   if (!data || data.length < 2) {
     return (
-      <div className="flex h-72 items-center justify-center rounded-lg border border-tq-border bg-tq-surface-alt text-xs text-tq-muted">
-        Insufficient OHLCV points to render equity curve
+      <div
+        className={`flex h-72 items-center justify-center rounded-lg border border-tq-border bg-tq-surface-alt text-xs text-tq-muted ${
+          loading ? 'animate-pulse' : ''
+        }`}
+      >
+        {loading
+          ? 'Loading live CoinGecko OHLCV & simulating strategy equity...'
+          : 'Insufficient OHLCV points to render equity curve'}
       </div>
     );
   }

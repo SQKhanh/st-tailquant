@@ -131,7 +131,7 @@ export interface ParameterSensitivitySummary {
   medianOosReturnPct: number;
   medianOosSharpe: number;
   stabilityScorePct: number;
-  fragilityStatus: 'ROBUST' | 'MODERATE' | 'FRAGILE';
+  fragilityStatus: 'ROBUST' | 'MODERATE' | 'FRAGILE' | 'UNPROFITABLE';
 }
 
 export interface BasketPoolRun {

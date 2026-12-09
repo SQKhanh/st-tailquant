@@ -26,7 +26,7 @@ export function ValidationStabilityPanel({
         : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
 
   const fragBadgeCls =
-    sensitivity.fragilityStatus === 'FRAGILE'
+    sensitivity.fragilityStatus === 'FRAGILE' || sensitivity.fragilityStatus === 'UNPROFITABLE'
       ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
       : sensitivity.fragilityStatus === 'MODERATE'
         ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
@@ -99,7 +99,9 @@ export function ValidationStabilityPanel({
             />
           </h3>
           <span className={`rounded border px-2 py-0.5 font-mono-num text-[10px] font-semibold ${fragBadgeCls}`}>
-            {sensitivity.fragilityStatus} · {sensitivity.stabilityScorePct}%
+            {sensitivity.fragilityStatus === 'UNPROFITABLE'
+              ? `UNPROFITABLE (${sensitivity.positiveOosCount}/9)`
+              : `${sensitivity.fragilityStatus} · ${sensitivity.stabilityScorePct}%`}
           </span>
         </div>
         <div className="mb-2 font-mono-num text-[10px] text-slate-400">

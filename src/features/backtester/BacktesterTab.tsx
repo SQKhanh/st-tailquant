@@ -207,7 +207,7 @@ export function BacktesterTab({
         <PriceSignalsChart equityCurve={single.equityCurve} trades={single.trades} poolName={single.poolName} />
       )}
 
-      <EquityDrawdownChart data={chartData} mode={s.mode} />
+      <EquityDrawdownChart data={chartData} mode={s.mode} loading={s.loading} />
 
       {s.mode === 'single' && s.data?.walkForward && s.data?.sensitivity && (
         <ValidationStabilityPanel

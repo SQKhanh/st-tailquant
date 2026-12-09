@@ -41,7 +41,7 @@ const TABS: Array<{
 }> = [
   { id: 'backtester', label: '1. DEX Backtester', shortDesc: 'Dead+Live Cohort · 60/40 WF', icon: TrendingUp },
   { id: 'lp', label: '2. LP Planner', shortDesc: '1st-Passage + LVR', icon: Layers },
-  { id: 'execution', label: '3. Execution Auditor', shortDesc: '5-Asset Matrix · Net Arb', icon: ArrowLeftRight },
+  { id: 'execution', label: '3. Execution Auditor', shortDesc: '5-Asset Depth · 7-Asset Corr', icon: ArrowLeftRight },
   { id: 'wallet', label: '4. Wallet Risk & Blink', shortDesc: 'Anti-Spoof · HHI · Tx', icon: ShieldCheck },
 ];
 
@@ -101,7 +101,7 @@ export function TailQuantTerminal() {
 
   return (
     <QuantTooltipGroup>
-      <div className="min-h-screen bg-tq-bg text-tq-ink transition-colors duration-150">
+      <div className="min-h-screen bg-tq-bg text-tq-ink">
         <header className="sticky top-0 z-30 border-b border-tq-border bg-tq-bg/95 backdrop-blur">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="flex items-center gap-3">
@@ -180,7 +180,7 @@ export function TailQuantTerminal() {
                     key={t.id}
                     type="button"
                     onClick={() => setActiveTab(t.id)}
-                    className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition ${
+                    className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left ${
                       active
                         ? 'border-emerald-500/60 bg-emerald-500/10 text-tq-ink'
                         : 'border-tq-border bg-tq-surface text-tq-muted hover:text-tq-ink'

@@ -59,7 +59,7 @@ export function StatsAndRegimePanel({
           </div>
 
           <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
-            <div className="text-[10px] uppercase text-slate-400">MinBTL / Sample</div>
+            <div className="text-[10px] uppercase text-slate-400">Sample / MinBTL</div>
             <div className={`mt-1 text-sm font-bold ${statistics.isSampleSufficient ? 'text-emerald-400' : 'text-amber-300'}`}>
               {statistics.sampleBars.toLocaleString()} / {statistics.minBtlBars.toLocaleString()}
             </div>

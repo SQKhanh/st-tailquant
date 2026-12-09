@@ -45,10 +45,11 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
     <button
       type="button"
       onClick={() => applyThemeMode(next)}
-      aria-label={`Switch to ${next} theme`}
+      aria-label="Toggle color theme"
+      title={`Switch to ${next} mode`}
       aria-pressed={theme === 'light'}
       data-testid="theme-toggle"
-      className={`inline-flex items-center gap-1.5 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1 text-[11px] font-medium text-tq-ink transition hover:border-cyan-500/50 ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1 text-[11px] font-medium text-tq-ink hover:border-cyan-500/50 ${className}`}
     >
       {theme === 'dark' ? (
         <>

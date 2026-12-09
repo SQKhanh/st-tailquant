@@ -17,7 +17,7 @@
 
 **Data provided by [CoinGecko API](https://www.coingecko.com/en/api)** · On-chain DEX pool data by GeckoTerminal.
 
-TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical OHLCV, inactive coin directories, trade prints, holder distributions, wallet balances/PnL, derivatives tickers, tokenized equity spot) from **TailQuant's own quantitative analytical models** (`EMA/Z-Score/Volume` execution backtests, `DSR` / `MinBTL` / `MinTRL`, `Cornish-Fisher mVaR/mES` with `Maillard` monotonicity guard, `60/40 Walk-Forward IS/OOS` & `3×3 Sensitivity`, `Yang-Zhang` 14× vol, Continuous 1st-Passage Breach Probabilities & `Milionis σ*` / `0.5× Short-Perp Carry`, Almgren-Chriss drift cones, Cross-DEX net arb, lazy RWA `SOL Q25` crash-tail correlation matrix, empirical `30d OLS β` regressions, executable RWA net arb spread, and portfolio `HHI`). Every model equation and assumption is published openly in [`/methodology`](src/app/methodology/page.tsx) and mechanically verified via `npm run check:arch` (**47 Vitest specs across 6 test files** + Dependency Cruiser + ESLint `max-lines <= 300`).
+TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical OHLCV, inactive coin directories, trade prints, holder distributions, wallet balances/PnL, derivatives tickers, tokenized equity spot) from **TailQuant's own quantitative analytical models** (`EMA/Z-Score/Volume` execution backtests, `DSR` / `MinBTL` / `MinTRL`, `Cornish-Fisher mVaR/mES` with `Maillard` monotonicity guard, `60/40 Walk-Forward IS/OOS` & `3×3 Sensitivity`, `Yang-Zhang` 14× vol, Continuous 1st-Passage Breach Probabilities & `Milionis σ*` / `0.5× Short-Perp Carry`, Almgren-Chriss drift cones, Cross-DEX net arb, lazy RWA `SOL Q25` crash-tail correlation matrix, empirical `30d OLS β` regressions, executable RWA net arb spread, and portfolio `HHI`). Every model equation and assumption is published openly in [`/methodology`](src/app/methodology/page.tsx) and mechanically verified via `npm run check:arch` (**48 Vitest specs across 6 test files** + Dependency Cruiser + ESLint `max-lines <= 300`).
 
 ---
 
@@ -126,7 +126,7 @@ SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
 NEXT_PUBLIC_APP_URL=https://st-tailquant.vercel.app
 ```
 
-### 2. Verify Architectural Boundaries & Math Tests (47 Vitest Specs), Lint & Build
+### 2. Verify Architectural Boundaries & Math Tests (48 Vitest Specs), Lint & Build
 ```bash
 npm run check:arch
 npm run build

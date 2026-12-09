@@ -145,33 +145,33 @@ export function BriefReportView() {
   };
 
   return (
-    <div className="min-h-screen bg-tq-bg text-tq-ink transition-colors duration-150 print:bg-white print:text-black">
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-tq-border pb-4">
-          <div className="flex items-start gap-3 sm:items-center">
-            <Activity className="mt-0.5 h-6 w-6 shrink-0 text-emerald-400 sm:mt-0" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg font-bold text-tq-ink sm:text-xl print:text-black">
-                  TailQuant v8.0 — 60-Second Executive Risk Brief
+    <div className="min-h-screen bg-tq-bg text-tq-ink print:bg-white print:text-black">
+      <div className="mx-auto max-w-5xl px-3 py-4 sm:px-4 sm:py-7">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-tq-border pb-3 sm:mb-6 sm:gap-3 sm:pb-4">
+          <div className="flex items-start gap-2.5 sm:items-center sm:gap-3">
+            <Activity className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400 sm:mt-0 sm:h-6 sm:w-6" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h1 className="text-base font-bold text-tq-ink sm:text-xl print:text-black">
+                  TailQuant v8.0 — 60s Risk Brief
                 </h1>
-                <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
+                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
                   LIVE BFF SNAPSHOT
                 </span>
               </div>
-              <p className="font-mono-num text-[11px] text-tq-muted">
+              <p className="font-mono-num text-[10px] text-tq-muted sm:text-[11px]">
                 Unified BFF Telemetry · Solana Slot {brief.slot ? `#${brief.slot.toLocaleString()}` : '...'} ·{' '}
                 {brief.generatedAt ? brief.generatedAt.replace('T', ' ').slice(0, 19) + ' UTC' : 'Syncing...'}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 print:hidden">
             <ThemeToggle />
             <button
               type="button"
               onClick={copyMd}
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-xs text-tq-ink hover:border-cyan-500/50"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2 py-1 text-[11px] text-tq-ink hover:border-cyan-500/50 sm:px-2.5 sm:py-1.5 sm:text-xs"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-cyan-400" />}
               {copied ? 'Copied MD' : 'Copy MD'}
@@ -179,7 +179,7 @@ export function BriefReportView() {
             <button
               type="button"
               onClick={exportCsv}
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2 py-1 text-[11px] text-tq-ink hover:border-emerald-500/50 sm:px-2.5 sm:py-1.5 sm:text-xs"
             >
               <Download className="h-3.5 w-3.5 text-emerald-400" />
               Export CSV
@@ -187,7 +187,7 @@ export function BriefReportView() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-xs text-slate-200 hover:border-amber-500/50"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2 py-1 text-[11px] text-tq-ink hover:border-amber-500/50 sm:px-2.5 sm:py-1.5 sm:text-xs"
             >
               <Printer className="h-3.5 w-3.5 text-amber-400" />
               Print PDF
@@ -196,22 +196,22 @@ export function BriefReportView() {
               type="button"
               onClick={handleManualRefresh}
               disabled={loading}
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2 py-1 text-[11px] text-tq-ink hover:border-emerald-500/50 disabled:opacity-50 sm:px-2.5 sm:py-1.5 sm:text-xs"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Refresh
             </button>
             <Link
               href="/methodology"
-              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-xs text-cyan-300"
+              className="inline-flex items-center gap-1 rounded-md border border-tq-border bg-tq-surface px-2 py-1 text-[11px] text-cyan-300 sm:px-2.5 sm:py-1.5 sm:text-xs"
             >
               <BookOpen className="h-3.5 w-3.5" /> Formulas
             </Link>
             <Link
               href="/"
-              className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 sm:px-3 sm:py-1.5 sm:text-xs"
             >
-              <ArrowLeft className="h-3.5 w-3.5" /> Open Terminal
+              <ArrowLeft className="h-3.5 w-3.5" /> Terminal
             </Link>
           </div>
         </div>

@@ -165,18 +165,17 @@ export function runParameterSensitivityGrid(
   ).length;
   const spread = Math.abs((sortedReturns[sortedReturns.length - 1] ?? 0) - (sortedReturns[0] ?? 0));
 
-  const stabilityScorePct =
-    champSign > 0
-      ? Math.round((positiveOosCount / cells.length) * 100)
-      : Math.round((sameSignCount / cells.length) * 100 * 0.6);
+  const stabilityScorePct = Math.round((positiveOosCount / cells.length) * 100);
 
   let fragilityStatus: ParameterSensitivitySummary['fragilityStatus'] = 'ROBUST';
-  if ((champ && champ.oosNetReturnPct > 1 && positiveOosCount <= 3) || spread > 25) {
+  if (positiveOosCount === 0) {
+    fragilityStatus = 'UNPROFITABLE';
+  } else if ((champ && champ.oosNetReturnPct > 1 && positiveOosCount <= 3) || spread > 25) {
     fragilityStatus = 'FRAGILE';
-  } else if (positiveOosCount <= 5 && champ && champ.oosNetReturnPct > 0) {
+  } else if (medianOosReturnPct < 0) {
+    fragilityStatus = 'UNPROFITABLE';
+  } else if (positiveOosCount <= 5 || sameSignCount < 5) {
     fragilityStatus = 'MODERATE';
-  } else if (sameSignCount < 5) {
-    fragilityStatus = 'FRAGILE';
   }
 
   return {
