@@ -1,5 +1,6 @@
 # TailQuant — Institutional Solana DEX Quant & Risk Terminal
 
+> **Live Demo:** https://st-tailquant.vercel.app  
 > **Long Tail Hackathon Submission — Track: Trading & Financial Markets with CoinGecko Data**  
 > **Track Lens:** *"Are the numbers right, and is the risk handled?"*
 
