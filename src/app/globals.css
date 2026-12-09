@@ -110,3 +110,35 @@ body {
 .driver-popover.tailquant-tour-popover .driver-popover-arrow-side-right {
   border-right-color: #0f172a !important;
 }
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    max-width: 100% !important;
+  }
+  .print-surface {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  section,
+  .print-card {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+    break-inside: avoid;
+  }
+  h1,
+  h2,
+  h3,
+  strong {
+    color: #0f172a !important;
+  }
+  code {
+    background: #f1f5f9 !important;
+    color: #0369a1 !important;
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+}

@@ -31,6 +31,7 @@ export interface SolanaPoolSummary {
   category?: 'bluechip' | 'trending' | 'new_longtail' | 'delisted_dead';
   cohortStatus?: 'SURVIVOR' | 'DEAD_DELISTED' | 'DRAWDOWN_COLLAPSED';
   isInactiveSource?: boolean;
+  isCustomInjected?: boolean;
 }
 
 export type BacktestStrategyId = 'ema_breakout' | 'zscore_reversion' | 'volume_regime';
@@ -126,6 +127,7 @@ export interface BasketPoolRun {
   category: 'bluechip' | 'trending' | 'new_longtail' | 'delisted_dead';
   cohortStatus: 'SURVIVOR' | 'DEAD_DELISTED' | 'DRAWDOWN_COLLAPSED';
   isInactiveSource?: boolean;
+  isCustomInjected?: boolean;
   reserveUsd: number;
   volume24hUsd: number;
   underlyingReturnPct: number;
@@ -145,6 +147,7 @@ export interface BasketBacktestResult {
   survivorCount: number;
   distressedCount: number;
   deadDelistedCount: number;
+  customInjectedCount?: number;
   distressedRatePct: number;
   totalInactiveSolanaTracked?: number;
   unbiasedGrossReturnPct: number;
@@ -380,4 +383,38 @@ export interface WalletRiskReport {
   };
   thinExitCount: number;
   holdings: WalletHoldingRisk[];
+}
+
+export interface ExecutionMatrixRow {
+  rank: number;
+  symbol: string;
+  name: string;
+  mint: string;
+  poolAddress: string;
+  badge: string;
+  isRwa: boolean;
+  reserveUsd: number;
+  poolVolume24hUsd: number;
+  referencePriceUsd: number;
+  crossVenueBasisBps: number;
+  singleClipImpactBps: number;
+  singleClipCostUsd: number;
+  optimalSlices: number;
+  optimalClipSizeUsd: number;
+  optimalTwapImpactBps: number;
+  optimalTwapCostUsd: number;
+  savingsUsd: number;
+  hourlyVolPct: number;
+  almgrenDrift90Usd: number;
+  netAllInCostBps: number;
+  fillabilityTier: 'INSTITUTIONAL_DEEP' | 'MODERATE_TWAP' | 'THIN_TAIL';
+}
+
+export interface ExecutionDepthMatrixResult {
+  orderSizeUsd: number;
+  direction: 'buy' | 'sell';
+  rows: ExecutionMatrixRow[];
+  bestSymbol: string;
+  worstSymbol: string;
+  dispersionBps: number;
 }

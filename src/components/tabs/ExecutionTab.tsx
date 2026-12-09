@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, ArrowLeftRight, ArrowRight, Building2, Radio, Split } from 'lucide-react';
+import { Activity, ArrowLeftRight, ArrowRight, Building2, Layers, Radio, Split } from 'lucide-react';
 import { ExecutionFrontierChart, SlippageCurveChart } from '@/components/QuantCharts';
 import { QuantTooltip } from '@/components/QuantTooltip';
 import type { ExecutionPacingSummary, ExitLadderRow } from '@/lib/execution';
@@ -11,6 +11,7 @@ import { PRESET_TOKENS } from '@/lib/presets';
 import { getUsEquitySessionStatus } from '@/lib/rwa-session';
 import type {
   DerivativesDivergenceReport,
+  ExecutionDepthMatrixResult,
   SlippageTierPoint,
   TokenizedStockRow,
   TradeFlowSummary,
@@ -67,6 +68,11 @@ export function ExecutionTab({
   const [data, setData] = useState<ExecutionApiResponse | null>(null);
   const [loadedAtMs, setLoadedAtMs] = useState<number>(0);
 
+  const [matrixSizeUsd, setMatrixSizeUsd] = useState<10000 | 25000 | 100000>(25000);
+  const [matrixLoading, setMatrixLoading] = useState(true);
+  const [matrixError, setMatrixError] = useState<string | null>(null);
+  const [matrixData, setMatrixData] = useState<ExecutionDepthMatrixResult | null>(null);
+
   useEffect(() => {
     if (selectedMintOverride && selectedPoolOverride) {
       const t = setTimeout(() => {
@@ -118,6 +124,39 @@ export function ExecutionTab({
       clearTimeout(t);
     };
   }, [loadExecution]);
+
+  useEffect(() => {
+    let active = true;
+    const t = setTimeout(async () => {
+      if (!active) return;
+      setMatrixLoading(true);
+      try {
+        const res = await fetch(
+          `/api/execution/matrix?sizeUsd=${matrixSizeUsd}&direction=${direction}`
+        );
+        const json = (await res.json()) as {
+          matrix?: ExecutionDepthMatrixResult;
+          error?: string;
+        };
+        if (!active) return;
+        if (!res.ok || json.error || !json.matrix) {
+          throw new Error(json.error || `HTTP ${res.status}`);
+        }
+        setMatrixData(json.matrix);
+        setMatrixError(null);
+      } catch (e) {
+        if (active) {
+          setMatrixError(e instanceof Error ? e.message : 'Matrix audit failed');
+        }
+      } finally {
+        if (active) setMatrixLoading(false);
+      }
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [matrixSizeUsd, direction]);
 
   const deriv = data?.derivatives;
   const equitySession = getUsEquitySessionStatus(loadedAtMs > 0 ? new Date(loadedAtMs) : undefined);
@@ -427,6 +466,166 @@ export function ExecutionTab({
               />
             </div>
           )}
+
+          {/* Multi-Asset Execution Depth Matrix (v6.0 Cross-Asset Comparison) */}
+          <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Layers className="h-4 w-4 text-emerald-400" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                  Multi-Asset Execution Depth Matrix (SOL · WIF · BONK · JUP · NVDAx)
+                </h3>
+                <QuantTooltip
+                  label="Cross-Asset Institutional Fillability Matrix"
+                  summary="Queries live Jupiter v1 routes at uniform notional across Solana blue-chips, memecoins, and tokenized equities paired with CoinGecko 1h OHLCV realized volatility and Almgren-Chriss drift."
+                  formula="Rank = lowest 1-Clip Impact bps (tie-break: lowest TWAP impact bps, deepest TVL)"
+                />
+                {matrixData && (
+                  <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
+                    #1 {matrixData.bestSymbol} · Dispersion {matrixData.dispersionBps.toFixed(1)} bps
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] uppercase tracking-wider text-slate-400">
+                  Notional ({direction.toUpperCase()}):
+                </span>
+                {([10000, 25000, 100000] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => setMatrixSizeUsd(sz)}
+                    className={`rounded border px-2 py-0.5 font-mono-num text-[11px] font-semibold transition ${
+                      matrixSizeUsd === sz
+                        ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                        : 'border-slate-700 bg-[#0b101b] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    ${sz / 1000}K
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {matrixError && (
+              <div className="mb-2 rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                {matrixError}
+              </div>
+            )}
+
+            {matrixLoading && !matrixData ? (
+              <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-4 font-mono-num text-xs text-slate-400">
+                Querying live Jupiter Swap v1 depth curves &amp; CoinGecko 1h OHLCV across 5 Solana markets...
+              </div>
+            ) : (
+              matrixData && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                      <tr>
+                        <th className="py-2 pr-3">Rank</th>
+                        <th className="py-2 pr-3">Asset</th>
+                        <th className="py-2 pr-3 text-right">Pool TVL</th>
+                        <th className="py-2 pr-3 text-right">1-Clip Impact</th>
+                        <th className="py-2 pr-3 text-right">Optimal TWAP</th>
+                        <th className="py-2 pr-3 text-right">1h Vol</th>
+                        <th className="py-2 pr-3 text-right">90% Drift</th>
+                        <th className="py-2 pr-3 text-right">Venue Basis</th>
+                        <th className="py-2 text-right">Audit</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70 font-mono-num">
+                      {matrixData.rows.map((row) => (
+                        <tr
+                          key={row.mint}
+                          className={`hover:bg-slate-800/30 ${
+                            row.mint === selectedMint ? 'bg-emerald-500/[0.06]' : ''
+                          }`}
+                        >
+                          <td className="py-2 pr-3">
+                            <span
+                              className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                row.rank === 1
+                                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                                  : row.fillabilityTier === 'THIN_TAIL'
+                                    ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                                    : 'border-slate-700 bg-slate-800/70 text-slate-300'
+                              }`}
+                            >
+                              #{row.rank}
+                            </span>
+                          </td>
+                          <td className="py-2 pr-3 font-sans">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-white">{row.symbol}</span>
+                              {row.isRwa && (
+                                <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono-num text-[9px] text-cyan-300">
+                                  RWA
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2 pr-3 text-right text-slate-300">
+                            {row.reserveUsd > 0 ? fmtUsd(row.reserveUsd, true) : '—'}
+                          </td>
+                          <td
+                            className={`py-2 pr-3 text-right font-semibold ${
+                              row.singleClipImpactBps <= 15
+                                ? 'text-emerald-400'
+                                : row.singleClipImpactBps <= 75
+                                  ? 'text-amber-300'
+                                  : 'text-rose-400'
+                            }`}
+                          >
+                            {row.singleClipImpactBps.toFixed(1)} bps{' '}
+                            <span className="text-[10px] font-normal text-slate-400">
+                              (-{fmtUsd(row.singleClipCostUsd)})
+                            </span>
+                          </td>
+                          <td className="py-2 pr-3 text-right text-slate-200">
+                            {row.optimalSlices}×{' '}
+                            <span className="text-[10px] text-emerald-400">
+                              {row.savingsUsd > 0.5 ? `saves ${fmtUsd(row.savingsUsd)}` : '1-clip ok'}
+                            </span>
+                          </td>
+                          <td className="py-2 pr-3 text-right text-slate-300">
+                            {row.hourlyVolPct.toFixed(2)}%
+                          </td>
+                          <td className="py-2 pr-3 text-right text-amber-300">
+                            {row.almgrenDrift90Usd > 0 ? `±${fmtUsd(row.almgrenDrift90Usd)}` : '$0.00'}
+                          </td>
+                          <td
+                            className={`py-2 pr-3 text-right ${
+                              Math.abs(row.crossVenueBasisBps) > 40 ? 'text-amber-400' : 'text-cyan-300'
+                            }`}
+                          >
+                            {row.crossVenueBasisBps > 0 ? '+' : ''}
+                            {row.crossVenueBasisBps.toFixed(1)} bps
+                          </td>
+                          <td className="py-2 text-right font-sans">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedMint(row.mint);
+                                setSelectedPool(row.poolAddress);
+                                if (typeof window !== 'undefined') {
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }
+                              }}
+                              className="rounded border border-slate-700 bg-[#0b101b] px-2 py-0.5 text-[10px] font-medium text-emerald-300 hover:border-emerald-500/50"
+                            >
+                              Load Curve
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            )}
+          </div>
 
           {/* Global Perp Funding & Solana DEX Spot-Basis Monitor */}
           {deriv && deriv.venueCount > 0 && (

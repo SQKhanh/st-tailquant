@@ -15,9 +15,23 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'TailQuant | Institutional Solana DEX Quant & Risk Terminal',
+  metadataBase: new URL('https://st-tailquant.vercel.app'),
+  title: 'TailQuant v6.0 | Institutional Solana DEX Quant & Risk Terminal',
   description:
-    'Survivorship-Bias-Free Solana DEX Backtester, Concentrated LP Impermanent-Loss Lab, Jupiter Execution Slippage Auditor & Wallet Risk Scanner powered by CoinGecko Analyst API.',
+    'Survivorship-Bias-Free Solana DEX Backtester (+ Custom Pool Injection), Concentrated LP Breach Lab, Multi-Asset Jupiter Execution Depth Matrix & Anti-Spoof Wallet Risk Scanner powered by CoinGecko API.',
+  openGraph: {
+    title: 'TailQuant v6.0 | Institutional Solana DEX Quant & Risk Terminal',
+    description:
+      'Are the numbers right, and is the risk visible? Unbiased Live+Dead Cohort Backtester, CLMM Out-of-Range Simulator, Multi-Asset Jupiter Depth Matrix & Anti-Spoof Scanner.',
+    type: 'website',
+    siteName: 'TailQuant',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'TailQuant v6.0 | Institutional Solana DEX Quant & Risk Terminal',
+    description:
+      'Unbiased Solana DEX Backtester, CLMM Breach Lab, Multi-Asset Jupiter Depth Matrix & Wallet Scanner powered by CoinGecko API.',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

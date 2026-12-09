@@ -21,38 +21,41 @@ TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical 
 
 ---
 
-## Core Risk Desk Modules (`v5.1`)
+## Core Risk Desk Modules (`v6.0`)
 
-1. **Tab 1 — Dead & Delisted Cohort Backtester (`src/lib/backtest.ts`)**
-   - Evaluates systematic trading rules (`EMA 9/21 Breakout`, `Z-Score Reversion`, `Volume Regime Filter`) on real `24h`, `7d`, and `90d` CoinGecko OHLCV, showing **Gross PnL vs. Fee + Dynamic Slippage Drag vs. Realized Net PnL**, **`95% VaR`**, **`99% CVaR`**, and **`1x/2x/3x` Illiquidity Stress**.
-   - **Unbiased Cohort (`Live + Dead`, default `90d`):** Queries live delisted Solana coins from CoinGecko `/coins/list?status=inactive&include_platform=true` and `include_inactive_source=true` historical candles alongside surviving blue-chips — exposing **both Strategy Survivorship Bias Gap and Asset Buy-and-Hold Gap** with strict economic classification (`DEAD_DELISTED` vs. `DRAWDOWN_COLLAPSED` vs. `SURVIVOR`).
+1. **Tab 1 — Dead & Custom-Injected Cohort Backtester (`src/lib/backtest.ts`, `src/lib/export-utils.ts`)**
+   - Evaluates systematic trading rules (`EMA 9/21 Breakout`, `Z-Score Reversion`, `Volume Regime Filter`) on real `24h`, `7d`, and `90d` CoinGecko OHLCV, showing **Gross PnL vs. Fee + Dynamic Slippage Drag vs. Realized Net PnL**, **`95% VaR`**, **`99% CVaR`**, **`1x/2x/3x` Illiquidity Stress**, and structured **Cohort CSV / Decision Log JSON** exports.
+   - **Unbiased Cohort (`Live + Dead + Paste-Any-Pool Injection`, default `90d`):** Queries live delisted Solana coins from CoinGecko `/coins/list?status=inactive&include_platform=true` and `include_inactive_source=true` historical candles alongside surviving blue-chips, AND lets users **paste ANY Solana pool address or search via CoinGecko `/search/pools` to inject custom live pools directly into the cohort (`?customPools=...`)** — exposing both Strategy Survivorship Bias Gap and Asset Buy-and-Hold Gap (`DEAD_DELISTED` vs. `DRAWDOWN_COLLAPSED` vs. `SURVIVOR`).
 
 2. **Tab 2 — Concentrated LP Risk Lab (`src/lib/lp-math.ts`)**
    - Estimates annualized realized volatility from `168h` CoinGecko OHLCV and inspects Top-10 Whale concentration (`/top_holders`).
    - Models lognormal **Out-of-Range Breach Probability**, **Rebalance & Priority-Fee Drag**, and an instant `0ms` Spot Price-Shock Simulator that strictly halts fee accrual (`$0` instant fee credit) on breach and flags **100% Toxic Base-Asset Conversion** below `Pa`.
 
-3. **Tab 3 — Per-Step Jupiter Execution, Almgren-Chriss Frontier & US Session RWA Board (`src/lib/execution.ts`, `src/lib/rwa-session.ts`)**
-   - Separates **Cross-Venue Basis** (against fresh CoinGecko `/simple/price` & aggregated DEX spot with `Updated Xs ago` freshness telemetry) from **Size-Induced Market Impact** relative to concurrent `$100` Jupiter baseline quotes.
-   - Queries **real Jupiter Swap v1 routes at every Exit Ladder step** (`1×`, `4×`, `10×`, `25×` + custom order size), computes **Volume-Paced Schedule Durations** (`5% / 10% / 20%` DEX volume), plots **Almgren-Chriss 90% Drift Cones**, runs rolling **Historical Hourly Replay** over up to `720h` CoinGecko OHLCV, and monitors **7 live Solana xStocks** annotated with real-time **NYSE/Nasdaq Market Session** status.
+3. **Tab 3 — Multi-Asset Execution Depth Matrix, Almgren-Chriss Frontier & US Session RWA Board (`src/lib/execution.ts`, `src/lib/execution-matrix.ts`, `src/lib/rwa-session.ts`)**
+   - **Multi-Asset Execution Depth Matrix (`/api/execution/matrix`):** Side-by-side live liquidity benchmark across **SOL, WIF, BONK, JUP & NVDAx** at `$10K`, `$25K`, and `$100K` order sizes — ranking 1-Clip Impact (`bps` & `$`), Optimal TWAP Clips & Savings, `1h` Realized Vol, `90%` Almgren-Chriss Drift, and Cross-Venue Basis with 1-click curve drilling.
+   - Queries **real Jupiter Swap v1 routes at every Exit Ladder step** (`1×`, `4×`, `10×`, `25×` + custom order size), runs rolling **Historical Hourly Replay** over up to `720h` CoinGecko OHLCV, and monitors **7 live Solana xStocks** annotated with real-time **NYSE/Nasdaq Market Session** status.
 
-4. **Tab 4 — Audited Wallet Integrity, Analyst PnL, 30d Empirical Beta & Non-Custodial Blinks (`src/lib/solana.ts`, `src/lib/wallet-risk.ts`)**
-   - Fuses Solana Mainnet RPC (`getBalance`, SPL, Token-2022, batched `getMultipleAccounts`) with CoinGecko `/onchain/wallets/{address}/balances`, prioritizing `SOL_MINT`, stablecoins, and top USD holdings ahead of batch slicing (`prioritizeWalletMintsForPricing`) so zero major positions are dropped on 250+ token wallets.
-   - Computes **HHI Concentration**, **Empirical 30d OLS Beta vs. SOL**, **True Net Exit Value vs. Paper Marks**, **CoinGecko Wallet Analyst Historical PnL** (`/onchain/wallets/{address}/pnl`), and non-custodial (`0 bps` platform fee) **Solana Actions / Blinks v2.1.3** swap transactions.
+4. **Tab 4 — Audited Wallet Integrity, Anti-Spoof Quarantine, Analyst PnL & Non-Custodial Blinks (`src/lib/solana.ts`, `src/lib/wallet-risk.ts`)**
+   - Fuses Solana Mainnet RPC (`getBalance`, SPL, Token-2022, batched `getMultipleAccounts`) with CoinGecko `/onchain/wallets/{address}/balances`, prioritizing `SOL_MINT`, stablecoins, and top USD holdings ahead of batch slicing (`prioritizeWalletMintsForPricing`), while **Anti-Spoof Quarantine** automatically isolates `>= $5,000` phantom airdrop marks lacking active `/onchain/simple/token_price` liquidity (`< $100` 24h DEX vol).
+   - Computes **HHI Concentration**, **Empirical 30d OLS Beta vs. SOL**, **True Net Exit Value vs. Paper Marks**, **CoinGecko Wallet Analyst Historical PnL**, and non-custodial (`0 bps` platform fee) **Solana Actions / Blinks v2.1.3** swap transactions.
+
+5. **Executive Risk Memo Export & Dynamic OpenGraph Previews (`/brief`, `/opengraph-image`, `/brief/opengraph-image`)**
+   - One-click institutional reporting toolbar on `/brief`: **Copy Markdown Risk Memo**, **Export CSV**, and **Print / Save PDF** (`@media print` print layout), paired with dynamic `1200×630` OpenGraph card rendering (`ImageResponse`).
 
 ---
 
 ## Screenshots
 
-### 1. Dead & Delisted Cohort Backtester (Survivor Illusion vs. Live + Dead Universe)
+### 1. Dead & Custom-Injected Cohort Backtester (Survivor Illusion vs. Live + Dead Universe)
 ![TailQuant Dead Cohort Backtester](docs/screenshots/tab1-backtester-basket.png)
 
 ### 2. Concentrated LP Risk Lab: Breach Probabilities, Toxic Alert & Shock Reality
 ![TailQuant LP Risk Lab](docs/screenshots/tab2-lp-risk-lab.png)
 
-### 3. Per-Step Jupiter Execution, Almgren-Chriss Drift Cone & 24/7 Solana RWAs
+### 3. Per-Step Jupiter Frontier & Multi-Asset Execution Depth Matrix (SOL · WIF · BONK · JUP · NVDAx)
 ![TailQuant Execution & Drift Frontier](docs/screenshots/tab3-execution-rwa.png)
 
-### 4. Whale Wallet Integrity, Historical PnL, 30d Empirical Beta & Blinks
+### 4. Whale Wallet Integrity, Anti-Spoof Quarantine, Historical PnL & Blinks
 ![TailQuant Wallet Risk & Blink](docs/screenshots/tab4-wallet-blink.png)
 
 ---
@@ -104,7 +107,7 @@ SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
 NEXT_PUBLIC_APP_URL=https://st-tailquant.vercel.app
 ```
 
-### 2. Verify Math/Security Tests, Lint & Build
+### 2. Verify Math/Security Tests (27 Vitest Specs), Lint & Build
 ```bash
 npm test
 npm run lint

@@ -6,10 +6,12 @@ import {
   Download,
   Flame,
   Play,
+  Plus,
   Search,
   ShieldAlert,
   TrendingDown,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
   EquityDrawdownChart,
@@ -17,6 +19,7 @@ import {
   type EquitySeriesPoint,
 } from '@/components/QuantCharts';
 import { QuantTooltip } from '@/components/QuantTooltip';
+import { buildBacktestTradesCsv, buildCohortSummaryCsv } from '@/lib/export-utils';
 import { fmtNum, fmtPct, fmtPrice, fmtUsd, shortAddr } from '@/lib/format';
 import { PRESET_POOLS } from '@/lib/presets';
 import type {
@@ -27,9 +30,13 @@ import type {
   StrategyBenchmarkRow,
 } from '@/lib/types';
 
+const SOLANA_B58_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
 interface BacktestApiResponse {
   mode: 'single' | 'basket';
   timeframe: string;
+  customPools?: string[];
+  skippedCustomPools?: string[];
   pool?: SolanaPoolSummary;
   result?: BacktestResult;
   benchmarks?: StrategyBenchmarkRow[];
@@ -69,6 +76,8 @@ export function BacktesterTab({
   const [searchQ, setSearchQ] = useState('');
   const [searchResults, setSearchResults] = useState<SolanaPoolSummary[]>([]);
   const [searching, setSearching] = useState(false);
+  const [customPools, setCustomPools] = useState<string[]>([]);
+  const [injectNotice, setInjectNotice] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +107,9 @@ export function BacktesterTab({
           stopLossPct: String(stopLossPct),
           stressMultiplier: String(stressMultiplier),
         });
+        if (mode === 'basket' && customPools.length > 0) {
+          qs.set('customPools', customPools.join(','));
+        }
         const res = await fetch(`/api/backtest?${qs.toString()}`);
         const json = (await res.json()) as BacktestApiResponse;
         if (!isActive()) return;
@@ -124,6 +136,7 @@ export function BacktesterTab({
       feeBps,
       stopLossPct,
       stressMultiplier,
+      customPools,
     ]
   );
 
@@ -140,12 +153,30 @@ export function BacktesterTab({
     };
   }, [runFetch]);
 
+  const injectCustomPool = (addr: string) => {
+    const clean = addr.trim();
+    if (!SOLANA_B58_RE.test(clean)) {
+      setInjectNotice('Invalid Solana base58 pool address (expected 32–44 characters).');
+      return;
+    }
+    setInjectNotice(null);
+    setCustomPools((prev) => (prev.includes(clean) ? prev : [...prev.slice(-3), clean]));
+    setSearchResults([]);
+    setSearchQ('');
+  };
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQ.trim().length < 2) return;
+    const q = searchQ.trim();
+    if (q.length < 2) return;
+    if (mode === 'basket' && SOLANA_B58_RE.test(q)) {
+      injectCustomPool(q);
+      return;
+    }
+    setInjectNotice(null);
     setSearching(true);
     try {
-      const res = await fetch(`/api/pools?q=${encodeURIComponent(searchQ.trim())}`);
+      const res = await fetch(`/api/pools?q=${encodeURIComponent(q)}`);
       const j = (await res.json()) as { results?: SolanaPoolSummary[] };
       setSearchResults(j.results || []);
     } finally {
@@ -154,48 +185,23 @@ export function BacktesterTab({
   };
 
   const exportCsv = () => {
+    if (mode === 'basket' && data?.basket) {
+      const csv = buildCohortSummaryCsv(data.basket, strategy, data.timeframe);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `tailquant-cohort-${strategy}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
     const trades =
       mode === 'single'
         ? data?.result?.trades || []
         : (data?.basket?.runs || []).flatMap((r) => r.result.trades);
     if (trades.length === 0) return;
-    const headers = [
-      'id',
-      'poolName',
-      'poolAddress',
-      'entryIso',
-      'exitIso',
-      'entryPrice',
-      'exitPrice',
-      'sizeUsd',
-      'grossPnlUsd',
-      'feeUsd',
-      'slippageUsd',
-      'netPnlUsd',
-      'netReturnPct',
-      'exitReason',
-      'barsHeld',
-    ];
-    const rows = trades.map((t) =>
-      [
-        t.id,
-        `"${(t.poolName || '').replace(/"/g, '""')}"`,
-        t.poolAddress || '',
-        t.entryIso,
-        t.exitIso,
-        t.entryPrice,
-        t.exitPrice,
-        t.sizeUsd.toFixed(2),
-        t.grossPnlUsd.toFixed(4),
-        t.feeUsd.toFixed(4),
-        t.slippageUsd.toFixed(4),
-        t.netPnlUsd.toFixed(4),
-        t.netReturnPct.toFixed(3),
-        t.exitReason,
-        t.barsHeld,
-      ].join(',')
-    );
-    const csv = [headers.join(','), ...rows].join('\n');
+    const csv = buildBacktestTradesCsv(trades);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -301,7 +307,7 @@ export function BacktesterTab({
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#172033] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40"
             >
               <Download className="h-3.5 w-3.5" />
-              Export CSV
+              {mode === 'basket' ? 'Export Cohort CSV' : 'Export CSV'}
             </button>
             <button
               type="button"
@@ -462,45 +468,110 @@ export function BacktesterTab({
             </div>
           </div>
 
-          {mode === 'single' && (
-            <form onSubmit={handleSearch} className="col-span-2 md:col-span-1">
-              <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
-                Search Pool
-              </label>
-              <div className="flex gap-1">
-                <input
-                  type="text"
-                  value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
-                  placeholder="BONK, NVDAx..."
-                  className="w-full min-w-0 rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 text-xs text-slate-200 placeholder:text-slate-600"
-                />
-                <button
-                  type="submit"
-                  disabled={searching}
-                  aria-label="Search Solana pools"
-                  className="rounded-md border border-slate-700 bg-[#172033] px-2 text-slate-300 hover:text-emerald-300"
-                >
+          <form onSubmit={handleSearch} className="col-span-2 md:col-span-1">
+            <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
+              {mode === 'basket' ? 'Inject / Search Pool' : 'Search Pool'}
+            </label>
+            <div className="flex gap-1">
+              <input
+                type="text"
+                value={searchQ}
+                onChange={(e) => {
+                  setSearchQ(e.target.value);
+                  if (injectNotice) setInjectNotice(null);
+                }}
+                placeholder={mode === 'basket' ? 'Paste pool / BONK...' : 'BONK, NVDAx...'}
+                className="w-full min-w-0 rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 text-xs text-slate-200 placeholder:text-slate-600"
+              />
+              <button
+                type="submit"
+                disabled={searching}
+                aria-label={mode === 'basket' ? 'Inject or search Solana pool' : 'Search Solana pools'}
+                className="rounded-md border border-slate-700 bg-[#172033] px-2 text-slate-300 hover:text-emerald-300"
+              >
+                {mode === 'basket' && SOLANA_B58_RE.test(searchQ.trim()) ? (
+                  <Plus className="h-3.5 w-3.5 text-cyan-400" />
+                ) : (
                   <Search className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </form>
-          )}
+                )}
+              </button>
+            </div>
+          </form>
         </div>
 
-        {searchResults.length > 0 && mode === 'single' && (
+        {mode === 'basket' && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-2.5 text-[11px]">
+            <span className="font-medium uppercase tracking-wider text-cyan-300">
+              Live Custom Pool Injection:
+            </span>
+            {PRESET_POOLS.slice(3, 6).map((p) => {
+              const active = customPools.includes(p.address);
+              return (
+                <button
+                  key={p.address}
+                  type="button"
+                  onClick={() =>
+                    active
+                      ? setCustomPools((prev) => prev.filter((x) => x !== p.address))
+                      : injectCustomPool(p.address)
+                  }
+                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 transition ${
+                    active
+                      ? 'border-cyan-500/60 bg-cyan-500/20 text-cyan-200'
+                      : 'border-slate-700 bg-[#0b101b] text-slate-300 hover:border-cyan-500/40 hover:text-cyan-300'
+                  }`}
+                >
+                  {active ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3 text-cyan-400" />}
+                  {p.pair}
+                </button>
+              );
+            })}
+            {customPools.map((addr) => (
+              <span
+                key={`pill-${addr}`}
+                className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono-num text-[10px] text-emerald-200"
+              >
+                Injected: {shortAddr(addr)}
+                <button
+                  type="button"
+                  onClick={() => setCustomPools((prev) => prev.filter((x) => x !== addr))}
+                  aria-label={`Remove injected pool ${addr}`}
+                  className="hover:text-rose-300"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+            {injectNotice && <span className="text-amber-300">{injectNotice}</span>}
+            {data?.skippedCustomPools && data.skippedCustomPools.length > 0 && (
+              <span className="text-amber-300">
+                Skipped (insufficient CoinGecko OHLCV bars):{' '}
+                {data.skippedCustomPools.map((a) => shortAddr(a)).join(', ')}
+              </span>
+            )}
+          </div>
+        )}
+
+        {searchResults.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5 border-t border-slate-800 pt-2">
-            <span className="text-[11px] text-slate-400">Search matches:</span>
+            <span className="text-[11px] text-slate-400">
+              {mode === 'basket' ? 'Click to inject into Cohort:' : 'Search matches:'}
+            </span>
             {searchResults.slice(0, 6).map((p) => (
               <button
                 key={p.address}
                 type="button"
                 onClick={() => {
-                  setPoolAddress(p.address);
-                  setSearchResults([]);
+                  if (mode === 'basket') {
+                    injectCustomPool(p.address);
+                  } else {
+                    setPoolAddress(p.address);
+                    setSearchResults([]);
+                  }
                 }}
                 className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] text-cyan-300 hover:bg-cyan-500/20"
               >
+                {mode === 'basket' ? '+ Inject ' : ''}
                 {p.name} · {p.dex} · TVL {fmtUsd(p.reserveUsd, true)}
               </button>
             ))}
@@ -789,19 +860,41 @@ export function BacktesterTab({
               </thead>
               <tbody className="divide-y divide-slate-800/70 font-mono-num">
                 {basket.runs.map((r) => (
-                  <tr key={r.poolAddress} className="hover:bg-slate-800/30">
+                  <tr
+                    key={r.poolAddress}
+                    className={`hover:bg-slate-800/30 ${
+                      r.isCustomInjected ? 'bg-cyan-500/[0.06]' : ''
+                    }`}
+                  >
                     <td className="py-2 pr-3 font-sans font-medium text-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMode('single');
-                          setPoolAddress(r.poolAddress);
-                        }}
-                        className="text-left hover:text-emerald-300"
-                      >
-                        {r.poolName}{' '}
-                        <span className="text-[10px] text-slate-500">({r.dex})</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMode('single');
+                            setPoolAddress(r.poolAddress);
+                          }}
+                          className="text-left hover:text-emerald-300"
+                        >
+                          {r.poolName}{' '}
+                          <span className="text-[10px] text-slate-500">({r.dex})</span>
+                        </button>
+                        {r.isCustomInjected && (
+                          <span className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-1.5 py-0.5 font-mono-num text-[9px] font-semibold uppercase text-cyan-300">
+                            INJECTED
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCustomPools((prev) => prev.filter((x) => x !== r.poolAddress))
+                              }
+                              aria-label={`Remove ${r.poolName}`}
+                              className="hover:text-rose-300"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2 pr-3 font-sans">
                       <span

@@ -22,6 +22,14 @@ import {
 } from './lp-math';
 import { analyzeDerivativesDivergence } from './derivatives';
 import { analyzeTradeFlow, buildExitLadder, computeExecutionSlippageBps, computeHiddenCostUsd, recommendTwapSplits } from './execution';
+import { buildExecutionDepthMatrix } from './execution-matrix';
+import {
+  buildBacktestTradesCsv,
+  buildCohortSummaryCsv,
+  buildExecutiveBriefCsv,
+  buildExecutiveBriefMarkdown,
+  escapeCsvCell,
+} from './export-utils';
 import { getUsEquitySessionStatus } from './rwa-session';
 import { fmtNum, fmtPct, fmtUsd } from './format';
 import { checkRateLimit, clampNumber, isValidBase58, resetRateLimitStore, sanitizeErrorMessage } from './security';
@@ -903,5 +911,247 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
     expect(isPhantomAirdropMark('HVsTZQBmomA6PvRbHfqFs897ApeLTdjKDE41CDNx6Pxk', 171_000_000, 0)).toBe(true);
     expect(isPhantomAirdropMark('HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr', 29_660_000, 3_471_328)).toBe(false);
     expect(isPhantomAirdropMark('So11111111111111111111111111111111111111112', 50_000_000, 0)).toBe(false);
+  });
+
+  it('v6.0 custom pool injection preserves cohort classification and increments customInjectedCount', () => {
+    const survivorBars = makeSineBars(60, 100, 10);
+    const deadBars = survivorBars.map((b, i) => ({
+      ...b,
+      open: 100 * Math.exp(-0.08 * i),
+      high: 102 * Math.exp(-0.08 * i),
+      low: 96 * Math.exp(-0.08 * i),
+      close: 98 * Math.exp(-0.08 * i),
+    }));
+    const customBars = makeSineBars(60, 42, 6);
+
+    const makePool = (address: string, name: string, reserveUsd: number, opts?: Partial<SolanaPoolSummary>): SolanaPoolSummary => ({
+      address,
+      name,
+      dex: 'raydium',
+      baseMint: address,
+      quoteMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      baseSymbol: name.split('/')[0],
+      quoteSymbol: 'USDC',
+      basePriceUsd: 1,
+      quotePriceUsd: 1,
+      reserveUsd,
+      volume24hUsd: reserveUsd * 0.6,
+      volume1hUsd: reserveUsd * 0.03,
+      priceChange24hPct: 1,
+      priceChange1hPct: 0.2,
+      buys24h: 100,
+      sells24h: 90,
+      poolCreatedAt: null,
+      feeTierBps: 25,
+      isAnomalyFlagged: false,
+      ...opts,
+    });
+
+    const basket = runBasketBacktest(
+      [
+        { pool: makePool('PoolInjectedCustom111111111111111111111111', 'WIF / USDC', 850_000, { isCustomInjected: true }), bars: customBars },
+        { pool: makePool('PoolSurvivor111111111111111111111111111111', 'SOL / USDC', 14_000_000, { category: 'bluechip' }), bars: survivorBars },
+        { pool: makePool('PoolDead1111111111111111111111111111111111', 'DEAD / USDC', 1_200, { category: 'delisted_dead', isInactiveSource: true }), bars: deadBars },
+      ],
+      {
+        strategy: 'ema_breakout',
+        capitalUsd: 10_000,
+        positionPct: 50,
+        feeBps: 25,
+        stopLossPct: 8,
+        timeframeSeconds: 86_400,
+        slippageMultiplier: 1,
+      }
+    );
+
+    expect(basket.poolCount).toBe(3);
+    expect(basket.customInjectedCount).toBe(1);
+    const injectedRun = basket.runs.find((r) => r.poolAddress.startsWith('PoolInjectedCustom'));
+    expect(injectedRun?.isCustomInjected).toBe(true);
+    expect(injectedRun?.cohortStatus).toBe('SURVIVOR');
+    expect(basket.deadDelistedCount).toBe(1);
+  });
+
+  it('v6.0 multi-asset execution depth matrix ranks deeper pools first and measures dispersion', () => {
+    const barsHourly = makeSineBars(168, 100, 3, 1796000000);
+    const makeTiers = (baseBps: number, stepBps: number) =>
+      [100, 1000, 2500, 6250, 25000].map((orderUsd, idx) => ({
+        orderUsd,
+        inputAmountUi: orderUsd,
+        expectedOutUi: orderUsd / 100,
+        jupiterOutUi: (orderUsd / 100) * (1 - (idx === 0 ? 0 : baseBps + stepBps * idx) / 10_000),
+        effectivePrice: 100,
+        referencePrice: 100,
+        slippageBps: idx === 0 ? 0 : baseBps + stepBps * idx,
+        crossVenueBasisBps: -12,
+        hiddenCostUsd: idx === 0 ? 0 : (orderUsd * (baseBps + stepBps * idx)) / 10_000,
+        jupiterPriceImpactPct: 0.1,
+        routeLabels: ['Raydium'],
+      }));
+
+    const matrix = buildExecutionDepthMatrix(
+      [
+        {
+          symbol: 'WIF',
+          name: 'dogwifhat',
+          mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+          poolAddress: 'EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx',
+          badge: 'Long-Tail Beta',
+          isRwa: false,
+          reserveUsd: 1_900_000,
+          poolVolume24hUsd: 2_500_000,
+          referencePriceUsd: 0.12,
+          crossVenueBasisBps: -25,
+          points: makeTiers(20, 40),
+          barsHourly,
+        },
+        {
+          symbol: 'SOL',
+          name: 'Wrapped SOL',
+          mint: 'So11111111111111111111111111111111111111112',
+          poolAddress: 'Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE',
+          badge: 'Blue-Chip',
+          isRwa: false,
+          reserveUsd: 15_000_000,
+          poolVolume24hUsd: 40_000_000,
+          referencePriceUsd: 62.5,
+          crossVenueBasisBps: -15,
+          points: makeTiers(0.2, 0.3),
+          barsHourly,
+        },
+        {
+          symbol: 'NVDAx',
+          name: 'NVIDIA xStock',
+          mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
+          poolAddress: '49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6',
+          badge: 'Tokenized Equity',
+          isRwa: true,
+          reserveUsd: 700_000,
+          poolVolume24hUsd: 900_000,
+          referencePriceUsd: 134,
+          crossVenueBasisBps: -18,
+          points: makeTiers(8, 12),
+          barsHourly,
+        },
+      ],
+      25_000,
+      'buy'
+    );
+
+    expect(matrix.rows.length).toBe(3);
+    expect(matrix.bestSymbol).toBe('SOL');
+    expect(matrix.worstSymbol).toBe('WIF');
+    expect(matrix.rows[0].rank).toBe(1);
+    expect(matrix.rows[0].fillabilityTier).toBe('INSTITUTIONAL_DEEP');
+    expect(matrix.rows[2].rank).toBe(3);
+    expect(matrix.rows[2].fillabilityTier).toBe('THIN_TAIL');
+    expect(matrix.dispersionBps).toBeGreaterThan(100);
+    expect(matrix.rows[2].savingsUsd).toBeGreaterThan(0);
+    expect(matrix.rows.find((r) => r.symbol === 'NVDAx')?.isRwa).toBe(true);
+  });
+
+  it('v6.0 CSV escaping preserves numeric signs, prevents formula injection, and serializes cohort runs', () => {
+    expect(escapeCsvCell('=CMD("calc")')).toBe('"\'=CMD(""calc"")"');
+    expect(escapeCsvCell('=SUM(A1)')).toBe("'=SUM(A1)");
+    expect(escapeCsvCell('SOL, USDC')).toBe('"SOL, USDC"');
+    expect(escapeCsvCell(-1.25)).toBe('-1.25');
+
+    const bars = makeSineBars(45, 50, 5);
+    const basket = runBasketBacktest(
+      [
+        {
+          pool: {
+            address: 'PoolInjected111111111111111111111111111111',
+            name: 'PUMP / SOL',
+            dex: 'raydium',
+            baseMint: 'A',
+            quoteMint: 'B',
+            baseSymbol: 'PUMP',
+            quoteSymbol: 'SOL',
+            basePriceUsd: 0.1,
+            quotePriceUsd: 62,
+            reserveUsd: 500_000,
+            volume24hUsd: 250_000,
+            volume1hUsd: 12_000,
+            priceChange24hPct: 2,
+            priceChange1hPct: 0.5,
+            buys24h: 50,
+            sells24h: 45,
+            poolCreatedAt: null,
+            feeTierBps: 25,
+            isAnomalyFlagged: false,
+            isCustomInjected: true,
+          },
+          bars,
+        },
+      ],
+      {
+        strategy: 'ema_breakout',
+        capitalUsd: 10_000,
+        positionPct: 50,
+        feeBps: 25,
+        stopLossPct: 8,
+      }
+    );
+
+    const cohortCsv = buildCohortSummaryCsv(basket, 'ema_breakout', '1d (90d)');
+    expect(cohortCsv).toContain('customInjected');
+    expect(cohortCsv).toContain('PUMP / SOL');
+    expect(cohortCsv).toContain(',true,');
+    expect(cohortCsv).not.toContain('-0.00');
+
+    const tradesCsv = buildBacktestTradesCsv(basket.runs[0].result.trades);
+    expect(tradesCsv.split('\n')[0]).toContain('grossPnlUsd,feeUsd,slippageUsd,netPnlUsd');
+  });
+
+  it('v6.0 executive brief markdown and CSV exports include CoinGecko attribution and all 4 proofs', () => {
+    const sample = {
+      generatedAtIso: '2026-12-09T16:30:00.000Z',
+      slot: 479_500_000,
+      lp: {
+        symbol: 'JUP',
+        poolName: 'JUP / SOL',
+        dailyVolPct: 4.1,
+        effectiveAprPct: 192.4,
+        outOfRangeProbPct: 82.0,
+        rebalanceDragPct: 2.8,
+        crash40NetUsd: 6240,
+        crash40PnlUsd: -3760,
+      },
+      wallet: {
+        report: {
+          address: 'AW4jYyLFbstpitrYET5o5KMfvHcXGAJG5ZrEkUaUtyyK',
+          solBalance: 114.77,
+          totalValueUsd: 7200,
+          trueExitValueUsd: 7198,
+          estimatedExitHaircutUsd: 2,
+          pricedTokenCount: 20,
+          unpricedTokenCount: 5,
+          spoofFilteredCount: 1,
+          spoofFilteredPhantomUsd: 171_056_254,
+          hhiIndex: 9948,
+          portfolioBetaVsSol: 1.0,
+          measuredBetaCoveragePct: 99.8,
+          concentrationRegime: 'CRITICAL' as const,
+          buckets: { solPct: 99.7, stablePct: 0.1, rwaPct: 0, longTailPct: 0.2 },
+          thinExitCount: 3,
+          holdings: [],
+        },
+        pnl: null,
+      },
+    };
+
+    const md = buildExecutiveBriefMarkdown(sample);
+    expect(md).toContain('# TailQuant v6.0 — Executive Quantitative Risk Memo');
+    expect(md).toContain('Data provided by CoinGecko API');
+    expect(md).toContain('Proof 1');
+    expect(md).toContain('Proof 2');
+    expect(md).toContain('Proof 3');
+    expect(md).toContain('Proof 4');
+    expect(md).toContain('Excluded 1 phantom mark(s)');
+
+    const briefCsv = buildExecutiveBriefCsv(sample);
+    expect(briefCsv).toContain('proof2_lp,crash40InstantPnlUsd,-3760.00');
+    expect(briefCsv).toContain('proof4_wallet,solBalance,114.7700');
   });
 });

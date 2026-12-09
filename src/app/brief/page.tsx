@@ -8,16 +8,27 @@ import {
   ArrowRight,
   BookOpen,
   Building2,
+  Check,
+  Copy,
+  Download,
   Layers,
+  Printer,
   ShieldCheck,
   SlidersHorizontal,
   TrendingDown,
   Wallet,
 } from 'lucide-react';
+import {
+  buildExecutiveBriefCsv,
+  buildExecutiveBriefMarkdown,
+  type BriefExportInput,
+} from '@/lib/export-utils';
 import { fmtNum, fmtPct, fmtUsd } from '@/lib/format';
+import { simulateLpScenario } from '@/lib/lp-math';
 import { getUsEquitySessionStatus } from '@/lib/rwa-session';
 import type {
   BasketBacktestResult,
+  ExecutionDepthMatrixResult,
   LpPoolEvaluation,
   TokenizedStockRow,
   WalletHistoricalPnlSummary,
@@ -28,6 +39,7 @@ interface BriefData {
   basket?: BasketBacktestResult;
   lp?: {
     volPct: number;
+    dailyVolPct: number;
     topEval?: LpPoolEvaluation;
   };
   exec?: {
@@ -39,6 +51,7 @@ interface BriefData {
     replayWinPct: number | null;
     rwaLiveCount: number;
     topRwa?: TokenizedStockRow;
+    matrix?: ExecutionDepthMatrixResult;
   };
   wallet?: {
     report: WalletRiskReport;
@@ -51,13 +64,14 @@ export default function ExecutiveRiskBriefPage() {
   const [data, setData] = useState<BriefData>({});
   const [loading, setLoading] = useState(true);
   const [loadedAtMs, setLoadedAtMs] = useState<number>(0);
+  const [copiedMemo, setCopiedMemo] = useState(false);
   const equitySession = getUsEquitySessionStatus(loadedAtMs > 0 ? new Date(loadedAtMs) : undefined);
 
   useEffect(() => {
     let active = true;
     const loadAll = async () => {
       try {
-        const [healthRes, btRes, lpRes, exRes, walRes] = await Promise.allSettled([
+        const [healthRes, btRes, lpRes, exRes, walRes, matrixRes] = await Promise.allSettled([
           fetch('/api/health').then((r) => r.json()),
           fetch('/api/backtest?mode=basket&timeframe=day&strategy=ema_breakout&stressMultiplier=2').then(
             (r) => r.json()
@@ -69,6 +83,7 @@ export default function ExecutiveRiskBriefPage() {
           fetch('/api/wallet?address=AW4jYyLFbstpitrYET5o5KMfvHcXGAJG5ZrEkUaUtyyK').then((r) =>
             r.json()
           ),
+          fetch('/api/execution/matrix?sizeUsd=25000&direction=buy').then((r) => r.json()),
         ]);
 
         if (!active) return;
@@ -83,6 +98,7 @@ export default function ExecutiveRiskBriefPage() {
           const evs = lpRes.value.evaluations as LpPoolEvaluation[];
           next.lp = {
             volPct: lpRes.value?.volatility?.annualizedVolPct ?? 0,
+            dailyVolPct: lpRes.value?.volatility?.dailyVolPct ?? 0,
             topEval: evs.find((e) => !e.isAnomalyFlagged) || evs[0],
           };
         }
@@ -107,6 +123,10 @@ export default function ExecutiveRiskBriefPage() {
             replayWinPct: r10?.historicalReplayWinRatePct ?? null,
             rwaLiveCount: liveRwas.length,
             topRwa: liveRwas[0],
+            matrix:
+              matrixRes.status === 'fulfilled' && matrixRes.value?.matrix
+                ? (matrixRes.value.matrix as ExecutionDepthMatrixResult)
+                : undefined,
           };
         }
         if (walRes.status === 'fulfilled' && walRes.value?.report) {
@@ -128,8 +148,65 @@ export default function ExecutiveRiskBriefPage() {
     };
   }, []);
 
+  const buildExportPayload = (): BriefExportInput => {
+    const topEval = data.lp?.topEval;
+    const crash40 = topEval
+      ? simulateLpScenario({
+          capitalUsd: 10_000,
+          shockPct: -40,
+          lowerRatio: 0.85,
+          upperRatio: 1.2,
+          fullRangeFeeAprPct: topEval.fullRangeFeeAprPct,
+          effectiveRangeFeeAprPct: topEval.effectiveRangeFeeAprPct,
+          horizonDays: 30,
+        })
+      : null;
+
+    return {
+      generatedAtIso: new Date(loadedAtMs || Date.now()).toISOString(),
+      slot: data.slot ?? undefined,
+      basket: data.basket,
+      lp: topEval
+        ? {
+            symbol: 'JUP',
+            poolName: topEval.poolName,
+            dailyVolPct: data.lp?.dailyVolPct ?? 0,
+            effectiveAprPct: topEval.effectiveRangeFeeAprPct,
+            outOfRangeProbPct: topEval.outOfRangeProbPct,
+            rebalanceDragPct: topEval.rebalanceDragPct,
+            crash40NetUsd: crash40?.clmmValueUsd ?? 0,
+            crash40PnlUsd: crash40?.clmmPnlUsd ?? 0,
+          }
+        : undefined,
+      exec: data.exec,
+      wallet: data.wallet,
+    };
+  };
+
+  const handleCopyMarkdown = async () => {
+    const md = buildExecutiveBriefMarkdown(buildExportPayload());
+    try {
+      await navigator.clipboard?.writeText(md);
+      setCopiedMemo(true);
+      setTimeout(() => setCopiedMemo(false), 2000);
+    } catch {
+      // Clipboard blocked in restricted headless contexts
+    }
+  };
+
+  const handleExportCsv = () => {
+    const csv = buildExecutiveBriefCsv(buildExportPayload());
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'tailquant-executive-risk-memo.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-200">
+    <div className="print-surface min-h-screen bg-[#090d16] text-slate-200">
       <div className="mx-auto max-w-5xl px-4 py-8">
         {/* Header */}
         <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
@@ -140,7 +217,7 @@ export default function ExecutiveRiskBriefPage() {
               </div>
               <div>
                 <h1 className="text-xl font-bold tracking-tight text-white">
-                  TailQuant v5.0 — 60-Second Executive Risk Memo
+                  TailQuant v6.0 — 60-Second Executive Risk Memo
                 </h1>
                 <p className="text-xs text-slate-400">
                   &ldquo;The numbers must be right and the risk visible.&rdquo; · 4 Live Institutional Proofs
@@ -148,12 +225,39 @@ export default function ExecutiveRiskBriefPage() {
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
             {data.slot && (
               <span className="rounded border border-slate-700 bg-[#111827] px-2.5 py-1 font-mono-num text-[11px] text-emerald-300">
                 Solana Slot #{data.slot.toLocaleString()}
               </span>
             )}
+            <button
+              type="button"
+              onClick={handleCopyMarkdown}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40"
+            >
+              {copiedMemo ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedMemo ? 'Copied Memo' : 'Copy Markdown'}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 disabled:opacity-40"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#111827] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-40"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Print / PDF
+            </button>
             <Link
               href="/methodology"
               className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20"
@@ -393,7 +497,7 @@ export default function ExecutiveRiskBriefPage() {
                 </span>
               </div>
               <span className="font-mono-num text-[11px] text-slate-500">
-                23/23 Quantitative Invariants Unit-Tested (<code className="text-slate-400">npm test</code>)
+                27/27 Quantitative Invariants Unit-Tested (<code className="text-slate-400">npm test</code>)
               </span>
             </footer>
           </div>

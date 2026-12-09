@@ -37,6 +37,17 @@ export async function GET(req: NextRequest) {
     if (mode === 'single' && !isValidBase58(rawPool)) {
       return NextResponse.json({ error: 'Invalid base58 pool address' }, { status: 400 });
     }
+    const rawCustomPools = (sp.get('customPools') || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 4);
+    for (const cp of rawCustomPools) {
+      if (!isValidBase58(cp)) {
+        return NextResponse.json({ error: `Invalid custom base58 pool address: ${cp}` }, { status: 400 });
+      }
+    }
+    const customPoolAddresses = Array.from(new Set(rawCustomPools));
     const strategy = parseStrategy(sp.get('strategy'));
     const rawTf = sp.get('timeframe');
     const timeframe: 'day' | 'hour' | 'minute' =
@@ -66,9 +77,41 @@ export async function GET(req: NextRequest) {
         })),
       ]);
 
-      // Construct Unbiased Cohort: 4 healthy surviving bluechips/active pools + 4 CoinGecko delisted/collapsed tokens
-      const liveCandidates: Array<{ pool: SolanaPoolSummary; targetBucket: string }> = [];
+      // Construct Unbiased Cohort: Custom Injected Pools (if any) + 4 healthy bluechips/trending + 4 delisted/collapsed
+      const entries: Array<{ pool: SolanaPoolSummary; bars: OhlcvBar[] }> = [];
       const seen = new Set<string>();
+      const skippedCustomPools: string[] = [];
+
+      if (customPoolAddresses.length > 0) {
+        const customSettled = await Promise.allSettled(
+          customPoolAddresses.map(async (addr) => {
+            const [detailRes, primaryOhlcv] = await Promise.all([
+              getPoolDetails(addr),
+              getPoolOhlcv(addr, timeframe, aggregate, limit),
+            ]);
+            const barsRes =
+              primaryOhlcv.data.length >= 12
+                ? primaryOhlcv
+                : await getPoolOhlcv(addr, 'minute', 5, 144);
+            return {
+              pool: { ...detailRes.data, isCustomInjected: true } as SolanaPoolSummary,
+              bars: barsRes.data,
+            };
+          })
+        );
+        for (let i = 0; i < customPoolAddresses.length; i++) {
+          const addr = customPoolAddresses[i];
+          const res = customSettled[i];
+          if (res.status === 'fulfilled' && res.value.bars.length >= 6) {
+            seen.add(res.value.pool.address);
+            entries.push({ pool: res.value.pool, bars: res.value.bars });
+          } else {
+            skippedCustomPools.push(addr);
+          }
+        }
+      }
+
+      const liveCandidates: Array<{ pool: SolanaPoolSummary; targetBucket: string }> = [];
       const pushUnique = (list: SolanaPoolSummary[], maxCount: number, targetBucket: string) => {
         let added = 0;
         for (const p of list) {
@@ -95,7 +138,6 @@ export async function GET(req: NextRequest) {
         })
       );
 
-      const entries: Array<{ pool: SolanaPoolSummary; bars: OhlcvBar[] }> = [];
       const bucketCount: Record<string, number> = { bluechip: 0, trending: 0 };
       const maxPerBucket: Record<string, number> = { bluechip: 3, trending: 1 };
       for (let i = 0; i < liveCandidates.length; i++) {
@@ -139,6 +181,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         mode: 'basket',
         timeframe: timeframeLabel,
+        customPools: customPoolAddresses,
+        skippedCustomPools,
         basket,
         provenance: {
           source: 'CoinGecko Analyst API (Live + Dead/Inactive Historical Source)',

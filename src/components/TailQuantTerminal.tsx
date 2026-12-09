@@ -105,11 +105,11 @@ export function TailQuantTerminal() {
                       TailQuant
                     </h1>
                     <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold uppercase text-emerald-300">
-                      v5.0
+                      v6.0
                     </span>
                   </div>
                   <p className="hidden truncate text-[11px] text-slate-400 xl:block">
-                    Dead Cohort · CLMM Breach · Per-Step Jupiter · Wallet PnL
+                    Custom Cohort · CLMM Breach · Depth Matrix · Anti-Spoof
                   </p>
                 </div>
               </div>
