@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { runBacktest, runBasketBacktest } from '@/lib/backtest';
+import { compareAllStrategies, runBacktest, runBasketBacktest } from '@/lib/backtest';
 import {
   getPoolDetails,
   getPoolOhlcv,
@@ -19,15 +19,21 @@ export async function GET(req: NextRequest) {
     const mode = sp.get('mode') === 'basket' ? 'basket' : 'single';
     const pool = sp.get('pool') || PRESET_POOLS[0].address;
     const strategy = parseStrategy(sp.get('strategy'));
-    const timeframe = sp.get('timeframe') === 'minute' ? 'minute' : 'hour';
+    const rawTf = sp.get('timeframe');
+    const timeframe: 'day' | 'hour' | 'minute' =
+      rawTf === 'day' ? 'day' : rawTf === 'minute' ? 'minute' : 'hour';
     const aggregate = timeframe === 'minute' ? 15 : 1;
-    const limit = timeframe === 'minute' ? 96 : 168;
-    const timeframeSeconds = timeframe === 'minute' ? 900 : 3600;
+    const limit = timeframe === 'day' ? 90 : timeframe === 'minute' ? 96 : 168;
+    const timeframeSeconds =
+      timeframe === 'day' ? 86400 : timeframe === 'minute' ? 900 : 3600;
+    const timeframeLabel =
+      timeframe === 'day' ? '1d (90d)' : timeframe === 'minute' ? '15m (24h)' : '1h (7d)';
 
     const capitalUsd = Math.min(10_000_000, Math.max(100, Number(sp.get('capitalUsd') || 10_000)));
     const positionPct = Math.min(100, Math.max(5, Number(sp.get('positionPct') || 50)));
     const feeBps = Math.min(500, Math.max(0, Number(sp.get('feeBps') || 25)));
     const stopLossPct = Math.min(80, Math.max(1, Number(sp.get('stopLossPct') || 8)));
+    const slippageMultiplier = Math.min(5, Math.max(1, Number(sp.get('stressMultiplier') || 1)));
 
     if (mode === 'basket') {
       const discovery = await getSolanaPoolsDiscovery();
@@ -82,11 +88,12 @@ export async function GET(req: NextRequest) {
         feeBps,
         stopLossPct,
         timeframeSeconds,
+        slippageMultiplier,
       });
 
       return NextResponse.json({
         mode: 'basket',
-        timeframe: timeframe === 'minute' ? '15m (24h)' : '1h (7d)',
+        timeframe: timeframeLabel,
         basket,
         provenance: {
           source: 'CoinGecko Analyst API',
@@ -123,13 +130,25 @@ export async function GET(req: NextRequest) {
       stopLossPct,
       poolReserveUsd: poolInfo.reserveUsd,
       timeframeSeconds,
+      slippageMultiplier,
+    });
+
+    const benchmarks = compareAllStrategies(poolInfo.address, poolInfo.name, bars, {
+      capitalUsd,
+      positionPct,
+      feeBps: effectiveFeeBps,
+      stopLossPct,
+      poolReserveUsd: poolInfo.reserveUsd,
+      timeframeSeconds,
+      slippageMultiplier,
     });
 
     return NextResponse.json({
       mode: 'single',
-      timeframe: timeframe === 'minute' ? '15m (24h)' : '1h (7d)',
+      timeframe: timeframeLabel,
       pool: poolInfo,
       result,
+      benchmarks,
       provenance: {
         source: 'CoinGecko Analyst API',
         endpoints: [

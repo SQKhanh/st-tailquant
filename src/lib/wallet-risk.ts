@@ -1,4 +1,9 @@
-import type { WalletHoldingRisk, WalletRiskReport } from './types';
+import type {
+  OhlcvBar,
+  WalletHoldingRisk,
+  WalletRiskReport,
+  WalletStressScenario,
+} from './types';
 
 const STABLE_MINTS = new Set([
   'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
@@ -27,6 +32,63 @@ export function classifyHoldingBucket(mint: string, symbol: string): WalletHoldi
   if (STABLE_MINTS.has(mint)) return 'STABLE';
   if (RWA_MINTS.has(mint) || /xstock|bstock/i.test(symbol)) return 'RWA';
   return 'LONG_TAIL';
+}
+
+/**
+ * Empirical OLS Beta vs SOL computed from aligned daily CoinGecko OHLCV log returns:
+ * beta_i = Cov(r_i, r_SOL) / Var(r_SOL)
+ */
+export function computeEmpiricalBeta(
+  tokenBars: OhlcvBar[],
+  solBars: OhlcvBar[]
+): { beta: number; sampleDays: number } | null {
+  if (tokenBars.length < 7 || solBars.length < 7) return null;
+
+  const toDayReturnMap = (bars: OhlcvBar[]) => {
+    const sorted = [...bars].sort((a, b) => a.timestamp - b.timestamp);
+    const map = new Map<number, number>();
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i].close > 0 && sorted[i - 1].close > 0) {
+        const dayKey = Math.floor(sorted[i].timestamp / 86400);
+        map.set(dayKey, Math.log(sorted[i].close / sorted[i - 1].close));
+      }
+    }
+    return map;
+  };
+
+  const rTokMap = toDayReturnMap(tokenBars);
+  const rSolMap = toDayReturnMap(solBars);
+
+  const pairedTok: number[] = [];
+  const pairedSol: number[] = [];
+  for (const [day, rt] of rTokMap.entries()) {
+    const rs = rSolMap.get(day);
+    if (rs !== undefined && Number.isFinite(rt) && Number.isFinite(rs)) {
+      pairedTok.push(rt);
+      pairedSol.push(rs);
+    }
+  }
+
+  if (pairedTok.length < 6) return null;
+
+  const meanTok = pairedTok.reduce((a, b) => a + b, 0) / pairedTok.length;
+  const meanSol = pairedSol.reduce((a, b) => a + b, 0) / pairedSol.length;
+
+  let cov = 0;
+  let varSol = 0;
+  for (let i = 0; i < pairedTok.length; i++) {
+    const dt = pairedTok[i] - meanTok;
+    const ds = pairedSol[i] - meanSol;
+    cov += dt * ds;
+    varSol += ds * ds;
+  }
+
+  if (varSol <= 1e-10) return null;
+  const rawBeta = cov / varSol;
+  return {
+    beta: Math.min(4.0, Math.max(-2.0, rawBeta)),
+    sampleDays: pairedTok.length,
+  };
 }
 
 /**
@@ -64,6 +126,7 @@ export function buildWalletRiskReport(
     poolReserveUsd: number | null;
     mintAuthorityActive: boolean | null;
     freezeAuthorityActive: boolean | null;
+    measuredBeta?: number | null;
   }>
 ): WalletRiskReport {
   const enriched = rawHoldings
@@ -85,11 +148,32 @@ export function buildWalletRiskReport(
   let rwaVal = 0;
   let longTailVal = 0;
   let thinExitCount = 0;
+  let portfolioBetaVsSol = 0;
+  let measuredWeightPct = 0;
 
   const holdings: WalletHoldingRisk[] = enriched.slice(0, 40).map((h) => {
     const weightPct = totalValueUsd > 0 ? (h.valueUsd / totalValueUsd) * 100 : 0;
     const bucket = classifyHoldingBucket(h.mint, h.symbol);
+
+    let betaVsSol = 1.0;
+    let betaSource: WalletHoldingRisk['betaSource'] = 'structural';
+    if (bucket === 'STABLE') {
+      betaVsSol = 0;
+      betaSource = 'structural';
+    } else if (bucket === 'SOL') {
+      betaVsSol = 1.0;
+      betaSource = 'structural';
+    } else if (typeof h.measuredBeta === 'number' && Number.isFinite(h.measuredBeta)) {
+      betaVsSol = h.measuredBeta;
+      betaSource = '30d_ohlcv';
+    } else {
+      betaVsSol = bucket === 'RWA' ? 0.35 : 1.45;
+      betaSource = 'fallback';
+    }
+
     if (h.valueUsd > 0) {
+      portfolioBetaVsSol += (weightPct / 100) * betaVsSol;
+      if (betaSource !== 'fallback') measuredWeightPct += weightPct;
       if (bucket === 'SOL') solVal += h.valueUsd;
       else if (bucket === 'STABLE') stableVal += h.valueUsd;
       else if (bucket === 'RWA') rwaVal += h.valueUsd;
@@ -128,6 +212,8 @@ export function buildWalletRiskReport(
       valueUsd: h.valueUsd,
       weightPct,
       bucket,
+      betaVsSol,
+      betaSource,
       poolReserveUsd: h.poolReserveUsd,
       exitImpactPct,
       liquidityFlag,
@@ -145,6 +231,8 @@ export function buildWalletRiskReport(
     pricedTokenCount: priced.length,
     unpricedTokenCount: unpricedCount,
     hhiIndex,
+    portfolioBetaVsSol,
+    measuredBetaCoveragePct: Math.min(100, measuredWeightPct),
     concentrationRegime,
     buckets: {
       solPct: totalValueUsd > 0 ? (solVal / denom) * 100 : 0,
@@ -155,4 +243,63 @@ export function buildWalletRiskReport(
     thinExitCount,
     holdings,
   };
+}
+
+/**
+ * Beta-scaled SOL shock scenarios: holding shock = clamp(beta_i * solShock, -0.96, +1.5)
+ * combined with pool-reserve exit slippage haircut on thin positions.
+ */
+export function computeWalletStressScenarios(report: WalletRiskReport): WalletStressScenario[] {
+  const presets = [
+    {
+      id: 'sol_30',
+      label: 'Beta-Scaled SOL -30% Shock',
+      description: 'Each asset scales by measured 30d Beta vs SOL; stables stay 1:1 cash',
+      solShock: -0.3,
+      slipMult: 1.0,
+    },
+    {
+      id: 'liquidity_freeze',
+      label: 'SOL -25% + 2x Liquidity Freeze',
+      description: 'Beta-adjusted drawdown plus 2x forced liquidation exit haircut on DEX TVL',
+      solShock: -0.25,
+      slipMult: 2.0,
+    },
+    {
+      id: 'sol_50',
+      label: 'Severe Tail Stress (SOL -50%)',
+      description: 'Extreme 50% SOL capitulation scaled by empirical holding Betas',
+      solShock: -0.5,
+      slipMult: 1.5,
+    },
+  ] as const;
+
+  const baseUsd = Math.max(0, report.totalValueUsd);
+  return presets.map((sc) => {
+    let postShockUsd = 0;
+    let thinExitHaircutUsd = 0;
+    for (const h of report.holdings) {
+      if (h.valueUsd <= 0) continue;
+      const shock = h.bucket === 'STABLE' ? 0 : Math.max(-0.96, sc.solShock * Math.max(0, h.betaVsSol));
+      const shockedVal = h.valueUsd * (1 + shock);
+      let exitHaircut = 0;
+      if (h.bucket !== 'STABLE' && h.exitImpactPct && h.exitImpactPct > 0.2) {
+        const haircutFrac = Math.min(0.6, (h.exitImpactPct / 100) * sc.slipMult);
+        exitHaircut = shockedVal * haircutFrac;
+      }
+      thinExitHaircutUsd += exitHaircut;
+      postShockUsd += Math.max(0, shockedVal - exitHaircut);
+    }
+    const drawdownUsd = Math.max(0, baseUsd - postShockUsd);
+    const drawdownPct = baseUsd > 0 ? (drawdownUsd / baseUsd) * 100 : 0;
+    return {
+      id: sc.id,
+      label: sc.label,
+      description: sc.description,
+      postShockUsd,
+      drawdownUsd,
+      drawdownPct,
+      thinExitHaircutUsd,
+    };
+  });
 }

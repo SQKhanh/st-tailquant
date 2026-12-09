@@ -1,11 +1,17 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, ArrowLeftRight, Building2, Split } from 'lucide-react';
+import { Activity, ArrowLeftRight, ArrowRight, Building2, Radio, Split } from 'lucide-react';
 import { SlippageCurveChart } from '@/components/QuantCharts';
 import { fmtPct, fmtPrice, fmtUsd, shortAddr } from '@/lib/format';
 import { PRESET_TOKENS } from '@/lib/presets';
-import type { SlippageTierPoint, TokenizedStockRow, TradeFlowSummary } from '@/lib/types';
+import type { ExitLadderRow } from '@/lib/execution';
+import type {
+  DerivativesDivergenceReport,
+  SlippageTierPoint,
+  TokenizedStockRow,
+  TradeFlowSummary,
+} from '@/lib/types';
 
 interface ExecutionApiResponse {
   mint: string;
@@ -21,41 +27,73 @@ interface ExecutionApiResponse {
     recommendedSliceUsd: number;
     estimatedSavedUsd: number;
   };
+  exitLadder?: ExitLadderRow[];
   tradeFlow: TradeFlowSummary;
+  derivatives?: DerivativesDivergenceReport;
   tokenizedStocks: TokenizedStockRow[];
   provenance?: { sources: string[]; cached: boolean; ageSeconds: number };
   error?: string;
 }
 
-export function ExecutionTab() {
-  const [selectedMint, setSelectedMint] = useState(PRESET_TOKENS[0].mint);
-  const [selectedPool, setSelectedPool] = useState(PRESET_TOKENS[0].defaultPool);
+export function ExecutionTab({
+  selectedMintOverride,
+  selectedPoolOverride,
+  onJumpToBacktest,
+}: {
+  selectedMintOverride?: string | null;
+  selectedPoolOverride?: string | null;
+  onJumpToBacktest?: (poolAddress: string) => void;
+}) {
+  const [selectedMint, setSelectedMint] = useState(
+    selectedMintOverride || PRESET_TOKENS[0].mint
+  );
+  const [selectedPool, setSelectedPool] = useState(
+    selectedPoolOverride || PRESET_TOKENS[0].defaultPool
+  );
   const [direction, setDirection] = useState<'buy' | 'sell'>('buy');
+  const [customOrderInput, setCustomOrderInput] = useState('');
+  const [customOrderUsd, setCustomOrderUsd] = useState<number>(0);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<ExecutionApiResponse | null>(null);
 
-  const loadExecution = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const qs = new URLSearchParams({
-        mint: selectedMint,
-        pool: selectedPool,
-        direction,
-      });
-      const res = await fetch(`/api/execution?${qs.toString()}`, { signal });
-      const json = (await res.json()) as ExecutionApiResponse;
-      if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
-      setData(json);
-      setError(null);
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') {
-        setError(e instanceof Error ? e.message : 'Execution audit failed');
-      }
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (selectedMintOverride && selectedPoolOverride) {
+      const t = setTimeout(() => {
+        setSelectedMint(selectedMintOverride);
+        setSelectedPool(selectedPoolOverride);
+      }, 0);
+      return () => clearTimeout(t);
     }
-  }, [selectedMint, selectedPool, direction]);
+  }, [selectedMintOverride, selectedPoolOverride]);
+
+  const loadExecution = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const qs = new URLSearchParams({
+          mint: selectedMint,
+          pool: selectedPool,
+          direction,
+        });
+        if (customOrderUsd >= 10) {
+          qs.set('customOrderUsd', String(customOrderUsd));
+        }
+        const res = await fetch(`/api/execution?${qs.toString()}`, { signal });
+        const json = (await res.json()) as ExecutionApiResponse;
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        setData(json);
+        setError(null);
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') {
+          setError(e instanceof Error ? e.message : 'Execution audit failed');
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [selectedMint, selectedPool, direction, customOrderUsd]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,6 +106,16 @@ export function ExecutionTab() {
       controller.abort();
     };
   }, [loadExecution]);
+
+  const deriv = data?.derivatives;
+  const derivBadgeColor =
+    deriv?.regime === 'CROWDED_LONG'
+      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+      : deriv?.regime === 'CROWDED_SHORT'
+        ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+        : deriv?.regime === 'BASIS_DISLOCATION'
+          ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
+          : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
 
   return (
     <div className="space-y-4">
@@ -95,7 +143,32 @@ export function ExecutionTab() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const val = Number(customOrderInput);
+              if (Number.isFinite(val) && val >= 10) setCustomOrderUsd(val);
+            }}
+            className="flex items-center gap-1"
+          >
+            <input
+              type="number"
+              min={10}
+              max={500000}
+              value={customOrderInput}
+              onChange={(e) => setCustomOrderInput(e.target.value)}
+              placeholder="Custom $..."
+              className="w-24 rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-600"
+            />
+            <button
+              type="submit"
+              className="rounded-md border border-slate-700 bg-[#172033] px-2.5 py-1.5 text-xs text-cyan-300 hover:border-cyan-500/50"
+            >
+              Stress Size
+            </button>
+          </form>
+
           <button
             type="button"
             onClick={() => setDirection((d) => (d === 'buy' ? 'sell' : 'buy'))}
@@ -127,11 +200,11 @@ export function ExecutionTab() {
       {data && (
         <>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <div className="lg:col-span-2">
+            <div className="min-w-0 lg:col-span-2">
               <SlippageCurveChart tiers={data.slippageCurve} />
             </div>
 
-            <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#111827] p-4">
+            <div className="flex min-w-0 flex-col justify-between rounded-xl border border-slate-800 bg-[#111827] p-4">
               <div>
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
@@ -145,7 +218,9 @@ export function ExecutionTab() {
 
                 <div className="mt-3 grid grid-cols-2 gap-2.5">
                   <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
-                    <div className="text-[10px] uppercase text-slate-400">TWAP Split ($25K)</div>
+                    <div className="text-[10px] uppercase text-slate-400">
+                      TWAP Split ({fmtUsd(data.slippageCurve[data.slippageCurve.length - 1]?.orderUsd || 25_000, true)})
+                    </div>
                     <div className="mt-0.5 font-mono-num text-lg font-semibold text-emerald-400">
                       {data.twapRecommendation.optimalSlices}{' '}
                       {data.twapRecommendation.optimalSlices === 1 ? 'clip' : 'clips'}
@@ -198,6 +273,160 @@ export function ExecutionTab() {
               </div>
             </div>
           </div>
+
+          {/* Stairwell Exit Ladder Liquidation Simulator */}
+          {data.exitLadder && data.exitLadder.length > 0 && (
+            <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                  Exit Ladder Liquidation Simulator (1-Clip vs Split TWAP Cost on Live Jupiter Depth)
+                </h3>
+                <span className="text-[11px] text-slate-400">
+                  Interpolated across live Jupiter v1 quotes
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {data.exitLadder.map((row) => (
+                  <div key={row.clips} className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+                    <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
+                      <span>{row.label}</span>
+                      <span className="font-mono-num text-amber-400">
+                        {row.estimatedSlippageBps.toFixed(1)} bps
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-baseline justify-between font-mono-num text-xs">
+                      <span className="text-rose-400">
+                        Slip Cost: {fmtUsd(row.totalSlippageCostUsd)}
+                      </span>
+                      <span className="text-emerald-400">
+                        {row.savingsVsSingleClipUsd > 0
+                          ? `Saves ${fmtUsd(row.savingsVsSingleClipUsd)}`
+                          : 'Baseline 1-shot'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Global Perp Funding & Solana DEX Spot-Basis Monitor */}
+          {deriv && deriv.venueCount > 0 && (
+            <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Radio className="h-4 w-4 text-cyan-400" />
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                    Perpetual Funding, OI &amp; Solana DEX Spot-Basis Monitor ({deriv.baseSymbol}
+                    {deriv.isSolanaBenchmark && deriv.requestedSymbol
+                      ? ` Benchmark — ${deriv.requestedSymbol} not in Top-100 Global OI`
+                      : ''}
+                    )
+                  </h3>
+                  <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${derivBadgeColor}`}>
+                    {deriv.regime}
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-400">
+                  Source: CoinGecko `/derivatives` vs Solana DEX Spot ({fmtPrice(deriv.solanaDexSpotUsd)})
+                </span>
+              </div>
+
+              <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400">Total Open Interest</div>
+                  <div className="mt-0.5 font-mono-num text-base font-semibold text-slate-100">
+                    {fmtUsd(deriv.totalOpenInterestUsd, true)}
+                  </div>
+                  <div className="font-mono-num text-[10px] text-slate-500">
+                    Across {deriv.venueCount} perpetual venues
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400">OI-Weighted Funding (8h)</div>
+                  <div
+                    className={`mt-0.5 font-mono-num text-base font-semibold ${
+                      deriv.oiWeightedFundingPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {deriv.oiWeightedFundingPct.toFixed(4)}%
+                  </div>
+                  <div className="font-mono-num text-[10px] text-slate-500">
+                    Annualized: {fmtPct(deriv.annualizedFundingPct)}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400">Perp vs Solana DEX Basis</div>
+                  <div
+                    className={`mt-0.5 font-mono-num text-base font-semibold ${
+                      Math.abs(deriv.avgDexBasisBps) > 30 ? 'text-amber-400' : 'text-cyan-400'
+                    }`}
+                  >
+                    {deriv.avgDexBasisBps.toFixed(1)} bps
+                  </div>
+                  <div className="font-mono-num text-[10px] text-slate-500">
+                    OI-weighted mark vs onchain spot
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400">24h Perp Volume</div>
+                  <div className="mt-0.5 font-mono-num text-base font-semibold text-slate-100">
+                    {fmtUsd(deriv.totalVolume24hUsd, true)}
+                  </div>
+                  <div className="font-mono-num text-[10px] text-slate-500">
+                    Global CEX/Perp liquidity
+                  </div>
+                </div>
+              </div>
+
+              <div className="max-h-48 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 bg-[#111827] text-[11px] uppercase text-slate-400">
+                    <tr className="border-b border-slate-800">
+                      <th className="py-1.5 pr-3">Venue</th>
+                      <th className="py-1.5 pr-3">Contract</th>
+                      <th className="py-1.5 pr-3 text-right">Perp Mark</th>
+                      <th className="py-1.5 pr-3 text-right">DEX Spread</th>
+                      <th className="py-1.5 pr-3 text-right">8h Funding</th>
+                      <th className="py-1.5 pr-3 text-right">Ann. Yield</th>
+                      <th className="py-1.5 text-right">Open Interest</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 font-mono-num text-[11px]">
+                    {deriv.tickers.slice(0, 8).map((tk) => (
+                      <tr key={`${tk.market}-${tk.symbol}`} className="hover:bg-slate-800/30">
+                        <td className="py-1.5 pr-3 font-sans text-slate-200">{tk.market}</td>
+                        <td className="py-1.5 pr-3 text-slate-400">{tk.symbol}</td>
+                        <td className="py-1.5 pr-3 text-right text-slate-200">
+                          {fmtPrice(tk.markPriceUsd)}
+                        </td>
+                        <td
+                          className={`py-1.5 pr-3 text-right ${
+                            Math.abs(tk.dexSpreadBps) > 30 ? 'text-amber-400' : 'text-cyan-300'
+                          }`}
+                        >
+                          {tk.dexSpreadBps.toFixed(1)} bps
+                        </td>
+                        <td
+                          className={`py-1.5 pr-3 text-right ${
+                            tk.fundingRatePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          {tk.fundingRatePct.toFixed(4)}%
+                        </td>
+                        <td className="py-1.5 pr-3 text-right text-slate-300">
+                          {fmtPct(tk.annualizedFundingPct)}
+                        </td>
+                        <td className="py-1.5 text-right text-slate-300">
+                          {fmtUsd(tk.openInterestUsd, true)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* 300-Trade Live Microstructure Flow */}
           <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
@@ -284,9 +513,7 @@ export function ExecutionTab() {
                 <tbody className="divide-y divide-slate-800/60">
                   {data.tradeFlow.recentPrints.slice(0, 15).map((p) => (
                     <tr key={p.txHash} className="hover:bg-slate-800/30">
-                      <td className="py-1 pr-3 text-slate-400">
-                        {p.timestamp.slice(11, 19)}
-                      </td>
+                      <td className="py-1 pr-3 text-slate-400">{p.timestamp.slice(11, 19)}</td>
                       <td
                         className={`py-1 pr-3 font-semibold uppercase ${
                           p.kind === 'buy' ? 'text-emerald-400' : 'text-rose-400'
@@ -313,11 +540,22 @@ export function ExecutionTab() {
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
                 <Building2 className="h-3.5 w-3.5 text-cyan-400" />
-                Tokenized Stocks & RWA Liquidity Monitor (Cross-Checked on Solana)
+                Tokenized Stocks &amp; RWA Liquidity Monitor (Cross-Checked on Solana)
               </h3>
-              <span className="text-[11px] text-slate-400">
-                Source: CoinGecko `/coins/markets?category=tokenized-stock` + `/simple/token_price`
-              </span>
+              <div className="flex items-center gap-2">
+                {onJumpToBacktest && (
+                  <button
+                    type="button"
+                    onClick={() => onJumpToBacktest('49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6')}
+                    className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] text-cyan-300 hover:bg-cyan-500/20"
+                  >
+                    Backtest NVDAx/USDC <ArrowRight className="h-3 w-3" />
+                  </button>
+                )}
+                <span className="text-[11px] text-slate-400">
+                  Source: CoinGecko `/coins/markets?category=tokenized-stock` + `/simple/token_price`
+                </span>
+              </div>
             </div>
 
             <div className="overflow-x-auto">

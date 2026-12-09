@@ -1,11 +1,17 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Calculator, Layers } from 'lucide-react';
+import { AlertTriangle, Calculator, Layers, Sliders, Users } from 'lucide-react';
 import { ImpermanentLossChart } from '@/components/QuantCharts';
-import { fmtNum, fmtPct, fmtUsd } from '@/lib/format';
+import { fmtNum, fmtPct, fmtUsd, shortAddr } from '@/lib/format';
+import { simulateLpScenario } from '@/lib/lp-math';
 import { PRESET_TOKENS } from '@/lib/presets';
-import type { IlCurvePoint, LpPoolEvaluation, SolanaPoolSummary } from '@/lib/types';
+import type {
+  IlCurvePoint,
+  LpPoolEvaluation,
+  SolanaPoolSummary,
+  WhaleHolderSummary,
+} from '@/lib/types';
 
 interface LpApiResponse {
   mint: string;
@@ -14,46 +20,64 @@ interface LpApiResponse {
   range: { lowerPct: number; upperPct: number; lowerRatio: number; upperRatio: number };
   referencePool: SolanaPoolSummary;
   volatility: { annualizedVolPct: number; dailyVolPct: number; ohlcvBars: number };
+  whaleHolders: WhaleHolderSummary | null;
   evaluations: LpPoolEvaluation[];
   ilCurve: IlCurvePoint[];
   provenance?: { endpoints: string[]; cached: boolean; ageSeconds: number };
   error?: string;
 }
 
-export function LpPlannerTab() {
-  const [mint, setMint] = useState(PRESET_TOKENS[0].mint);
+export function LpPlannerTab({
+  selectedMintOverride,
+  onScanHolderWallet,
+}: {
+  selectedMintOverride?: string | null;
+  onScanHolderWallet?: (address: string) => void;
+}) {
+  const [mint, setMint] = useState(selectedMintOverride || PRESET_TOKENS[0].mint);
   const [customMint, setCustomMint] = useState('');
   const [capitalUsd, setCapitalUsd] = useState(10_000);
   const [horizonDays, setHorizonDays] = useState(30);
   const [lowerPct, setLowerPct] = useState(-15);
   const [upperPct, setUpperPct] = useState(20);
+  const [shockPct, setShockPct] = useState(-20);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<LpApiResponse | null>(null);
 
-  const fetchLp = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const qs = new URLSearchParams({
-        mint,
-        capitalUsd: String(capitalUsd),
-        horizonDays: String(horizonDays),
-        lowerPct: String(lowerPct),
-        upperPct: String(upperPct),
-      });
-      const res = await fetch(`/api/lp?${qs.toString()}`, { signal });
-      const json = (await res.json()) as LpApiResponse;
-      if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
-      setData(json);
-      setError(null);
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') {
-        setError(e instanceof Error ? e.message : 'LP evaluation failed');
-      }
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (selectedMintOverride) {
+      const t = setTimeout(() => setMint(selectedMintOverride), 0);
+      return () => clearTimeout(t);
     }
-  }, [mint, capitalUsd, horizonDays, lowerPct, upperPct]);
+  }, [selectedMintOverride]);
+
+  const fetchLp = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const qs = new URLSearchParams({
+          mint,
+          capitalUsd: String(capitalUsd),
+          horizonDays: String(horizonDays),
+          lowerPct: String(lowerPct),
+          upperPct: String(upperPct),
+        });
+        const res = await fetch(`/api/lp?${qs.toString()}`, { signal });
+        const json = (await res.json()) as LpApiResponse;
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        setData(json);
+        setError(null);
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') {
+          setError(e instanceof Error ? e.message : 'LP evaluation failed');
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [mint, capitalUsd, horizonDays, lowerPct, upperPct]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,6 +92,19 @@ export function LpPlannerTab() {
   }, [fetchLp]);
 
   const topCleanEval = data?.evaluations.find((e) => !e.isAnomalyFlagged) ?? data?.evaluations[0];
+
+  const scenario =
+    data && topCleanEval
+      ? simulateLpScenario({
+          capitalUsd,
+          shockPct,
+          lowerRatio: data.range.lowerRatio,
+          upperRatio: data.range.upperRatio,
+          fullRangeFeeAprPct: topCleanEval.fullRangeFeeAprPct,
+          effectiveRangeFeeAprPct: topCleanEval.effectiveRangeFeeAprPct,
+          horizonDays,
+        })
+      : null;
 
   return (
     <div className="space-y-4">
@@ -254,16 +291,121 @@ export function LpPlannerTab() {
 
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
               <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                Exact CPMM @ 2.0x Move
+                Top-10 Whale Control
               </div>
-              <div className="mt-1 font-mono-num text-lg font-semibold text-cyan-400">
-                -5.72%
+              <div
+                className={`mt-1 font-mono-num text-lg font-semibold ${
+                  (data.whaleHolders?.top10Pct ?? 0) > 50 ? 'text-rose-400' : 'text-cyan-400'
+                }`}
+              >
+                {data.whaleHolders ? `${data.whaleHolders.top10Pct.toFixed(1)}%` : 'N/A'}
               </div>
               <div className="font-mono-num text-[11px] text-slate-400">
-                2√r/(1+r) − 1 invariant
+                {data.whaleHolders
+                  ? `Top 1 wallet: ${data.whaleHolders.top1Pct.toFixed(1)}%`
+                  : 'CoinGecko /top_holders'}
               </div>
             </div>
           </div>
+
+          {/* Interactive Spot Shock Scenario Simulator */}
+          {scenario && (
+            <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sliders className="h-4 w-4 text-cyan-400" />
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                    Interactive Price-Shock Scenario Simulator ({horizonDays}d Fees + Exact IL)
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded px-2 py-0.5 font-mono-num text-[11px] font-semibold ${
+                      scenario.inRange
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : 'bg-rose-500/20 text-rose-300'
+                    }`}
+                  >
+                    {scenario.inRange
+                      ? `IN RANGE (${scenario.priceRatio.toFixed(2)}x)`
+                      : `OUT OF RANGE (${scenario.priceRatio.toFixed(2)}x · 100% Single-Asset)`}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mb-3 flex flex-wrap items-center gap-4">
+                <div className="min-w-[240px] flex-1">
+                  <div className="mb-1 flex justify-between font-mono-num text-xs">
+                    <span className="text-slate-400">Simulated Spot Price Move:</span>
+                    <span className={shockPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                      {shockPct >= 0 ? `+${shockPct}%` : `${shockPct}%`} ({scenario.priceRatio.toFixed(2)}x)
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-60}
+                    max={120}
+                    step={5}
+                    value={shockPct}
+                    onChange={(e) => setShockPct(Number(e.target.value))}
+                    className="w-full accent-emerald-400"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[-40, -20, 0, 20, 50].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setShockPct(preset)}
+                      className={`rounded border px-2 py-1 font-mono-num text-[11px] ${
+                        shockPct === preset
+                          ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
+                          : 'border-slate-800 bg-[#0b101b] text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {preset >= 0 ? `+${preset}%` : `${preset}%`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+                  <div className="text-[11px] uppercase text-slate-400">50/50 HODL Benchmark</div>
+                  <div className="mt-1 font-mono-num text-base font-semibold text-slate-100">
+                    {fmtUsd(scenario.hodlValueUsd)}
+                  </div>
+                  <div
+                    className={`font-mono-num text-xs ${
+                      scenario.hodlPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    PnL: {fmtUsd(scenario.hodlPnlUsd)}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+                  <div className="text-[11px] uppercase text-slate-400">Full-Range CPMM (Fees + IL)</div>
+                  <div className="mt-1 font-mono-num text-base font-semibold text-cyan-300">
+                    {fmtUsd(scenario.cpmmValueUsd)}
+                  </div>
+                  <div className="font-mono-num text-xs text-slate-400">
+                    Net PnL: <span className={scenario.cpmmPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{fmtUsd(scenario.cpmmPnlUsd)}</span> · IL {fmtUsd(scenario.cpmmIlUsd)}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+                  <div className="text-[11px] uppercase text-slate-400">
+                    CLMM Range [{lowerPct}% / +{upperPct}%]
+                  </div>
+                  <div className="mt-1 font-mono-num text-base font-semibold text-emerald-300">
+                    {fmtUsd(scenario.clmmValueUsd)}
+                  </div>
+                  <div className="font-mono-num text-xs text-slate-400">
+                    Net PnL: <span className={scenario.clmmPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{fmtUsd(scenario.clmmPnlUsd)}</span> · IL {fmtUsd(scenario.clmmIlUsd)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           <ImpermanentLossChart
             curve={data.ilCurve}
@@ -275,7 +417,7 @@ export function LpPlannerTab() {
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
                 <Layers className="h-3.5 w-3.5 text-cyan-400" />
-                Cross-DEX Pool Comparison (Raydium / Orca / Meteora / PumpSwap)
+                Cross-DEX Pool Comparison &amp; Breakeven Turnover Hurdle
               </h3>
               <span className="text-[11px] text-slate-400">
                 Source: CoinGecko `/tokens/{mint.slice(0, 6)}.../pools` + 168h OHLCV
@@ -286,73 +428,120 @@ export function LpPlannerTab() {
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
                   <tr>
-                    <th className="py-2 pr-3">Pool & Venue</th>
-                    <th className="py-2 pr-3 text-right">Fee Tier</th>
+                    <th className="py-2 pr-3">Pool &amp; Venue</th>
+                    <th className="py-2 pr-3 text-right">Fee</th>
                     <th className="py-2 pr-3 text-right">TVL</th>
                     <th className="py-2 pr-3 text-right">24h Vol</th>
-                    <th className="py-2 pr-3 text-right">Full APR</th>
                     <th className="py-2 pr-3 text-right">Range APR</th>
+                    <th className="py-2 pr-3 text-right">Turnover vs Req</th>
                     <th className="py-2 pr-3 text-right">Exp {horizonDays}d IL</th>
                     <th className="py-2 pr-3 text-right">Net vs HODL</th>
                     <th className="py-2 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70 font-mono-num">
-                  {data.evaluations.map((ev) => (
-                    <tr key={ev.poolAddress} className="hover:bg-slate-800/30">
-                      <td className="py-2 pr-3 font-sans">
-                        <div className="font-medium text-slate-200">{ev.poolName}</div>
-                        <div className="text-[10px] text-slate-500">{ev.dex}</div>
-                      </td>
-                      <td className="py-2 pr-3 text-right text-slate-300">
-                        {(ev.feeTierBps / 100).toFixed(2)}%
-                      </td>
-                      <td className="py-2 pr-3 text-right text-slate-300">
-                        {fmtUsd(ev.reserveUsd, true)}
-                      </td>
-                      <td className="py-2 pr-3 text-right text-slate-300">
-                        {fmtUsd(ev.volume24hUsd, true)}
-                      </td>
-                      <td className="py-2 pr-3 text-right text-slate-300">
-                        {fmtNum(ev.fullRangeFeeAprPct, 1)}%
-                      </td>
-                      <td className="py-2 pr-3 text-right text-cyan-400">
-                        {fmtNum(ev.effectiveRangeFeeAprPct, 1)}%
-                      </td>
-                      <td className="py-2 pr-3 text-right text-rose-400">
-                        {fmtPct(
-                          ev.clmmEfficiencyMultiplier > 1
-                            ? ev.expectedClmmIlHorizonPct
-                            : ev.expectedCpmmIlHorizonPct
-                        )}
-                      </td>
-                      <td
-                        className={`py-2 pr-3 text-right font-semibold ${
-                          ev.netClmmEdgeVsHodlPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                        }`}
-                      >
-                        {fmtPct(ev.netClmmEdgeVsHodlPct)}
-                      </td>
-                      <td className="py-2 text-right font-sans">
-                        {ev.isAnomalyFlagged ? (
-                          <span
-                            title={ev.anomalyReason}
-                            className="inline-flex items-center gap-1 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] text-rose-300"
-                          >
-                            <AlertTriangle className="h-3 w-3" /> Spoof Alert
-                          </span>
-                        ) : (
-                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                            Verified
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {data.evaluations.map((ev) => {
+                    const clearsHurdle = ev.actualDailyTurnoverPct >= ev.breakevenDailyTurnoverPct;
+                    return (
+                      <tr key={ev.poolAddress} className="hover:bg-slate-800/30">
+                        <td className="py-2 pr-3 font-sans">
+                          <div className="font-medium text-slate-200">{ev.poolName}</div>
+                          <div className="text-[10px] text-slate-500">{ev.dex}</div>
+                        </td>
+                        <td className="py-2 pr-3 text-right text-slate-300">
+                          {(ev.feeTierBps / 100).toFixed(2)}%
+                        </td>
+                        <td className="py-2 pr-3 text-right text-slate-300">
+                          {fmtUsd(ev.reserveUsd, true)}
+                        </td>
+                        <td className="py-2 pr-3 text-right text-slate-300">
+                          {fmtUsd(ev.volume24hUsd, true)}
+                        </td>
+                        <td className="py-2 pr-3 text-right text-cyan-400">
+                          {fmtNum(ev.effectiveRangeFeeAprPct, 1)}%
+                        </td>
+                        <td
+                          className={`py-2 pr-3 text-right ${
+                            clearsHurdle ? 'text-emerald-400' : 'text-amber-400'
+                          }`}
+                        >
+                          {ev.actualDailyTurnoverPct.toFixed(0)}% / {ev.breakevenDailyTurnoverPct.toFixed(0)}%
+                        </td>
+                        <td className="py-2 pr-3 text-right text-rose-400">
+                          {fmtPct(
+                            ev.clmmEfficiencyMultiplier > 1
+                              ? ev.expectedClmmIlHorizonPct
+                              : ev.expectedCpmmIlHorizonPct
+                          )}
+                        </td>
+                        <td
+                          className={`py-2 pr-3 text-right font-semibold ${
+                            ev.netClmmEdgeVsHodlPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          {fmtPct(ev.netClmmEdgeVsHodlPct)}
+                        </td>
+                        <td className="py-2 text-right font-sans">
+                          {ev.isAnomalyFlagged ? (
+                            <span
+                              title={ev.anomalyReason}
+                              className="inline-flex items-center gap-1 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] text-rose-300"
+                            >
+                              <AlertTriangle className="h-3 w-3" /> Spoof Alert
+                            </span>
+                          ) : clearsHurdle ? (
+                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                              Clears IL
+                            </span>
+                          ) : (
+                            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                              IL &gt; Fees
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </div>
+
+          {/* Whale Holders Drill-Down */}
+          {data.whaleHolders && data.whaleHolders.holders.length > 0 && (
+            <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  <Users className="h-3.5 w-3.5 text-amber-400" />
+                  Top Whale Supply Concentration (Click Any Holder to Scan Wallet Risk)
+                </h3>
+                <span className="text-[11px] text-slate-400">
+                  Source: CoinGecko `/onchain/networks/solana/tokens/{mint.slice(0, 6)}.../top_holders`
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+                {data.whaleHolders.holders.slice(0, 5).map((h) => (
+                  <button
+                    key={h.address}
+                    type="button"
+                    onClick={() => onScanHolderWallet?.(h.address)}
+                    className="rounded-lg border border-slate-800 bg-[#0b101b] p-2.5 text-left transition hover:border-cyan-500/50"
+                  >
+                    <div className="flex items-center justify-between text-[10px] text-slate-400">
+                      <span>#{h.rank} {h.label || 'Whale'}</span>
+                      <span className="font-mono-num text-amber-300">{h.percentage.toFixed(2)}%</span>
+                    </div>
+                    <div className="mt-1 font-mono-num text-xs font-semibold text-slate-200">
+                      {shortAddr(h.address, 5, 5)}
+                    </div>
+                    <div className="font-mono-num text-[11px] text-slate-400">
+                      {fmtUsd(h.valueUsd, true)}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

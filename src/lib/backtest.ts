@@ -8,6 +8,7 @@ import type {
   EquityPoint,
   OhlcvBar,
   SolanaPoolSummary,
+  StrategyBenchmarkRow,
 } from './types';
 
 function computeEma(values: number[], period: number): number[] {
@@ -72,11 +73,39 @@ export function sortAndCleanOhlcv(rawBars: OhlcvBar[]): OhlcvBar[] {
   return Array.from(byTs.values()).sort((a, b) => a.timestamp - b.timestamp);
 }
 
-export function computeDynamicSlippageBps(positionUsd: number, poolReserveUsd: number): number {
+export function computeDynamicSlippageBps(
+  positionUsd: number,
+  poolReserveUsd: number,
+  stressMultiplier = 1
+): number {
   const safeReserve = Math.max(poolReserveUsd, 500);
   const ratio = Math.max(0, positionUsd) / safeReserve;
+  const mult = Math.max(0.5, stressMultiplier);
   // Base 2 bps spread + constant-product price impact ~ 10000 * (dx / reserve)
-  return Math.min(1800, 2 + ratio * 10000);
+  return Math.min(2500, (2 + ratio * 10000) * mult);
+}
+
+/**
+ * Historical per-bar Value at Risk (95%) and Expected Shortfall / CVaR (99%/tail avg).
+ * Returned as positive loss percentages (e.g. 2.40 means 2.40% tail loss).
+ */
+export function computeTailRiskMetrics(barReturns: number[]): {
+  var95Pct: number;
+  cvar99Pct: number;
+} {
+  if (barReturns.length < 4) return { var95Pct: 0, cvar99Pct: 0 };
+  const sorted = [...barReturns].sort((a, b) => a - b); // ascending (worst negative first)
+  const varIdx = Math.min(sorted.length - 1, Math.max(0, Math.floor(0.05 * sorted.length)));
+  const varReturn = sorted[varIdx];
+  const var95Pct = varReturn < 0 ? Math.abs(varReturn) * 100 : 0;
+
+  // Tail average over worst max(1, floor(2%..5%)) negative returns (strictly >= VaR)
+  const tailCount = Math.max(1, Math.floor(0.03 * sorted.length));
+  const tailSlice = sorted.slice(0, tailCount);
+  const avgTail = tailSlice.reduce((a, b) => a + b, 0) / tailSlice.length;
+  const cvar99Pct = avgTail < 0 ? Math.max(var95Pct, Math.abs(avgTail) * 100) : 0;
+
+  return { var95Pct, cvar99Pct };
 }
 
 export function computeUnderlyingDrawdownPct(bars: OhlcvBar[]): number {
@@ -171,6 +200,8 @@ export function runBacktest(
       netPnlUsd: 0,
       netReturnPct: 0,
       maxDrawdownPct: 0,
+      var95Pct: 0,
+      cvar99Pct: 0,
       sharpeRatio: 0,
       sortinoRatio: 0,
       winRatePct: 0,
@@ -226,7 +257,11 @@ export function runBacktest(
     const grossPnlUsd = openTrade.sizeUsd * (exitPrice / openTrade.entryPrice - 1);
     const exitNotional = Math.max(0, openTrade.sizeUsd + grossPnlUsd);
     const exitFeeUsd = exitNotional * feeRate;
-    const exitSlipBps = computeDynamicSlippageBps(exitNotional, params.poolReserveUsd);
+    const exitSlipBps = computeDynamicSlippageBps(
+      exitNotional,
+      params.poolReserveUsd,
+      params.slippageMultiplier ?? 1
+    );
     const exitSlipUsd = exitNotional * (exitSlipBps / 10_000);
 
     const totalFee = openTrade.entryFeeUsd + exitFeeUsd;
@@ -284,7 +319,11 @@ export function runBacktest(
       const liquidityCapUsd = Math.max(50, params.poolReserveUsd * 0.1);
       const sizeUsd = Math.min(unconstrainedSize, liquidityCapUsd);
       const entryFeeUsd = sizeUsd * feeRate;
-      const entrySlipBps = computeDynamicSlippageBps(sizeUsd, params.poolReserveUsd);
+      const entrySlipBps = computeDynamicSlippageBps(
+        sizeUsd,
+        params.poolReserveUsd,
+        params.slippageMultiplier ?? 1
+      );
       const entrySlipUsd = sizeUsd * (entrySlipBps / 10_000);
       openTrade = {
         entryIdx: i,
@@ -348,6 +387,7 @@ export function runBacktest(
     }
   }
 
+  const { var95Pct, cvar99Pct } = computeTailRiskMetrics(barReturns);
   const wins = trades.filter((t) => t.netPnlUsd > 0);
   const losses = trades.filter((t) => t.netPnlUsd < 0);
   const winRatePct = trades.length > 0 ? (wins.length / trades.length) * 100 : 0;
@@ -382,6 +422,8 @@ export function runBacktest(
     netPnlUsd: realizedNetPnl,
     netReturnPct: (realizedNetPnl / initialCapital) * 100,
     maxDrawdownPct,
+    var95Pct,
+    cvar99Pct,
     sharpeRatio,
     sortinoRatio,
     winRatePct,
@@ -391,6 +433,41 @@ export function runBacktest(
     equityCurve,
     trades,
   };
+}
+
+const STRATEGY_LABELS: Record<BacktestStrategyId, string> = {
+  ema_breakout: 'EMA (9/21) Momentum',
+  zscore_reversion: 'Z-Score Reversion',
+  volume_regime: 'Volume Regime Filter',
+};
+
+export function compareAllStrategies(
+  poolAddress: string,
+  poolName: string,
+  rawBars: OhlcvBar[],
+  baseParams: Omit<BacktestParams, 'strategy'>
+): StrategyBenchmarkRow[] {
+  const strategies: BacktestStrategyId[] = ['ema_breakout', 'zscore_reversion', 'volume_regime'];
+  const cap = Math.max(100, baseParams.capitalUsd);
+  return strategies
+    .map((strat) => {
+      const res = runBacktest(poolAddress, poolName, rawBars, { ...baseParams, strategy: strat });
+      return {
+        strategy: strat,
+        label: STRATEGY_LABELS[strat],
+        grossReturnPct: res.grossReturnPct,
+        costDragPct: (res.totalCostDragUsd / cap) * 100,
+        netReturnPct: res.netReturnPct,
+        maxDrawdownPct: res.maxDrawdownPct,
+        var95Pct: res.var95Pct,
+        cvar99Pct: res.cvar99Pct,
+        sharpeRatio: res.sharpeRatio,
+        sortinoRatio: res.sortinoRatio,
+        tradeCount: res.tradeCount,
+        winRatePct: res.winRatePct,
+      };
+    })
+    .sort((a, b) => b.netReturnPct - a.netReturnPct);
 }
 
 export function runBasketBacktest(

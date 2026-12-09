@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  compareAllStrategies,
   computeDynamicSlippageBps,
+  computeTailRiskMetrics,
   runBacktest,
   runBasketBacktest,
   sortAndCleanOhlcv,
@@ -9,18 +11,22 @@ import {
   buildIlCurve,
   clmmEfficiencyMultiplier,
   clmmImpermanentLoss,
+  computeBreakevenTurnoverPct,
   computeRealizedVolatility,
   cpmmImpermanentLoss,
   evaluateLpPools,
   expectedHorizonImpermanentLoss,
+  simulateLpScenario,
 } from './lp-math';
+import { analyzeDerivativesDivergence } from './derivatives';
+import { analyzeTradeFlow, buildExitLadder, computeExecutionSlippageBps, computeHiddenCostUsd, recommendTwapSplits } from './execution';
 import {
-  analyzeTradeFlow,
-  computeExecutionSlippageBps,
-  computeHiddenCostUsd,
-  recommendTwapSplits,
-} from './execution';
-import { buildWalletRiskReport, computeHhi, getConcentrationRegime } from './wallet-risk';
+  buildWalletRiskReport,
+  computeEmpiricalBeta,
+  computeHhi,
+  computeWalletStressScenarios,
+  getConcentrationRegime,
+} from './wallet-risk';
 import type { OhlcvBar, SolanaPoolSummary } from './types';
 
 function makeSineBars(count: number, basePrice = 100, amp = 12, startTs = 1796000000): OhlcvBar[] {
@@ -375,5 +381,198 @@ describe('Execution Slippage, Microstructure & Wallet HHI', () => {
     for (const t of thinRes.trades) {
       expect(t.sizeUsd).toBeLessThanOrEqual(1_000 + 1e-6);
     }
+  });
+});
+
+describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
+  it('computes historical 95% VaR and 99% CVaR with CVaR >= VaR invariant', () => {
+    const returns = [-0.08, -0.05, -0.03, -0.01, 0.01, 0.02, 0.015, 0.005, -0.02, 0.03, 0.01, -0.005];
+    const { var95Pct, cvar99Pct } = computeTailRiskMetrics(returns);
+    expect(var95Pct).toBeGreaterThan(4);
+    expect(cvar99Pct).toBeGreaterThanOrEqual(var95Pct);
+
+    const bars = makeSineBars(96);
+    const benchmarks = compareAllStrategies('pool1', 'SOL/USDC', bars, {
+      capitalUsd: 10_000,
+      positionPct: 50,
+      feeBps: 10,
+      stopLossPct: 8,
+      poolReserveUsd: 1_000_000,
+      slippageMultiplier: 2,
+    });
+    expect(benchmarks.length).toBe(3);
+    expect(benchmarks[0].netReturnPct).toBeGreaterThanOrEqual(benchmarks[2].netReturnPct);
+  });
+
+  it('models LP shock scenario and breakeven daily turnover', () => {
+    const scenario = simulateLpScenario({
+      capitalUsd: 10_000,
+      shockPct: 50, // r = 1.5 -> outside [-15%, +20%]
+      lowerRatio: 0.85,
+      upperRatio: 1.2,
+      fullRangeFeeAprPct: 40,
+      effectiveRangeFeeAprPct: 240,
+      horizonDays: 30,
+    });
+    expect(scenario.inRange).toBe(false);
+    expect(scenario.cpmmIlUsd).toBeLessThan(0);
+    expect(scenario.clmmIlUsd).toBeLessThan(scenario.cpmmIlUsd);
+
+    const breakeven = computeBreakevenTurnoverPct(-5, 25, 4, 80, 30);
+    // 5% / 30d / (0.0025 * 4 * 0.8) = 0.0016667 / 0.008 = 20.83% daily turnover
+    expect(breakeven).toBeCloseTo(20.8333, 2);
+  });
+
+  it('analyzes global perp funding & Solana DEX spot-basis divergence', () => {
+    const report = analyzeDerivativesDivergence(
+      [
+        {
+          market: 'Binance (Futures)',
+          symbol: 'SOLUSDT',
+          price: '61.20',
+          index: 60.5,
+          basis: 1.15,
+          funding_rate: 0.03, // 3% 8h? no, 0.03% = 3 bps -> 32.85% ann
+          open_interest: 500_000_000,
+          volume_24h: 1_000_000_000,
+          contract_type: 'perpetual',
+        },
+        {
+          market: 'OKX (Futures)',
+          symbol: 'SOL-USDT-SWAP',
+          price: '61.10',
+          index: 60.5,
+          basis: 0.99,
+          funding_rate: 0.025,
+          open_interest: 200_000_000,
+          volume_24h: 400_000_000,
+          contract_type: 'perpetual',
+        },
+      ],
+      'SOL',
+      60.5
+    );
+    expect(report.venueCount).toBe(2);
+    expect(report.totalOpenInterestUsd).toBe(700_000_000);
+    expect(report.annualizedFundingPct).toBeGreaterThan(25);
+    expect(report.regime).toBe('CROWDED_LONG');
+    expect(report.avgDexBasisBps).toBeGreaterThan(90);
+
+    // Tokenized equity NVDAx matches Binance NVDAUSDT and Hyperliquid XYZ:NVDA-USD
+    const nvda = analyzeDerivativesDivergence(
+      [
+        {
+          market: 'Hyperliquid (Futures)',
+          symbol: 'XYZ:NVDA-USD',
+          price: '129.00',
+          index: 128.8,
+          basis: 0.15,
+          funding_rate: 0.005,
+          open_interest: 198_000_000,
+          volume_24h: 300_000_000,
+          contract_type: 'perpetual',
+        },
+      ],
+      'NVDAx',
+      128.6
+    );
+    expect(nvda.venueCount).toBe(1);
+    expect(nvda.baseSymbol).toBe('NVDA');
+    expect(nvda.avgDexBasisBps).toBeGreaterThan(25);
+  });
+
+  it('computes correlated wallet drawdown & thin-exit haircut under stress', () => {
+    const report = buildWalletRiskReport('JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4', 10, [
+      {
+        mint: 'So11111111111111111111111111111111111111112',
+        symbol: 'SOL',
+        name: 'SOL',
+        uiAmount: 10,
+        priceUsd: 60,
+        poolReserveUsd: 50_000_000,
+        mintAuthorityActive: false,
+        freezeAuthorityActive: false,
+      },
+      {
+        mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+        symbol: 'USDC',
+        name: 'USDC',
+        uiAmount: 400,
+        priceUsd: 1,
+        poolReserveUsd: null,
+        mintAuthorityActive: true,
+        freezeAuthorityActive: true,
+      },
+      {
+        mint: 'ThinToken1111111111111111111111111111111111',
+        symbol: 'MEME',
+        name: 'MEME',
+        uiAmount: 1000,
+        priceUsd: 1,
+        poolReserveUsd: 8000,
+        mintAuthorityActive: false,
+        freezeAuthorityActive: false,
+      },
+    ]);
+    const stress = computeWalletStressScenarios(report);
+    expect(stress.length).toBe(3);
+    expect(stress[0].drawdownUsd).toBeGreaterThan(500);
+    expect(stress[1].thinExitHaircutUsd).toBeGreaterThan(50);
+    // Stablecoin USDC holds $400 floor across every crash
+    for (const s of stress) {
+      expect(s.postShockUsd).toBeGreaterThanOrEqual(400);
+    }
+  });
+
+  it('computes empirical 30-day OLS Beta vs SOL and Stairwell exit ladder', () => {
+    // Token moves exactly 2x SOL daily log returns -> Beta should be ~2.0
+    const solBars: OhlcvBar[] = [];
+    const tokBars: OhlcvBar[] = [];
+    let pSol = 100;
+    let pTok = 10;
+    for (let d = 0; d < 20; d++) {
+      const rSol = d % 2 === 0 ? 0.03 : -0.02;
+      if (d > 0) {
+        pSol *= Math.exp(rSol);
+        pTok *= Math.exp(2 * rSol);
+      }
+      solBars.push({ timestamp: 1790000000 + d * 86400, open: pSol, high: pSol, low: pSol, close: pSol, volume: 1000 });
+      tokBars.push({ timestamp: 1790000000 + d * 86400, open: pTok, high: pTok, low: pTok, close: pTok, volume: 1000 });
+    }
+    const emp = computeEmpiricalBeta(tokBars, solBars);
+    expect(emp).not.toBeNull();
+    expect(emp!.beta).toBeCloseTo(2.0, 2);
+
+    const ladder = buildExitLadder(
+      [
+        {
+          orderUsd: 1000,
+          inputAmountUi: 1000,
+          expectedOutUi: 100,
+          jupiterOutUi: 99.8,
+          effectivePrice: 10.02,
+          referencePrice: 10,
+          slippageBps: 20,
+          hiddenCostUsd: 2,
+          jupiterPriceImpactPct: 0.2,
+          routeLabels: ['Orca'],
+        },
+        {
+          orderUsd: 25000,
+          inputAmountUi: 25000,
+          expectedOutUi: 2500,
+          jupiterOutUi: 2450,
+          effectivePrice: 10.2,
+          referencePrice: 10,
+          slippageBps: 200,
+          hiddenCostUsd: 500,
+          jupiterPriceImpactPct: 2.0,
+          routeLabels: ['Raydium'],
+        },
+      ],
+      25_000
+    );
+    expect(ladder.length).toBe(3);
+    expect(ladder[2].savingsVsSingleClipUsd).toBeGreaterThan(300);
   });
 });

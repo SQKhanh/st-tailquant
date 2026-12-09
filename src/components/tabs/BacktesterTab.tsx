@@ -1,8 +1,21 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, Play, Search, ShieldAlert, TrendingDown, TrendingUp } from 'lucide-react';
-import { EquityDrawdownChart, type EquitySeriesPoint } from '@/components/QuantCharts';
+import {
+  ArrowRight,
+  Download,
+  Flame,
+  Play,
+  Search,
+  ShieldAlert,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import {
+  EquityDrawdownChart,
+  PriceSignalsChart,
+  type EquitySeriesPoint,
+} from '@/components/QuantCharts';
 import { fmtNum, fmtPct, fmtPrice, fmtUsd, shortAddr } from '@/lib/format';
 import { PRESET_POOLS } from '@/lib/presets';
 import type {
@@ -10,6 +23,7 @@ import type {
   BacktestStrategyId,
   BasketBacktestResult,
   SolanaPoolSummary,
+  StrategyBenchmarkRow,
 } from '@/lib/types';
 
 interface BacktestApiResponse {
@@ -17,6 +31,7 @@ interface BacktestApiResponse {
   timeframe: string;
   pool?: SolanaPoolSummary;
   result?: BacktestResult;
+  benchmarks?: StrategyBenchmarkRow[];
   basket?: BasketBacktestResult;
   provenance?: {
     source: string;
@@ -29,17 +44,26 @@ interface BacktestApiResponse {
 
 export function BacktesterTab({
   discoveryPools,
+  selectedPoolOverride,
+  onJumpToLp,
+  onJumpToExecution,
 }: {
   discoveryPools: { trending: SolanaPoolSummary[]; newPools: SolanaPoolSummary[] };
+  selectedPoolOverride?: string | null;
+  onJumpToLp?: (mint: string, pool: string) => void;
+  onJumpToExecution?: (mint: string, pool: string) => void;
 }) {
   const [mode, setMode] = useState<'single' | 'basket'>('single');
-  const [poolAddress, setPoolAddress] = useState<string>(PRESET_POOLS[0].address);
+  const [poolAddress, setPoolAddress] = useState<string>(
+    selectedPoolOverride || PRESET_POOLS[0].address
+  );
   const [strategy, setStrategy] = useState<BacktestStrategyId>('ema_breakout');
-  const [timeframe, setTimeframe] = useState<'hour' | 'minute'>('hour');
+  const [timeframe, setTimeframe] = useState<'day' | 'hour' | 'minute'>('hour');
   const [capitalUsd, setCapitalUsd] = useState<number>(10_000);
   const [positionPct, setPositionPct] = useState<number>(60);
   const [feeBps, setFeeBps] = useState<number>(10);
   const [stopLossPct, setStopLossPct] = useState<number>(8);
+  const [stressMultiplier, setStressMultiplier] = useState<number>(1);
 
   const [searchQ, setSearchQ] = useState('');
   const [searchResults, setSearchResults] = useState<SolanaPoolSummary[]>([]);
@@ -49,33 +73,57 @@ export function BacktesterTab({
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<BacktestApiResponse | null>(null);
 
-  const runFetch = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const qs = new URLSearchParams({
-        mode,
-        pool: poolAddress,
-        strategy,
-        timeframe,
-        capitalUsd: String(capitalUsd),
-        positionPct: String(positionPct),
-        feeBps: String(feeBps),
-        stopLossPct: String(stopLossPct),
-      });
-      const res = await fetch(`/api/backtest?${qs.toString()}`, { signal });
-      const json = (await res.json()) as BacktestApiResponse;
-      if (!res.ok || json.error) {
-        throw new Error(json.error || `HTTP ${res.status}`);
-      }
-      setData(json);
-      setError(null);
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') {
-        setError(e instanceof Error ? e.message : 'Backtest failed');
-      }
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (selectedPoolOverride) {
+      const t = setTimeout(() => {
+        setMode('single');
+        setPoolAddress(selectedPoolOverride);
+      }, 0);
+      return () => clearTimeout(t);
     }
-  }, [mode, poolAddress, strategy, timeframe, capitalUsd, positionPct, feeBps, stopLossPct]);
+  }, [selectedPoolOverride]);
+
+  const runFetch = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const qs = new URLSearchParams({
+          mode,
+          pool: poolAddress,
+          strategy,
+          timeframe,
+          capitalUsd: String(capitalUsd),
+          positionPct: String(positionPct),
+          feeBps: String(feeBps),
+          stopLossPct: String(stopLossPct),
+          stressMultiplier: String(stressMultiplier),
+        });
+        const res = await fetch(`/api/backtest?${qs.toString()}`, { signal });
+        const json = (await res.json()) as BacktestApiResponse;
+        if (!res.ok || json.error) {
+          throw new Error(json.error || `HTTP ${res.status}`);
+        }
+        setData(json);
+        setError(null);
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') {
+          setError(e instanceof Error ? e.message : 'Backtest failed');
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [
+      mode,
+      poolAddress,
+      strategy,
+      timeframe,
+      capitalUsd,
+      positionPct,
+      feeBps,
+      stopLossPct,
+      stressMultiplier,
+    ]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -215,6 +263,28 @@ export function BacktesterTab({
             >
               Survivorship-Bias-Free Basket (6 Live Pools)
             </button>
+
+            <div className="ml-1 inline-flex items-center gap-1 rounded-md border border-slate-800 bg-[#0b101b] p-0.5">
+              <span className="inline-flex items-center gap-1 px-2 text-[10px] font-semibold uppercase text-slate-400">
+                <Flame className="h-3 w-3 text-amber-400" /> Slippage Stress:
+              </span>
+              {[1, 2, 3].map((mult) => (
+                <button
+                  key={mult}
+                  type="button"
+                  onClick={() => setStressMultiplier(mult)}
+                  className={`rounded px-2 py-0.5 font-mono-num text-[11px] font-semibold transition ${
+                    stressMultiplier === mult
+                      ? mult === 1
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-rose-500/25 text-rose-300'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {mult}x
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -323,9 +393,10 @@ export function BacktesterTab({
             </label>
             <select
               value={timeframe}
-              onChange={(e) => setTimeframe(e.target.value as 'hour' | 'minute')}
+              onChange={(e) => setTimeframe(e.target.value as 'day' | 'hour' | 'minute')}
               className="w-full rounded-md border border-slate-700 bg-[#0b101b] px-2.5 py-1.5 text-xs text-slate-200"
             >
+              <option value="day">1d × 90 bars (90d)</option>
               <option value="hour">1h × 168 bars (7d)</option>
               <option value="minute">15m × 96 bars (24h)</option>
             </select>
@@ -389,8 +460,8 @@ export function BacktesterTab({
                   type="text"
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
-                  placeholder="BONK, POPCAT, address..."
-                  className="w-full rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 text-xs text-slate-200 placeholder:text-slate-600"
+                  placeholder="BONK, NVDAx, address..."
+                  className="w-full min-w-0 rounded-md border border-slate-700 bg-[#0b101b] px-2 py-1.5 text-xs text-slate-200 placeholder:text-slate-600"
                 />
                 <button
                   type="submit"
@@ -442,7 +513,7 @@ export function BacktesterTab({
           <KpiCard
             label="Fee + Slippage Drag"
             value={`-${fmtUsd(single.totalCostDragUsd)}`}
-            sub={`Fee ${fmtUsd(single.feeDragUsd)} · Slip ${fmtUsd(single.slippageDragUsd)}`}
+            sub={`Fee ${fmtUsd(single.feeDragUsd)} · Slip ${fmtUsd(single.slippageDragUsd)} (${stressMultiplier}x)`}
             tone="amber"
           />
           <KpiCard
@@ -452,9 +523,9 @@ export function BacktesterTab({
             tone={single.netPnlUsd >= 0 ? 'emerald' : 'rose'}
           />
           <KpiCard
-            label="Max Drawdown"
+            label="Max DD / 95% VaR"
             value={`-${single.maxDrawdownPct.toFixed(2)}%`}
-            sub={`Asset DD -${single.underlyingMaxDrawdownPct.toFixed(1)}%`}
+            sub={`VaR -${single.var95Pct.toFixed(2)}% · CVaR -${single.cvar99Pct.toFixed(2)}%`}
             tone={single.maxDrawdownPct > 15 ? 'rose' : 'slate'}
           />
           <KpiCard
@@ -511,8 +582,118 @@ export function BacktesterTab({
         </div>
       )}
 
+      {/* Synchronized Price + Entry/Exit Signals Chart (Single Mode) */}
+      {mode === 'single' && single && (
+        <PriceSignalsChart
+          equityCurve={single.equityCurve}
+          trades={single.trades}
+          poolName={single.poolName}
+        />
+      )}
+
       {/* Equity & Underwater Drawdown Chart */}
       <EquityDrawdownChart data={chartData} mode={mode} />
+
+      {/* 3-Strategy Side-by-Side Matrix (Single Pool Mode) */}
+      {mode === 'single' && data?.benchmarks && data.benchmarks.length > 0 && (
+        <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              All-3-Strategy Side-by-Side Benchmark (Same Cost &amp; {stressMultiplier}x Stress Model)
+            </h3>
+            {data.pool && (
+              <div className="flex flex-wrap items-center gap-2">
+                {onJumpToLp && data.pool.baseMint && (
+                  <button
+                    type="button"
+                    onClick={() => onJumpToLp(data.pool!.baseMint, data.pool!.address)}
+                    className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] text-cyan-300 hover:bg-cyan-500/20"
+                  >
+                    Inspect LP Risk <ArrowRight className="h-3 w-3" />
+                  </button>
+                )}
+                {onJumpToExecution && data.pool.baseMint && (
+                  <button
+                    type="button"
+                    onClick={() => onJumpToExecution(data.pool!.baseMint, data.pool!.address)}
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300 hover:bg-emerald-500/20"
+                  >
+                    Audit Execution <ArrowRight className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                <tr>
+                  <th className="py-2 pr-3">Rule (Click to Focus)</th>
+                  <th className="py-2 pr-3 text-right">Gross</th>
+                  <th className="py-2 pr-3 text-right">Cost Drag</th>
+                  <th className="py-2 pr-3 text-right">Net Return</th>
+                  <th className="py-2 pr-3 text-right">Max DD</th>
+                  <th className="py-2 pr-3 text-right">95% VaR</th>
+                  <th className="py-2 pr-3 text-right">99% CVaR</th>
+                  <th className="py-2 pr-3 text-right">Sharpe</th>
+                  <th className="py-2 text-right">Win %</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 font-mono-num">
+                {data.benchmarks.map((b) => {
+                  const active = b.strategy === strategy;
+                  return (
+                    <tr
+                      key={b.strategy}
+                      onClick={() => setStrategy(b.strategy)}
+                      className={`cursor-pointer transition ${
+                        active ? 'bg-emerald-500/10' : 'hover:bg-slate-800/30'
+                      }`}
+                    >
+                      <td className="py-2 pr-3 font-sans font-semibold text-slate-200">
+                        {b.label}{' '}
+                        {active && (
+                          <span className="ml-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                            ACTIVE
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 pr-3 text-right text-slate-300">
+                        {fmtPct(b.grossReturnPct)}
+                      </td>
+                      <td className="py-2 pr-3 text-right text-amber-400">
+                        -{b.costDragPct.toFixed(2)}%
+                      </td>
+                      <td
+                        className={`py-2 pr-3 text-right font-semibold ${
+                          b.netReturnPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {fmtPct(b.netReturnPct)}
+                      </td>
+                      <td className="py-2 pr-3 text-right text-rose-400">
+                        -{b.maxDrawdownPct.toFixed(2)}%
+                      </td>
+                      <td className="py-2 pr-3 text-right text-slate-300">
+                        -{b.var95Pct.toFixed(2)}%
+                      </td>
+                      <td className="py-2 pr-3 text-right text-rose-300">
+                        -{b.cvar99Pct.toFixed(2)}%
+                      </td>
+                      <td className="py-2 pr-3 text-right text-slate-200">
+                        {fmtNum(b.sharpeRatio)}
+                      </td>
+                      <td className="py-2 text-right text-slate-300">
+                        {b.winRatePct.toFixed(1)}% ({b.tradeCount})
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Basket Breakdown OR Single Pool Trade Log */}
       {mode === 'basket' && basket && (
@@ -537,15 +718,24 @@ export function BacktesterTab({
                   <th className="py-2 pr-3 text-right">Cost Drag</th>
                   <th className="py-2 pr-3 text-right">Net Strat</th>
                   <th className="py-2 pr-3 text-right">Max DD</th>
-                  <th className="py-2 text-right">Regime</th>
+                  <th className="py-2 text-right">Regime / Drill-Down</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70 font-mono-num">
                 {basket.runs.map((r) => (
                   <tr key={r.poolAddress} className="hover:bg-slate-800/30">
                     <td className="py-2 pr-3 font-sans font-medium text-slate-200">
-                      {r.poolName}{' '}
-                      <span className="text-[10px] text-slate-500">({r.dex})</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('single');
+                          setPoolAddress(r.poolAddress);
+                        }}
+                        className="text-left hover:text-emerald-300"
+                      >
+                        {r.poolName}{' '}
+                        <span className="text-[10px] text-slate-500">({r.dex})</span>
+                      </button>
                     </td>
                     <td className="py-2 pr-3 font-sans">
                       <span
@@ -610,7 +800,7 @@ export function BacktesterTab({
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Audited Decision & Trade Log ({single.trades.length} Fills)
+                Audited Decision &amp; Trade Log ({single.trades.length} Fills)
               </h3>
               {data?.pool && (
                 <span className="rounded bg-slate-800 px-2 py-0.5 font-mono-num text-[11px] text-slate-300">
@@ -644,7 +834,7 @@ export function BacktesterTab({
                 {single.trades.length === 0 ? (
                   <tr>
                     <td colSpan={10} className="py-6 text-center font-sans text-slate-500">
-                      No signal triggers within selected OHLCV window. Try Z-Score or 15m horizon.
+                      No signal triggers within selected OHLCV window. Try Z-Score or 90d horizon.
                     </td>
                   </tr>
                 ) : (
@@ -652,10 +842,10 @@ export function BacktesterTab({
                     <tr key={t.id} className="hover:bg-slate-800/30">
                       <td className="py-1.5 pr-3 text-slate-500">{t.id}</td>
                       <td className="py-1.5 pr-3 text-slate-300">
-                        {t.entryIso.slice(5, 16).replace('T', ' ')}
+                        {t.entryIso.slice(2, 16).replace('T', ' ')}
                       </td>
                       <td className="py-1.5 pr-3 text-slate-300">
-                        {t.exitIso.slice(5, 16).replace('T', ' ')}
+                        {t.exitIso.slice(2, 16).replace('T', ' ')}
                       </td>
                       <td className="py-1.5 pr-3 text-right text-slate-300">
                         {fmtPrice(t.entryPrice)}

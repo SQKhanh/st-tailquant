@@ -41,6 +41,7 @@ export interface BacktestParams {
   stopLossPct: number; // e.g. 8%
   poolReserveUsd: number;
   timeframeSeconds?: number;
+  slippageMultiplier?: number; // 1x normal, 2x thin, 3x panic stress
 }
 
 export interface BacktestTrade {
@@ -89,6 +90,8 @@ export interface BacktestResult {
   netPnlUsd: number;
   netReturnPct: number;
   maxDrawdownPct: number;
+  var95Pct: number;
+  cvar99Pct: number;
   sharpeRatio: number;
   sortinoRatio: number;
   winRatePct: number;
@@ -97,6 +100,21 @@ export interface BacktestResult {
   isDistressedPool: boolean;
   equityCurve: EquityPoint[];
   trades: BacktestTrade[];
+}
+
+export interface StrategyBenchmarkRow {
+  strategy: BacktestStrategyId;
+  label: string;
+  grossReturnPct: number;
+  costDragPct: number;
+  netReturnPct: number;
+  maxDrawdownPct: number;
+  var95Pct: number;
+  cvar99Pct: number;
+  sharpeRatio: number;
+  sortinoRatio: number;
+  tradeCount: number;
+  winRatePct: number;
 }
 
 export interface BasketPoolRun {
@@ -169,6 +187,58 @@ export interface LpPoolEvaluation {
   netCpmmEdgeVsHodlPct: number;
   netClmmEdgeVsHodlPct: number;
   projectedNetUsd: number;
+  actualDailyTurnoverPct: number;
+  breakevenDailyTurnoverPct: number;
+}
+
+export interface WhaleHolderSummary {
+  top1Pct: number;
+  top10Pct: number;
+  holders: Array<{
+    rank: number;
+    address: string;
+    label: string | null;
+    percentage: number;
+    valueUsd: number;
+  }>;
+}
+
+export interface DerivativesTickerRow {
+  market: string;
+  symbol: string;
+  markPriceUsd: number;
+  indexPriceUsd: number;
+  fundingRatePct: number;
+  annualizedFundingPct: number;
+  basisPct: number;
+  dexSpreadBps: number;
+  openInterestUsd: number;
+  volume24hUsd: number;
+}
+
+export interface DerivativesDivergenceReport {
+  baseSymbol: string;
+  requestedSymbol?: string;
+  isSolanaBenchmark?: boolean;
+  solanaDexSpotUsd: number;
+  venueCount: number;
+  totalOpenInterestUsd: number;
+  totalVolume24hUsd: number;
+  oiWeightedFundingPct: number;
+  annualizedFundingPct: number;
+  avgDexBasisBps: number;
+  regime: 'CROWDED_LONG' | 'CROWDED_SHORT' | 'BASIS_DISLOCATION' | 'BALANCED';
+  tickers: DerivativesTickerRow[];
+}
+
+export interface WalletStressScenario {
+  id: string;
+  label: string;
+  description: string;
+  postShockUsd: number;
+  drawdownUsd: number;
+  drawdownPct: number;
+  thinExitHaircutUsd: number;
 }
 
 export interface SlippageTierPoint {
@@ -237,6 +307,8 @@ export interface WalletHoldingRisk {
   valueUsd: number;
   weightPct: number;
   bucket: 'SOL' | 'STABLE' | 'RWA' | 'LONG_TAIL';
+  betaVsSol: number;
+  betaSource: '30d_ohlcv' | 'structural' | 'fallback';
   poolReserveUsd: number | null;
   exitImpactPct: number | null;
   liquidityFlag: 'DEEP' | 'MODERATE' | 'THIN_EXIT' | 'SETTLEMENT' | 'UNPRICED';
@@ -251,6 +323,8 @@ export interface WalletRiskReport {
   pricedTokenCount: number;
   unpricedTokenCount: number;
   hhiIndex: number; // 0..10000
+  portfolioBetaVsSol: number;
+  measuredBetaCoveragePct: number;
   concentrationRegime: 'DIVERSIFIED' | 'MODERATE' | 'CONCENTRATED' | 'CRITICAL';
   buckets: {
     solPct: number;

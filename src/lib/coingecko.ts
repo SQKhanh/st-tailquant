@@ -1,7 +1,14 @@
 import { withTtlCache } from './cache';
 import { sortAndCleanOhlcv } from './backtest';
 import { PRESET_POOLS } from './presets';
-import type { OhlcvBar, SolanaPoolSummary, TokenizedStockRow, TradePrint } from './types';
+import type { RawDerivativeTicker } from './derivatives';
+import type {
+  OhlcvBar,
+  SolanaPoolSummary,
+  TokenizedStockRow,
+  TradePrint,
+  WhaleHolderSummary,
+} from './types';
 
 function getCgConfig() {
   if (typeof window !== 'undefined') {
@@ -137,7 +144,7 @@ export async function getPoolDetails(poolAddress: string) {
 
 export async function getPoolOhlcv(
   poolAddress: string,
-  timeframe: 'hour' | 'minute' = 'hour',
+  timeframe: 'day' | 'hour' | 'minute' = 'hour',
   aggregate = 1,
   limit = 168
 ) {
@@ -307,10 +314,15 @@ export async function getBatchSolanaTokenPrices(mints: string[]) {
 
 export async function getTokenMetadataBatch(
   mints: string[]
-): Promise<Record<string, { symbol: string; name: string; reserveUsd: number | null }>> {
+): Promise<
+  Record<
+    string,
+    { symbol: string; name: string; reserveUsd: number | null; topPoolAddress: string | null }
+  >
+> {
   const top = Array.from(new Set(mints)).slice(0, 15);
   if (top.length === 0) return {};
-  const res = await withTtlCache(`tokmeta:${top.join(',')}`, 90_000, async () => {
+  const res = await withTtlCache(`tokmeta:v2:${top.join(',')}`, 90_000, async () => {
     const raw = await cgFetch<{
       data: Array<{
         attributes: {
@@ -319,15 +331,23 @@ export async function getTokenMetadataBatch(
           name: string;
           total_reserve_in_usd?: string | null;
         };
+        relationships?: {
+          top_pools?: { data?: Array<{ id?: string }> };
+        };
       }>;
     }>(`/onchain/networks/solana/tokens/multi/${top.join(',')}`);
-    const map: Record<string, { symbol: string; name: string; reserveUsd: number | null }> = {};
+    const map: Record<
+      string,
+      { symbol: string; name: string; reserveUsd: number | null; topPoolAddress: string | null }
+    > = {};
     for (const item of raw.data || []) {
       const a = item.attributes;
+      const topPoolId = item.relationships?.top_pools?.data?.[0]?.id || '';
       map[a.address] = {
         symbol: a.symbol || a.address.slice(0, 6),
         name: a.name || a.symbol || a.address.slice(0, 8),
         reserveUsd: a.total_reserve_in_usd ? Number(a.total_reserve_in_usd) : null,
+        topPoolAddress: topPoolId ? topPoolId.replace(/^solana_/, '') : null,
       };
     }
     return map;
@@ -386,6 +406,43 @@ export async function getTokenizedStocksBoard() {
         premiumBps,
       };
     });
+  });
+}
+
+export async function getTokenTopHolders(mint: string) {
+  return withTtlCache(`topholders:${mint}`, 90_000, async (): Promise<WhaleHolderSummary> => {
+    const res = await cgFetch<{
+      data?: {
+        attributes?: {
+          holders?: Array<{
+            rank?: number;
+            address?: string;
+            label?: string | null;
+            percentage?: string | number;
+            value?: string | number;
+          }>;
+        };
+      };
+    }>(`/onchain/networks/solana/tokens/${mint}/top_holders`);
+
+    const raw = res.data?.attributes?.holders || [];
+    const holders = raw.slice(0, 10).map((h, i) => ({
+      rank: Number(h.rank ?? i + 1),
+      address: String(h.address || ''),
+      label: h.label ?? null,
+      percentage: Number(h.percentage || 0) || 0,
+      valueUsd: Number(h.value || 0) || 0,
+    }));
+    const top1Pct = holders[0]?.percentage ?? 0;
+    const top10Pct = holders.reduce((acc, h) => acc + h.percentage, 0);
+    return { top1Pct, top10Pct, holders };
+  });
+}
+
+export async function getDerivativesTickers() {
+  return withTtlCache('derivatives:tickers:v1', 60_000, async () => {
+    const rows = await cgFetch<RawDerivativeTicker[]>('/derivatives');
+    return Array.isArray(rows) ? rows : [];
   });
 }
 

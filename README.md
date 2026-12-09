@@ -1,82 +1,86 @@
-# TailQuant — Institutional Solana DEX Quant & Risk Terminal
+# TailQuant v2.0 — Institutional Solana DEX Quant & Risk Workstation
 
-> **Live Demo:** https://st-tailquant.vercel.app  
 > **Long Tail Hackathon Submission — Track: Trading & Financial Markets with CoinGecko Data**  
 > **Track Lens:** *"Are the numbers right, and is the risk handled?"*
 
-**TailQuant** is a full-stack Next.js quantitative risk and execution terminal for Solana traders, liquidity providers, and onchain treasuries. Instead of cherry-picking winning tokens or hiding trading friction, TailQuant surfaces **Gross vs. Cost-Adjusted Net PnL**, **Survivorship Bias across Live Long-Tail Pools**, **Exact CPMM/CLMM Impermanent Loss vs. Realized Volatility**, **Live Jupiter Slippage Curves**, and **Onchain Portfolio HHI & Exit Liquidity Risk** — powered **100% by live data** from **CoinGecko Analyst API**, **Solana Mainnet RPC**, **Jupiter Swap v1**, and **Solana Actions/Blinks v2**.
+**TailQuant** is a full-stack Next.js quantitative research, stress-testing, and execution workstation for Solana traders, liquidity providers, and onchain treasuries. Rather than showing cherry-picked backtests or opaque APRs, TailQuant surfaces **Gross vs. Cost-Adjusted Net PnL**, **95% VaR / 99% CVaR**, **1x/2x/3x Illiquidity Stress**, **Survivorship Bias across Live Long-Tail Pools**, **Exact CPMM/CLMM Impermanent Loss & Shock Simulation**, **Perpetual Funding vs. Solana DEX Spot-Basis Divergence**, **Live Jupiter Slippage Curves**, and **Onchain Portfolio HHI & Macro Stress Tests** — powered **100% by live data** from **CoinGecko Analyst API**, **Solana Mainnet RPC**, **Jupiter Swap v1**, and **Solana Actions/Blinks v2.1.3**.
 
-Powered by [CoinGecko API](https://www.coingecko.com/en/api).
+Data powered by [CoinGecko API](https://www.coingecko.com/en/api) · On-chain DEX data by GeckoTerminal.
 
 ---
 
-## Core Modules
+## v2.0 Flagship Workstation Modules
 
-1. **Tab 1 — Survivorship-Bias-Free DEX Backtester (`src/lib/backtest.ts`)**
-   - Backtests `EMA (9/21) Momentum Breakout`, `Rolling Z-Score Mean Reversion`, and `Volume-Regime Filter` on live CoinGecko pool OHLCV (`1h × 168 bars` or `15m × 96 bars`).
-   - Shows **Gross PnL** side-by-side with exact **Swap Fee Drag** and **Dynamic Liquidity Slippage Drag** (`size / poolReserveUsd`), **Max Drawdown**, **Annualized Sharpe & Sortino Ratios**, **Profit Factor**, dual-panel **Equity + Underwater Drawdown SVG Chart**, and **CSV / JSON Decision Log Export**.
-   - **Survivorship-Bias-Free Basket Mode (6 Live Pools):** Evaluates the exact same quantitative rule across a live basket of Blue-Chips + `/trending_pools` + `/new_pools` (including distressed / `>40%` drawdown / thin-TVL pools), directly plotting **Survivor-Only Illusion** vs. **Unbiased All-Pool Net Equity** and exposing the **Survivorship Bias Gap (%)**.
+1. **Tab 1 — DEX Backtester & Strategy Stress Lab (`src/lib/backtest.ts`)**
+   - Multi-horizon live CoinGecko OHLCV (`15m × 96 = 24h`, `1h × 168 = 7d`, and **`1d × 90 = 90d Multi-Month`**), including tokenized equity **`NVDAx / USDC`** alongside blue-chips and long-tail pools.
+   - Synchronized **Spot Price + Trade Entry/Exit Signal SVG Chart** paired with **Equity & Underwater Drawdown Chart**.
+   - **All-3-Strategy Side-by-Side Matrix** (`EMA 9/21 Breakout`, `Z-Score Reversion`, `Volume Regime Filter`) ranked under identical fee/slippage friction with **`95% Historical VaR`**, **`99% CVaR (Expected Shortfall)`**, **Sharpe/Sortino**, and **`1x / 2x / 3x` Illiquidity Stress Multiplier**.
+   - **Survivorship-Bias-Free Basket Mode (6 Live Pools):** Tests Blue-Chips + `/trending_pools` + `/megafilter` micro-cap long-tail pools simultaneously (enforcing a realistic `10%` pool-reserve order cap), plotting **Survivor-Only Illusion** vs. **Unbiased All-Pool Net Equity** with dynamic copy.
+   - One-click **CSV Trade Log** and **JSON Decision Log** export + cross-tab jump into LP Risk Lab & Execution Auditor.
 
-2. **Tab 2 — Concentrated LP Risk & Impermanent Loss Lab (`src/lib/lp-math.ts`)**
-   - Computes **Annualized Realized Volatility** from 168-hour live CoinGecko OHLCV returns.
-   - Numerically integrates **Exact Constant-Product IL** (`2√r/(1+r) − 1`, unit-tested `-5.7191%` at `2.0x`) and **Concentrated CLMM IL** over custom `[Pa, Pb]` bounds across Raydium, Orca, Meteora, and PumpSwap pools.
-   - Flags anomalous reserve-to-volume spoof pools (`> $100M` reserve with `< 1%` daily turnover or homoglyph tickers) so LPs never chase fake TVL.
+2. **Tab 2 — Concentrated LP Risk Lab & Shock Simulator (`src/lib/lp-math.ts`)**
+   - Computes **Annualized Realized Volatility** from 168h CoinGecko OHLCV + **Top-10 Whale Concentration** (`/top_holders`).
+   - **Interactive Spot Price-Shock Simulator (`-60% .. +120%` slider):** Real-time USD comparison of **50/50 HODL** vs. **Full-Range CPMM** vs. **Concentrated CLMM `[Pa, Pb]`** with live `IN RANGE / OUT OF RANGE` detection.
+   - Evaluates Raydium, Orca, Meteora, and PumpSwap pools with **Actual vs. Breakeven Daily Turnover Hurdle (`Clears IL` vs. `IL > Fees`)** and flags reserve/volume spoof pools.
 
-3. **Tab 3 — Execution Slippage Auditor, 300-Trade Flow & RWA Board (`src/lib/execution.ts`)**
-   - Benchmarks live **Jupiter v1** swap quotes across `$100`, `$1,000`, `$5,000`, and `$25,000` notional tiers against CoinGecko reference spot prices to compute hidden slippage (`bps` and `USD`) and recommend **Optimal TWAP Child Split Counts**.
-   - Analyzes up to **300 live pool trades** for Order Flow Imbalance (OFI), Buy vs. Sell VWAP Spread, Median/P95 print sizes, Whale flow share (`>= $5K`), and CoinGecko anomalous print flags.
-   - Tracks **Tokenized Stocks & RWAs** (`/coins/markets?category=tokenized-stock`) cross-checked with Solana onchain DEX prices (`xStocks`) to surface onchain premium/discount in `bps`.
+3. **Tab 3 — Execution Auditor, Exit Ladder, Perp Funding/Basis & RWA Arbitrage (`src/lib/execution.ts`, `src/lib/derivatives.ts`)**
+   - Audits live **Jupiter v1** quotes across `$100 / $1K / $5K / $25K` plus **any custom USD order size** against CoinGecko reference spot -> `bps` impact curve, **Stairwell Exit Ladder Liquidation Simulator** (`1-clip` vs `5-clip` vs `25-clip` dollar savings), and **Optimal TWAP Child Splits**.
+   - **Perpetual Funding, Open Interest & Solana DEX Basis Monitor (`/derivatives`):** Benchmarks global perpetual venues (Binance, OKX, Bybit, Gate, etc.) against onchain Solana DEX spot to flag `CROWDED_LONG`, `CROWDED_SHORT`, or `BASIS_DISLOCATION` regimes.
+   - Analyzes **300 live pool prints** (Order Flow Imbalance, Buy/Sell VWAP Spread, Whale flow share) and monitors **Tokenized Stocks & RWAs** (`NVDAx`, `CRCLx`, `TSLAx`, etc.) with live Solana DEX premium/discount in `bps`.
 
-4. **Tab 4 — Solana Wallet Risk Scanner & Slippage-Audited Blinks (`src/lib/wallet-risk.ts`)**
-   - Queries **Solana Mainnet RPC** (`getBalance`, `getTokenAccountsByOwner` across both SPL Token & Token-2022, and `getAccountInfo` mint/freeze authorities) for any wallet (with 4 instant 1-click preset wallets).
-   - Batch-prices holdings via CoinGecko `/simple/token_price` to compute the **HHI Concentration Index (`0–10,000`)**, asset bucket allocation (`SOL/LST`, `Stables`, `RWA`, `Long-Tail`), and **Exit Liquidity Impact (`positionUsd / poolReserveUsd`)**.
-   - Exposes **Solana Actions / Blinks v2.1.3** (`/actions.json` + `/api/actions/quote/[mint]`) returning live CoinGecko spot + Jupiter `$1K` slippage audits and executable Jupiter swap transactions.
+4. **Tab 4 — Solana Wallet Risk, 30d Empirical Beta Stress & Interactive Blinks (`src/lib/wallet-risk.ts`)**
+   - Reads native SOL + SPL + Token-2022 balances via **Solana Mainnet RPC**, prices holdings via CoinGecko `/simple/token_price`, scores **HHI Concentration (`0–10,000`)**, measures **Empirical 30-Day OLS Beta vs SOL** ($\text{Cov}(r_i, r_{\text{SOL}})/\text{Var}(r_{\text{SOL}})$) from daily CoinGecko OHLCV, labels quote stablecoins as `CASH (1:1)` (`SETTLEMENT`), and checks mint/freeze authorities.
+   - **Beta-Scaled Portfolio Stress Matrix:** Simulates `SOL -30%`, `SOL -25% + 2x Liquidity Freeze`, and `SOL -50%` shocks scaled by each holding's empirical 30d Beta.
+   - **Dedicated `/methodology` Page:** Full mathematical equations, provenance map, and explicit model limitations.
+   - **Interactive Solana Actions / Blinks v2.1.3 Simulator:** Preview live `GET` Action card and run **`Dry-Run POST Swap Tx`** to construct real Jupiter swap transactions audited against CoinGecko spot.
 
 ---
 
 ## Screenshots
 
-### 1. Survivorship-Bias-Free DEX Backtester (6-Pool Basket & Equity/Underwater Chart)
-![TailQuant Survivorship-Bias-Free DEX Backtester](docs/screenshots/tab1-backtester-basket.png)
+### 1. DEX Backtester: Price Signals, Equity/Underwater Chart & 3-Strategy Benchmark (`90d` / `7d`)
+![TailQuant Backtester Single](docs/screenshots/tab1-backtester-single.png)
 
-### 2. Concentrated LP Risk Lab (Realized Volatility & CPMM vs. CLMM IL Curve)
+### 2. Survivorship-Bias-Free 6-Pool Basket & Unbiased Net Equity
+![TailQuant Survivorship-Bias-Free Basket](docs/screenshots/tab1-backtester-basket.png)
+
+### 3. Concentrated LP Risk Lab: Price-Shock Simulator, IL Curve & Whale Concentration
 ![TailQuant Concentrated LP Risk Lab](docs/screenshots/tab2-lp-risk-lab.png)
 
-### 3. Execution Slippage Auditor & 300-Trade Microstructure Flow
-![TailQuant Execution Slippage Auditor](docs/screenshots/tab3-execution-rwa.png)
+### 4. Execution Slippage Auditor, Perp Funding/Basis Monitor & Tokenized Stocks / RWA
+![TailQuant Execution & Perps](docs/screenshots/tab3-execution-rwa.png)
 
-### 3b. Tokenized Stocks & RWA Liquidity Monitor (Cross-Checked on Solana)
 ![TailQuant Tokenized Stocks & RWA Board](docs/screenshots/tab3b-rwa-board.png)
 
-### 4. Solana Wallet Risk Scanner (HHI & Cash Settlement) & Live Blink v2.1.3
+### 5. Solana Wallet Risk, Macro Stress Scenarios & Interactive Blink Tx Builder
 ![TailQuant Wallet Risk & Blink](docs/screenshots/tab4-wallet-blink.png)
 
 ---
 
 ## How CoinGecko API is Used
 
-All CoinGecko calls run **exclusively server-side** inside `src/lib/coingecko.ts` (`pro-api.coingecko.com/api/v3` with `x-cg-pro-api-key` header and a `45–90s` TTL cache + stale-while-error fallback). No API key is ever exposed to the browser.
+All CoinGecko requests execute **strictly server-side** in `src/lib/coingecko.ts` (`pro-api.coingecko.com/api/v3` with `x-cg-pro-api-key` and `45–90s` TTL cache + stale-while-error fallback). Zero keys are exposed to the client bundle.
 
 | CoinGecko Endpoint | Purpose in TailQuant |
 |---|---|
-| `/onchain/networks/solana/trending_pools` & `/new_pools` | Live pool discovery & survivorship-bias-free multi-pool basket testing |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/{day\|hour\|minute}` | `90d` daily, `7d` hourly & `24h` 15m candles for backtesting, VaR/CVaR & realized vol |
+| `/onchain/networks/solana/trending_pools`, `/new_pools`, `/pools/megafilter` | Live discovery & survivorship-bias-free 6-pool basket testing |
 | `/onchain/search/pools?query=...&network=solana` | Instant search across any Solana DEX pool |
-| `/onchain/networks/solana/pools/{pool}/ohlcv/{hour\|minute}` | Real historical candles (`1h×168` / `15m×96`) for DEX backtesting & realized volatility |
-| `/onchain/networks/solana/pools/{pool}/trades` | Up to 300 real prints for OFI, VWAP spread, whale flow & anomaly detection |
-| `/onchain/networks/solana/tokens/{mint}/pools` | Cross-DEX pool comparison (Raydium, Orca, Meteora, PumpSwap) for LP planning |
-| `/onchain/simple/networks/solana/token_price/{mints}` | Batch portfolio valuation, Jupiter slippage spot reference & RWA Solana cross-check |
-| `/onchain/networks/solana/tokens/multi/{mints}` | Onchain token metadata and reserve liquidity for exit-impact scoring |
+| `/onchain/networks/solana/pools/{pool}/trades` | Up to 300 live prints for OFI, VWAP spread & whale flow |
+| `/onchain/networks/solana/tokens/{mint}/pools` & `/top_holders` | Cross-DEX LP fee/IL comparison & top-10 whale supply control |
+| `/onchain/simple/networks/solana/token_price/{mints}` & `/tokens/multi/{mints}` | Portfolio valuation, Jupiter spot benchmark & RWA Solana cross-check |
+| `/derivatives` | Global perp funding rates, OI & spot-vs-perp basis divergence |
 | `/coins/markets?category=tokenized-stock` | Tokenized equities & RWA monitor |
 
-Market data attribution: **Powered by CoinGecko API** (`https://www.coingecko.com/en/api`).
+Attribution: **Data powered by CoinGecko API** (`https://www.coingecko.com/en/api`).
 
 ---
 
 ## How Solana is Used
 
-- **Solana Mainnet JSON-RPC (`src/lib/solana.ts`):** Direct live calls to `getBalance`, `getTokenAccountsByOwner` (covering both Classic SPL `Tokenkeg...` and `Token-2022` `TokenzQd...` mints), and `getAccountInfo` (`jsonParsed`) to inspect live `mintAuthority` and `freezeAuthority` flags.
-- **Jupiter Swap API v1 (`src/lib/jupiter.ts`):** Live multi-tier quote routing across `$100 / $1K / $5K / $25K` (`lite-api.jup.ag/swap/v1/quote`) and Blink swap transaction construction (`/swap/v1/swap`).
-- **Solana Actions & Blinks v2.1.3 (`src/app/actions.json/route.ts`, `src/app/api/actions/quote/[mint]/route.ts`):** Full CORS-compliant Blink metadata (`GET`) and transaction generation (`POST`) audited against CoinGecko spot reference prices.
+- **Solana Mainnet JSON-RPC (`src/lib/solana.ts`):** Live `getBalance`, `getTokenAccountsByOwner` (SPL Token + Token-2022), and `getAccountInfo` (`jsonParsed` mint/freeze authorities).
+- **Jupiter Swap API v1 (`src/lib/jupiter.ts`):** Multi-tier & custom order-size quote routing (`lite-api.jup.ag/swap/v1/quote`) and Blink swap transaction construction (`/swap/v1/swap`).
+- **Solana Actions & Blinks v2.1.3 (`src/app/actions.json/route.ts`, `src/app/api/actions/quote/[mint]/route.ts`):** CORS-compliant Blink action metadata (`GET`) and live slippage-audited swap transaction generation (`POST`).
 
 ---
 
@@ -84,9 +88,9 @@ Market data attribution: **Powered by CoinGecko API** (`https://www.coingecko.co
 
 ### Prerequisites
 - Node.js `>= 20` (tested on Node `v26.2.0`)
-- A CoinGecko Analyst/Pro (or Demo) API key
+- CoinGecko Analyst/Pro (or Demo) API key
 
-### 1. Install & Configure Environment
+### 1. Install & Configure
 ```bash
 git clone https://github.com/SQKhanh/st-tailquant.git
 cd st-tailquant
@@ -94,7 +98,7 @@ npm install
 cp .env.example .env.local
 ```
 
-Edit `.env.local` (never commit `.env.local` — it is ignored by `.gitignore`):
+Set `.env.local` (never committed — ignored by `.gitignore`):
 ```env
 COINGECKO_API_KEY=your_coingecko_api_key_here
 COINGECKO_API_TIER=pro
@@ -102,17 +106,17 @@ SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
 NEXT_PUBLIC_APP_URL=http://localhost:3002
 ```
 
-### 2. Verify Math Unit Tests, Linting & Build
+### 2. Run Math Tests, Lint & Build
 ```bash
 npm test
 npm run lint
 npm run build
 ```
 
-### 3. Start the Terminal
+### 3. Start Locally
 ```bash
 npm run dev
-# or production mode:
+# or production:
 npm run start
 ```
-Open **`http://localhost:3002`** in your browser.
+Open **`http://localhost:3002`**.

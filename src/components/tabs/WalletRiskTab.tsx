@@ -1,28 +1,74 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, ExternalLink, ShieldAlert, ShieldCheck, Wallet, Zap } from 'lucide-react';
+import {
+  Copy,
+  ExternalLink,
+  Flame,
+  Play,
+  ShieldAlert,
+  ShieldCheck,
+  Wallet,
+  Zap,
+} from 'lucide-react';
 import { fmtNum, fmtPrice, fmtUsd, shortAddr } from '@/lib/format';
 import { PRESET_TOKENS, PRESET_WALLETS } from '@/lib/presets';
-import type { WalletRiskReport } from '@/lib/types';
+import type { WalletRiskReport, WalletStressScenario } from '@/lib/types';
 
 interface WalletApiResponse {
   report: WalletRiskReport;
+  stressScenarios?: WalletStressScenario[];
   provenance?: { sources: string[]; cached: boolean; ageSeconds: number };
   error?: string;
 }
 
-export function WalletRiskTab() {
-  const [address, setAddress] = useState(PRESET_WALLETS[0].address);
-  const [inputAddress, setInputAddress] = useState(PRESET_WALLETS[0].address);
+interface BlinkGetPayload {
+  type?: string;
+  icon?: string;
+  title?: string;
+  description?: string;
+  label?: string;
+  links?: {
+    actions?: Array<{ label: string; href: string }>;
+  };
+}
+
+interface BlinkPostResult {
+  type?: string;
+  message?: string;
+  transaction?: string;
+}
+
+export function WalletRiskTab({
+  selectedWalletOverride,
+}: {
+  selectedWalletOverride?: string | null;
+}) {
+  const [address, setAddress] = useState(selectedWalletOverride || PRESET_WALLETS[0].address);
+  const [inputAddress, setInputAddress] = useState(
+    selectedWalletOverride || PRESET_WALLETS[0].address
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<WalletApiResponse | null>(null);
 
-  // Solana Action / Blink live preview state
+  // Solana Action / Blink live preview + dry-run state
   const [blinkMint, setBlinkMint] = useState(PRESET_TOKENS[0].mint);
-  const [blinkPayload, setBlinkPayload] = useState<Record<string, unknown> | null>(null);
+  const [blinkPayload, setBlinkPayload] = useState<BlinkGetPayload | null>(null);
+  const [blinkAmountUsd, setBlinkAmountUsd] = useState<number>(250);
+  const [blinkDryRun, setBlinkDryRun] = useState<BlinkPostResult | null>(null);
+  const [dryRunning, setDryRunning] = useState(false);
   const [copiedBlink, setCopiedBlink] = useState(false);
+
+  useEffect(() => {
+    if (selectedWalletOverride) {
+      const t = setTimeout(() => {
+        setAddress(selectedWalletOverride);
+        setInputAddress(selectedWalletOverride);
+      }, 0);
+      return () => clearTimeout(t);
+    }
+  }, [selectedWalletOverride]);
 
   const scanWallet = useCallback(async (target: string, signal?: AbortSignal) => {
     try {
@@ -43,7 +89,7 @@ export function WalletRiskTab() {
   const loadBlink = useCallback(async (mint: string, signal?: AbortSignal) => {
     try {
       const res = await fetch(`/api/actions/quote/${mint}`, { signal });
-      const json = (await res.json()) as Record<string, unknown>;
+      const json = (await res.json()) as BlinkGetPayload;
       setBlinkPayload(json);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
@@ -75,6 +121,27 @@ export function WalletRiskTab() {
     };
   }, [blinkMint, loadBlink]);
 
+  const runBlinkPostDryRun = async (amountUsd: number) => {
+    setDryRunning(true);
+    setBlinkDryRun(null);
+    try {
+      const res = await fetch(`/api/actions/quote/${blinkMint}?amountUsd=${amountUsd}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account: address }),
+      });
+      const json = (await res.json()) as BlinkPostResult;
+      setBlinkDryRun(json);
+    } catch (e) {
+      setBlinkDryRun({
+        type: 'error',
+        message: e instanceof Error ? e.message : 'Dry-run failed',
+      });
+    } finally {
+      setDryRunning(false);
+    }
+  };
+
   const report = data?.report;
 
   const regimeColor =
@@ -87,7 +154,7 @@ export function WalletRiskTab() {
           : 'text-emerald-400 border-emerald-500/40 bg-emerald-500/10';
 
   const copyBlinkUrl = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3002';
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const actionUrl = `${origin}/api/actions/quote/${blinkMint}`;
     void navigator.clipboard?.writeText(actionUrl);
     setCopiedBlink(true);
@@ -134,7 +201,7 @@ export function WalletRiskTab() {
             value={inputAddress}
             onChange={(e) => setInputAddress(e.target.value)}
             placeholder="Enter any Solana mainnet wallet address..."
-            className="flex-1 rounded-md border border-slate-700 bg-[#0b101b] px-3 py-1.5 font-mono-num text-xs text-slate-200"
+            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-[#0b101b] px-3 py-1.5 font-mono-num text-xs text-slate-200"
           />
           <button
             type="submit"
@@ -185,17 +252,21 @@ export function WalletRiskTab() {
 
             <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
               <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                Exit Liquidity Traps
+                30d Portfolio Beta vs SOL
               </div>
               <div
                 className={`mt-1 font-mono-num text-lg font-semibold ${
-                  report.thinExitCount > 0 ? 'text-rose-400' : 'text-emerald-400'
+                  report.portfolioBetaVsSol >= 1.2
+                    ? 'text-rose-400'
+                    : report.portfolioBetaVsSol >= 0.6
+                      ? 'text-amber-400'
+                      : 'text-emerald-400'
                 }`}
               >
-                {report.thinExitCount}
+                {report.portfolioBetaVsSol.toFixed(2)}x
               </div>
               <div className="font-mono-num text-[11px] text-slate-400">
-                Position &gt;= 5% of pool TVL
+                {report.measuredBetaCoveragePct.toFixed(0)}% measured · {report.thinExitCount} thin-exit
               </div>
             </div>
 
@@ -238,11 +309,39 @@ export function WalletRiskTab() {
             </div>
           </div>
 
+          {/* Portfolio Macro & Liquidity Stress Test Matrix */}
+          {data?.stressScenarios && data.stressScenarios.length > 0 && (
+            <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+              <div className="mb-2 flex items-center gap-2">
+                <Flame className="h-4 w-4 text-rose-400" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                  Portfolio Macro &amp; Liquidity Stress Tests (Holdings Weighted)
+                </h3>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {data.stressScenarios.map((sc) => (
+                  <div key={sc.id} className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+                    <div className="text-xs font-semibold text-slate-200">{sc.label}</div>
+                    <div className="mt-0.5 text-[11px] text-slate-400">{sc.description}</div>
+                    <div className="mt-2 flex items-baseline justify-between font-mono-num">
+                      <span className="text-sm font-semibold text-rose-400">
+                        -{fmtUsd(sc.drawdownUsd)} (-{sc.drawdownPct.toFixed(1)}%)
+                      </span>
+                      <span className="text-[11px] text-slate-300">
+                        Post: {fmtUsd(sc.postShockUsd)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Holdings Table */}
           <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Onchain Holdings & Liquidity Exit Risk ({shortAddr(report.address, 6, 6)})
+                Onchain Holdings &amp; Liquidity Exit Risk ({shortAddr(report.address, 6, 6)})
               </h3>
               <span className="text-[11px] text-slate-400">
                 Source: Solana Mainnet RPC + CoinGecko `/simple/token_price`
@@ -259,6 +358,7 @@ export function WalletRiskTab() {
                     <th className="py-2 pr-3 text-right">Price</th>
                     <th className="py-2 pr-3 text-right">Value USD</th>
                     <th className="py-2 pr-3 text-right">Weight</th>
+                    <th className="py-2 pr-3 text-right">β (30d)</th>
                     <th className="py-2 pr-3 text-right">Exit / TVL</th>
                     <th className="py-2 text-right">Authority / Flag</th>
                   </tr>
@@ -286,6 +386,21 @@ export function WalletRiskTab() {
                       </td>
                       <td className="py-1.5 pr-3 text-right text-slate-300">
                         {h.weightPct.toFixed(1)}%
+                      </td>
+                      <td
+                        title={`Beta source: ${h.betaSource}`}
+                        className={`py-1.5 pr-3 text-right ${
+                          h.betaSource === '30d_ohlcv'
+                            ? 'text-cyan-300'
+                            : h.betaVsSol === 0
+                              ? 'text-slate-500'
+                              : 'text-slate-300'
+                        }`}
+                      >
+                        {h.betaVsSol.toFixed(2)}
+                        <span className="ml-0.5 text-[9px] text-slate-500">
+                          {h.betaSource === '30d_ohlcv' ? '*' : ''}
+                        </span>
                       </td>
                       <td className="py-1.5 pr-3 text-right text-slate-400">
                         {h.bucket === 'STABLE'
@@ -325,16 +440,16 @@ export function WalletRiskTab() {
         </>
       )}
 
-      {/* Solana Actions / Blinks v2 Inspector */}
+      {/* Interactive Solana Actions / Blinks v2.1.3 Inspector & Dry-Run Builder */}
       <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Zap className="h-4 w-4 text-amber-400" />
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-              Solana Actions / Blinks v2.1.3 Slippage-Audited Swap Endpoint
+              Solana Actions / Blinks v2.1.3 Interactive Simulator &amp; Swap Builder
             </h3>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={blinkMint}
               onChange={(e) => setBlinkMint(e.target.value)}
@@ -365,9 +480,76 @@ export function WalletRiskTab() {
           </div>
         </div>
 
-        <pre className="max-h-48 overflow-auto rounded-lg border border-slate-800 bg-[#090d16] p-3 font-mono-num text-[11px] text-emerald-300">
-          {blinkPayload ? JSON.stringify(blinkPayload, null, 2) : 'Loading Solana Blink payload...'}
-        </pre>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Visual Blink Action Card */}
+          <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+              Rendered Blink Action Card (GET)
+            </div>
+            <div className="mt-2 text-sm font-semibold text-white">
+              {blinkPayload?.title || 'Loading Blink metadata...'}
+            </div>
+            <div className="mt-1 font-mono-num text-xs text-slate-300">
+              {blinkPayload?.description || 'Fetching live CoinGecko spot & Jupiter slippage...'}
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void runBlinkPostDryRun(100)}
+                disabled={dryRunning}
+                className="rounded-md bg-[#172033] px-3 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/20 disabled:opacity-50"
+              >
+                Dry-Run $100 Swap Tx
+              </button>
+              <button
+                type="button"
+                onClick={() => void runBlinkPostDryRun(1000)}
+                disabled={dryRunning}
+                className="rounded-md bg-[#172033] px-3 py-1.5 text-xs font-semibold text-cyan-300 ring-1 ring-cyan-500/40 hover:bg-cyan-500/20 disabled:opacity-50"
+              >
+                Dry-Run $1,000 Swap Tx
+              </button>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={250000}
+                  value={blinkAmountUsd}
+                  onChange={(e) => setBlinkAmountUsd(Number(e.target.value) || 250)}
+                  className="w-20 rounded border border-slate-700 bg-[#090d16] px-2 py-1 font-mono-num text-xs text-slate-200"
+                />
+                <button
+                  type="button"
+                  onClick={() => void runBlinkPostDryRun(blinkAmountUsd)}
+                  disabled={dryRunning}
+                  className="inline-flex items-center gap-1 rounded bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                >
+                  <Play className="h-3 w-3" />
+                  Build Tx
+                </button>
+              </div>
+            </div>
+
+            {blinkDryRun && (
+              <div className="mt-3 rounded border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs">
+                <div className="font-semibold text-emerald-300">
+                  POST Response ({blinkDryRun.type}): {blinkDryRun.message}
+                </div>
+                {blinkDryRun.transaction && (
+                  <div className="mt-1 truncate font-mono-num text-[10px] text-slate-300">
+                    Base64 Swap Tx ({blinkDryRun.transaction.length} chars):{' '}
+                    {blinkDryRun.transaction.slice(0, 72)}...
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <pre className="max-h-56 overflow-auto rounded-lg border border-slate-800 bg-[#090d16] p-3 font-mono-num text-[11px] text-emerald-300">
+            {blinkPayload ? JSON.stringify(blinkPayload, null, 2) : 'Loading Solana Blink payload...'}
+          </pre>
+        </div>
       </div>
     </div>
   );

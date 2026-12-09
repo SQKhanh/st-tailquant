@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PRESET_WALLETS } from '@/lib/presets';
 import { isValidSolanaAddress, scanSolanaWalletRisk } from '@/lib/solana';
+import { computeWalletStressScenarios } from '@/lib/wallet-risk';
 
 export async function GET(req: NextRequest) {
   try {
@@ -13,8 +14,10 @@ export async function GET(req: NextRequest) {
     }
 
     const res = await scanSolanaWalletRisk(address);
+    const stressScenarios = computeWalletStressScenarios(res.data);
     return NextResponse.json({
       report: res.data,
+      stressScenarios,
       provenance: {
         sources: [
           'Solana Mainnet RPC (getBalance + getTokenAccountsByOwner + getAccountInfo)',

@@ -191,6 +191,94 @@ export function buildIlCurve(lowerRatio: number, upperRatio: number): IlCurvePoi
   });
 }
 
+export function computeBreakevenTurnoverPct(
+  expectedIlPct: number,
+  feeTierBps: number,
+  efficiencyMult: number,
+  timeInRangeProbPct: number,
+  horizonDays: number
+): number {
+  const ilMag = Math.abs(expectedIlPct) / 100;
+  const days = Math.max(1, horizonDays);
+  const feeRate = Math.max(1, feeTierBps) / 10_000;
+  const eff = Math.max(1, efficiencyMult);
+  const tir = Math.max(0.05, Math.min(1, timeInRangeProbPct / 100));
+  const dailyReq = ilMag / days / (feeRate * eff * tir);
+  return dailyReq * 100;
+}
+
+export function simulateLpScenario(params: {
+  capitalUsd: number;
+  shockPct: number;
+  lowerRatio: number;
+  upperRatio: number;
+  fullRangeFeeAprPct: number;
+  effectiveRangeFeeAprPct: number;
+  horizonDays: number;
+}): {
+  priceRatio: number;
+  inRange: boolean;
+  hodlValueUsd: number;
+  hodlPnlUsd: number;
+  cpmmValueUsd: number;
+  cpmmPnlUsd: number;
+  cpmmIlUsd: number;
+  clmmValueUsd: number;
+  clmmPnlUsd: number;
+  clmmIlUsd: number;
+} {
+  const {
+    capitalUsd,
+    shockPct,
+    lowerRatio,
+    upperRatio,
+    fullRangeFeeAprPct,
+    effectiveRangeFeeAprPct,
+    horizonDays,
+  } = params;
+  const r = Math.max(0.05, 1 + shockPct / 100);
+  const inRange = r > lowerRatio && r < upperRatio;
+
+  // 50/50 HODL benchmark
+  const hodlValueUsd = capitalUsd * ((1 + r) / 2);
+  const hodlPnlUsd = hodlValueUsd - capitalUsd;
+
+  // Full-range CPMM
+  const cpmmIlFrac = cpmmImpermanentLoss(r);
+  const cpmmPrincipal = hodlValueUsd * (1 + cpmmIlFrac);
+  const cpmmIlUsd = cpmmPrincipal - hodlValueUsd;
+  const cpmmFees = capitalUsd * (fullRangeFeeAprPct / 100) * (horizonDays / 365);
+  const cpmmValueUsd = cpmmPrincipal + cpmmFees;
+  const cpmmPnlUsd = cpmmValueUsd - capitalUsd;
+
+  // Concentrated CLMM matching initial range deposit weights (x0, y0)
+  const sqrtPa = Math.sqrt(Math.min(lowerRatio, 0.999));
+  const sqrtPb = Math.sqrt(Math.max(upperRatio, 1.001));
+  const x0 = 1 - 1 / sqrtPb;
+  const y0 = 1 - sqrtPa;
+  const v0 = Math.max(1e-9, x0 + y0);
+  const clmmHodlEquiv = capitalUsd * ((x0 * r + y0) / v0);
+  const clmmIlFrac = clmmImpermanentLoss(r, lowerRatio, upperRatio);
+  const clmmPrincipal = clmmHodlEquiv * (1 + clmmIlFrac);
+  const clmmIlUsd = clmmPrincipal - clmmHodlEquiv;
+  const clmmFees = capitalUsd * (effectiveRangeFeeAprPct / 100) * (horizonDays / 365);
+  const clmmValueUsd = clmmPrincipal + clmmFees;
+  const clmmPnlUsd = clmmValueUsd - capitalUsd;
+
+  return {
+    priceRatio: r,
+    inRange,
+    hodlValueUsd,
+    hodlPnlUsd,
+    cpmmValueUsd,
+    cpmmPnlUsd,
+    cpmmIlUsd,
+    clmmValueUsd,
+    clmmPnlUsd,
+    clmmIlUsd,
+  };
+}
+
 export function evaluateLpPools(
   pools: SolanaPoolSummary[],
   annualizedVol: number,
@@ -206,6 +294,7 @@ export function evaluateLpPools(
   return pools.map((p) => {
     const feeRate = p.feeTierBps / 10_000;
     const safeReserve = Math.max(1, p.reserveUsd);
+    const actualDailyTurnoverPct = (p.volume24hUsd / safeReserve) * 100;
     const fullRangeFeeAprPct = ((p.volume24hUsd * feeRate) / safeReserve) * 365 * 100;
     const isConcentrated =
       p.dex.includes('clmm') || p.dex.includes('orca') || p.dex.includes('meteora');
@@ -218,6 +307,13 @@ export function evaluateLpPools(
     const netCpmmEdgeVsHodlPct = fullRangeFeeAprPct * (horizonDays / 365) + expectedCpmmIlPct;
     const netClmmEdgeVsHodlPct = expectedFeeReturnHorizonPct + activeIlPct;
     const projectedNetUsd = capitalUsd * (netClmmEdgeVsHodlPct / 100);
+    const breakevenDailyTurnoverPct = computeBreakevenTurnoverPct(
+      activeIlPct,
+      p.feeTierBps,
+      appliedMult,
+      appliedTimeProb * 100,
+      horizonDays
+    );
 
     return {
       poolAddress: p.address,
@@ -238,6 +334,8 @@ export function evaluateLpPools(
       netCpmmEdgeVsHodlPct,
       netClmmEdgeVsHodlPct,
       projectedNetUsd,
+      actualDailyTurnoverPct,
+      breakevenDailyTurnoverPct,
     };
   });
 }

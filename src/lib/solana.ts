@@ -1,7 +1,7 @@
 import { withTtlCache } from './cache';
-import { getBatchSolanaTokenPrices, getTokenMetadataBatch } from './coingecko';
-import { SOL_MINT } from './presets';
-import { buildWalletRiskReport } from './wallet-risk';
+import { getBatchSolanaTokenPrices, getPoolOhlcv, getTokenMetadataBatch } from './coingecko';
+import { PRESET_POOLS, SOL_MINT } from './presets';
+import { buildWalletRiskReport, classifyHoldingBucket, computeEmpiricalBeta } from './wallet-risk';
 
 const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const TOKEN_2022_PROGRAM_ID = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
@@ -84,6 +84,48 @@ export async function getTokenMintAuthorities(mint: string): Promise<{
   return cached.data;
 }
 
+export async function getBatchMintAuthorities(mints: string[]): Promise<
+  Record<
+    string,
+    { mintAuthorityActive: boolean | null; freezeAuthorityActive: boolean | null; decimals: number }
+  >
+> {
+  const valid = mints.filter((m) => isValidSolanaAddress(m)).slice(0, 15);
+  if (valid.length === 0) return {};
+  const cached = await withTtlCache(`batchmintauth:${valid.join(',')}`, 120_000, async () => {
+    const info = await rpcCall<{
+      value?: Array<{
+        data?: {
+          parsed?: {
+            info?: {
+              mintAuthority?: string | null;
+              freezeAuthority?: string | null;
+              decimals?: number;
+            };
+          };
+        };
+      } | null>;
+    }>('getMultipleAccounts', [valid, { encoding: 'jsonParsed' }]);
+
+    const map: Record<
+      string,
+      { mintAuthorityActive: boolean | null; freezeAuthorityActive: boolean | null; decimals: number }
+    > = {};
+    valid.forEach((mint, idx) => {
+      const parsed = info?.value?.[idx]?.data?.parsed?.info;
+      if (parsed) {
+        map[mint] = {
+          mintAuthorityActive: Boolean(parsed.mintAuthority),
+          freezeAuthorityActive: Boolean(parsed.freezeAuthority),
+          decimals: Number(parsed.decimals ?? 6),
+        };
+      }
+    });
+    return map;
+  });
+  return cached.data;
+}
+
 export async function scanSolanaWalletRisk(address: string) {
   const clean = address.trim();
   if (!isValidSolanaAddress(clean)) {
@@ -136,23 +178,56 @@ export async function scanSolanaWalletRisk(address: string) {
       .sort((a, b) => b.valueUsd - a.valueUsd);
 
     const topMints = sortedMints.slice(0, 15).map((x) => x.mint);
-    const [metaMap, authorityEntries] = await Promise.all([
+    const [metaMap, authMap] = await Promise.all([
       getTokenMetadataBatch(topMints).catch(
-        () => ({} as Record<string, { symbol: string; name: string; reserveUsd: number | null }>)
+        () =>
+          ({} as Record<
+            string,
+            { symbol: string; name: string; reserveUsd: number | null; topPoolAddress: string | null }
+          >)
       ),
-      Promise.all(
-        topMints.slice(0, 8).map(async (m) => {
-          const auth = await getTokenMintAuthorities(m).catch(() => ({
-            mintAuthorityActive: null,
-            freezeAuthorityActive: null,
-            decimals: 6,
-          }));
-          return [m, auth] as const;
-        })
+      getBatchMintAuthorities(topMints).catch(
+        () =>
+          ({} as Record<
+            string,
+            {
+              mintAuthorityActive: boolean | null;
+              freezeAuthorityActive: boolean | null;
+              decimals: number;
+            }
+          >)
       ),
     ]);
 
-    const authMap = Object.fromEntries(authorityEntries);
+    // Compute empirical 30-day Beta vs SOL for top 3 non-SOL/non-stable holdings using 30d CoinGecko OHLCV
+    const betaTargets = sortedMints
+      .filter((item) => {
+        if (item.valueUsd <= 0) return false;
+        const sym = metaMap[item.mint]?.symbol || '';
+        const bucket = classifyHoldingBucket(item.mint, sym);
+        return (bucket === 'LONG_TAIL' || bucket === 'RWA') && Boolean(metaMap[item.mint]?.topPoolAddress);
+      })
+      .slice(0, 3);
+
+    const betaMap: Record<string, number> = {};
+    if (betaTargets.length > 0) {
+      const [solDailyRes, ...tokDailyResults] = await Promise.allSettled([
+        getPoolOhlcv(PRESET_POOLS[0].address, 'day', 1, 30),
+        ...betaTargets.map((bt) =>
+          getPoolOhlcv(metaMap[bt.mint].topPoolAddress as string, 'day', 1, 30)
+        ),
+      ]);
+      if (solDailyRes.status === 'fulfilled' && solDailyRes.value.data.length >= 7) {
+        const solBars = solDailyRes.value.data;
+        betaTargets.forEach((bt, idx) => {
+          const r = tokDailyResults[idx];
+          if (r && r.status === 'fulfilled') {
+            const emp = computeEmpiricalBeta(r.value.data, solBars);
+            if (emp) betaMap[bt.mint] = emp.beta;
+          }
+        });
+      }
+    }
 
     const holdingsInput = sortedMints.map((item) => {
       const p = prices[item.mint]?.priceUsd ?? 0;
@@ -168,6 +243,7 @@ export async function scanSolanaWalletRisk(address: string) {
         poolReserveUsd: isSol ? 50_000_000 : m?.reserveUsd ?? null,
         mintAuthorityActive: isSol ? false : auth?.mintAuthorityActive ?? null,
         freezeAuthorityActive: isSol ? false : auth?.freezeAuthorityActive ?? null,
+        measuredBeta: betaMap[item.mint] ?? null,
       };
     });
 

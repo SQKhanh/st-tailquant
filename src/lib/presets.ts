@@ -72,6 +72,15 @@ export const PRESET_POOLS: PresetPool[] = [
     quoteMint: SOL_MINT,
     category: 'bluechip',
   },
+  {
+    address: '49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6',
+    label: 'NVDAx / USDC (RWA Raydium)',
+    pair: 'NVDAx / USDC',
+    dex: 'raydium-clmm',
+    baseMint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
+    quoteMint: USDC_MINT,
+    category: 'bluechip',
+  },
 ];
 
 export const PRESET_TOKENS: PresetToken[] = [
@@ -114,6 +123,14 @@ export const PRESET_TOKENS: PresetToken[] = [
     decimals: 6,
     defaultPool: 'EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx',
     badge: 'Long-Tail Beta',
+  },
+  {
+    symbol: 'NVDAx',
+    name: 'NVIDIA xStock (RWA)',
+    mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
+    decimals: 8,
+    defaultPool: '49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6',
+    badge: 'Tokenized Equity',
   },
 ];
 

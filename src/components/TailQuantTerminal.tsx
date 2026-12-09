@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Activity, BarChart3, Layers, Shield, SlidersHorizontal } from 'lucide-react';
+import Link from 'next/link';
+import { Activity, BarChart3, BookOpen, Layers, Shield, SlidersHorizontal } from 'lucide-react';
 import { BacktesterTab } from '@/components/tabs/BacktesterTab';
 import { ExecutionTab } from '@/components/tabs/ExecutionTab';
 import { LpPlannerTab } from '@/components/tabs/LpPlannerTab';
@@ -27,6 +28,12 @@ export function TailQuantTerminal() {
     newPools: SolanaPoolSummary[];
   }>({ trending: [], newPools: [] });
 
+  // Cross-module drill-down state
+  const [jumpPool, setJumpPool] = useState<string | null>(null);
+  const [jumpMint, setJumpMint] = useState<string | null>(null);
+  const [jumpExecPool, setJumpExecPool] = useState<string | null>(null);
+  const [jumpWallet, setJumpWallet] = useState<string | null>(null);
+
   useEffect(() => {
     void fetch('/api/health')
       .then((r) => r.json())
@@ -48,25 +55,25 @@ export function TailQuantTerminal() {
     {
       id: 'backtester',
       label: 'DEX Backtester',
-      sub: 'Zero Survivorship Bias',
+      sub: 'Zero Survivorship Bias + VaR',
       icon: <BarChart3 className="h-4 w-4" />,
     },
     {
       id: 'lp',
       label: 'LP Risk Lab',
-      sub: 'Fee APR vs Exact IL',
+      sub: 'IL Shock + Whale Holders',
       icon: <Layers className="h-4 w-4" />,
     },
     {
       id: 'execution',
-      label: 'Execution & RWA',
-      sub: 'Jupiter Slippage + 300 Prints',
+      label: 'Execution, Perps & RWA',
+      sub: 'Jupiter + Funding + xStocks',
       icon: <SlidersHorizontal className="h-4 w-4" />,
     },
     {
       id: 'wallet',
       label: 'Wallet Risk & Blink',
-      sub: 'HHI + Exit Liquidity',
+      sub: 'HHI + Stress + Dry-Run Tx',
       icon: <Shield className="h-4 w-4" />,
     },
   ];
@@ -84,16 +91,23 @@ export function TailQuantTerminal() {
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-bold tracking-tight text-white">TailQuant</h1>
                 <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold uppercase text-emerald-300">
-                  Solana Quant Terminal
+                  v2.0 Quant Workstation
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Numbers Verified · Survivorship Bias Exposed · Execution &amp; LP Risk Quantified
+                Numbers Verified · Survivorship Bias Exposed · Perp Basis, Execution &amp; Tail Risk Quantified
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
+            <Link
+              href="/methodology"
+              className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 font-sans text-[11px] font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Methodology &amp; Math
+            </Link>
             <StatusBadge
               label="CoinGecko Analyst"
               ok={health?.services?.coingecko?.ok}
@@ -152,10 +166,41 @@ export function TailQuantTerminal() {
 
       {/* Active Workspace */}
       <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-4">
-        {activeTab === 'backtester' && <BacktesterTab discoveryPools={discoveryPools} />}
-        {activeTab === 'lp' && <LpPlannerTab />}
-        {activeTab === 'execution' && <ExecutionTab />}
-        {activeTab === 'wallet' && <WalletRiskTab />}
+        {activeTab === 'backtester' && (
+          <BacktesterTab
+            discoveryPools={discoveryPools}
+            selectedPoolOverride={jumpPool}
+            onJumpToLp={(mint) => {
+              setJumpMint(mint);
+              setActiveTab('lp');
+            }}
+            onJumpToExecution={(mint, pool) => {
+              setJumpMint(mint);
+              setJumpExecPool(pool);
+              setActiveTab('execution');
+            }}
+          />
+        )}
+        {activeTab === 'lp' && (
+          <LpPlannerTab
+            selectedMintOverride={jumpMint}
+            onScanHolderWallet={(addr) => {
+              setJumpWallet(addr);
+              setActiveTab('wallet');
+            }}
+          />
+        )}
+        {activeTab === 'execution' && (
+          <ExecutionTab
+            selectedMintOverride={jumpMint}
+            selectedPoolOverride={jumpExecPool}
+            onJumpToBacktest={(pool) => {
+              setJumpPool(pool);
+              setActiveTab('backtester');
+            }}
+          />
+        )}
+        {activeTab === 'wallet' && <WalletRiskTab selectedWalletOverride={jumpWallet} />}
       </main>
 
       {/* Attribution Footer */}

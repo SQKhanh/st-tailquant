@@ -56,6 +56,63 @@ export function recommendTwapSplits(
   return { optimalSlices, recommendedSliceUsd, estimatedSavedUsd };
 }
 
+export interface ExitLadderRow {
+  label: string;
+  clips: number;
+  clipSizeUsd: number;
+  estimatedSlippageBps: number;
+  totalSlippageCostUsd: number;
+  netProceedsUsd: number;
+  savingsVsSingleClipUsd: number;
+}
+
+/**
+ * Stairwell-style liquidation ladder comparing single market clip vs multi-clip TWAP splits
+ * using live measured Jupiter slippage curve tiers.
+ */
+export function buildExitLadder(
+  tiers: SlippageTierPoint[],
+  targetOrderUsd = 25_000
+): ExitLadderRow[] {
+  const valid = tiers
+    .filter((t) => !t.error && t.orderUsd > 0)
+    .sort((a, b) => a.orderUsd - b.orderUsd);
+  if (valid.length === 0) return [];
+
+  const interpolateBps = (clipUsd: number): number => {
+    if (clipUsd <= valid[0].orderUsd) return Math.max(0, valid[0].slippageBps);
+    const last = valid[valid.length - 1];
+    if (clipUsd >= last.orderUsd) return Math.max(0, last.slippageBps);
+    for (let i = 1; i < valid.length; i++) {
+      if (clipUsd <= valid[i].orderUsd) {
+        const a = valid[i - 1];
+        const b = valid[i];
+        const frac = (clipUsd - a.orderUsd) / Math.max(1, b.orderUsd - a.orderUsd);
+        return Math.max(0, a.slippageBps + frac * (b.slippageBps - a.slippageBps));
+      }
+    }
+    return Math.max(0, last.slippageBps);
+  };
+
+  const singleClipBps = interpolateBps(targetOrderUsd);
+  const singleCost = targetOrderUsd * (singleClipBps / 10_000);
+
+  return [1, 5, 25].map((clips) => {
+    const clipSizeUsd = targetOrderUsd / clips;
+    const bps = interpolateBps(clipSizeUsd);
+    const totalSlippageCostUsd = targetOrderUsd * (bps / 10_000);
+    return {
+      label: clips === 1 ? '1 × Full Market Clip' : `${clips} × ${Math.round(clipSizeUsd).toLocaleString()} TWAP Ladder`,
+      clips,
+      clipSizeUsd,
+      estimatedSlippageBps: bps,
+      totalSlippageCostUsd,
+      netProceedsUsd: Math.max(0, targetOrderUsd - totalSlippageCostUsd),
+      savingsVsSingleClipUsd: Math.max(0, singleCost - totalSlippageCostUsd),
+    };
+  });
+}
+
 export function analyzeTradeFlow(prints: TradePrint[]): TradeFlowSummary {
   if (prints.length === 0) {
     return {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPoolOhlcv, getTokenPools } from '@/lib/coingecko';
+import { getPoolOhlcv, getTokenPools, getTokenTopHolders } from '@/lib/coingecko';
 import {
   buildIlCurve,
   computeRealizedVolatility,
@@ -37,7 +37,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'No active DEX pools found for mint' }, { status: 404 });
     }
 
-    const ohlcvRes = await getPoolOhlcv(selectedPool.address, 'hour', 1, 168);
+    const [ohlcvRes, topHoldersRes] = await Promise.all([
+      getPoolOhlcv(selectedPool.address, 'hour', 1, 168),
+      getTokenTopHolders(mint).catch(() => null),
+    ]);
     const vol = computeRealizedVolatility(ohlcvRes.data);
     const evaluations = evaluateLpPools(
       poolsForTable.length > 0 ? poolsForTable : allPools.slice(0, 10),
@@ -65,6 +68,7 @@ export async function GET(req: NextRequest) {
         dailyVolPct: vol.dailyVol * 100,
         ohlcvBars: vol.barCount,
       },
+      whaleHolders: topHoldersRes?.data ?? null,
       evaluations,
       ilCurve,
       provenance: {
