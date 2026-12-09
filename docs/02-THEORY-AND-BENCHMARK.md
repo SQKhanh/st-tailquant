@@ -1,93 +1,97 @@
-# 02 — Quantitative Theory & Prior-Art Benchmark
+# 02 — Quantitative Theory, `v8.0` Econometric Frontier & Prior-Art Benchmark
 
-> **Purpose:** Document the rigorous financial mathematics underlying `TailQuant`, identify where `v6.1` departs from exact continuous-time theory, and benchmark TailQuant fairly against commercial institutional and Solana DEX tools.
-
----
-
-## 1. Theoretical Foundations & Implemented Mathematical Formulations
-
-### 1.1 Survivorship Bias & Backtest Overfitting
-
-#### Literature Basis
-- **Elton, Gruber & Blake (1996), *"Survivorship Bias and Mutual Fund Performance"* (*Review of Financial Studies*):** Proved that omitting funds eliminated through attrition, liquidation, or merger systematically biases mean measured performance upward (by up to ~`100 bps/year` in mutual funds, and orders of magnitude larger in asymmetric long-tail crypto launches where terminal attrition rates routinely exceed `70%`).
-- **Bailey, Borwein, López de Prado & Zhu (2014–2016), *"The Probability of Backtest Overfitting" (PBO / CSCV)*:** Demonstrated that running $N$ hyperparameter trials (even inside sequential Walk-Forward windows) and cherry-picking the best In-Sample (`IS`) performer yields **selection bias** where `PBO -> 0.50+` (IS winners rank below median Out-Of-Sample (`OOS`)).
-
-#### Current `TailQuant v6.1` Implementation (`src/lib/backtest.ts`, `src/lib/coingecko.ts`)
-1. **Unbiased Attrition Inclusion (`getInactiveSolanaDirectory` + `getDeadSolanaCohort`):** Queries CoinGecko `/coins/list?status=inactive&include_platform=true` (`3,832+` Solana inactive coins) and fetches OHLCV with `?include_inactive_source=true`, mixing inactive tokens with live trending/bluechip pools inside `runBasketBacktest`.
-2. **Economic Classification (`classifyCohortPool`):**
-   - `DEAD_DELISTED`: confirmed inactive CoinGecko delisted directory entries.
-   - `DRAWDOWN_COLLAPSED`: active pools suffering $\le -35\%$ return alongside $\ge 70\%$ underlying drawdown or sub-`$25K` liquidity collapse (strictly forbidding positive-return tokens from collapse labels).
-   - `SURVIVOR`: remaining healthy/positive pools.
-3. **Dynamic Friction & Liquidity Cap (`computeDynamicSlippageBps`):**
-   - Trade notional is capped at $10\%$ of pool reserve (`0.10 * poolReserveUsd`) to prevent impossible $10M fills in $5K micro-pools.
-   - Round-trip friction deducts swap fee (`feeBps`) plus dynamic CPMM-proxy slippage:
-     $$\text{Slippage}_{\text{bps}} = \min\!\Big(2500,\; \Big(2 + 10{,}000 \cdot \frac{\text{TradeSizeUsd}}{\max(\text{ReserveUsd}, 500)}\Big) \cdot m_{\text{stress}}\Big)$$
-4. **Tail Risk (`computeTailRiskMetrics`):** Empirically orders per-bar equity returns $r_1 \le r_2 \le \dots \le r_T$:
-   - $\text{VaR}_{95\%} = |r_{\lfloor 0.05 T \rfloor}| \times 100$ (when negative)
-   - $\text{CVaR}_{99\%} \approx \max(\text{VaR}_{95\%},\; \frac{1}{K}\sum_{k=1}^{K} |r_k| \times 100)$ across the worst $K = \max(1, \lfloor 0.03 T \rfloor)$ negative bars (maintaining Expected Shortfall $\ge \text{VaR}$ coherence).
-
-#### Identified Mathematical Gaps (`v6.1` -> `v7.0` Upgrade Targets)
-- **Missing Walk-Forward IS/OOS Split & Sensitivity Surface:** Current `runBacktest` evaluates fixed parameters `(EMA 9/21, Z -1.35/+0.25, Vol 1.5x)` purely In-Sample. Target architecture adds an **IS (`60%`) vs OOS (`40%`) Split** + **Parameter Neighborhood Stability Grid** (e.g., testing 9 adjacent `(fast, slow)` pairs and flagging brittle cliff behavior if median neighbor OOS Sharpe collapses relative to champion IS Sharpe).
-- **Look-Ahead Pool Reserve Bias:** Currently uses static spot `reserveUsd` at $t = T$ for trades executed across $t \in [0, T]$. Target model scales historical depth proxies when volume/market-cap history diverges sharply, or flags explicit `Spot Reserve Proxy` assumption.
+> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v7.0`** and designed for **`TailQuant v8.0`**, explicitly noting numerical stability edge cases, data boundaries, and competitive positioning.
 
 ---
 
-### 1.2 Concentrated Liquidity AMM Math (`CLMM`), LVR & Barrier Breach
+## 1. Statistical Strategy Validation & Fat-Tail Risk (`Pillar 1`)
 
-#### Literature Basis
-- **Milionis, Moallemi, Roughgarden & Zhang (2022–2024), *"Automated Market Making and Loss-Versus-Rebalancing (LVR)"*:** Decomposes AMM LP PnL into hedgeable market exposure plus **microstructural alpha = Fee Income − LVR**. Unlike path-reversible **Impermanent Loss (`IL`, Loss-Versus-Holding)**, **LVR is a permanent, non-decreasing running arbitrage bleed** proportional to instantaneous asset variance and pool liquidity depth:
-  $$\mathrm{LVR}_T = \int_0^T \frac{\sigma_t^2}{2} P_t^2 |x'(P_t)| \, dt \implies \text{unit rate } \propto \sigma^2$$
-- **Uniswap v3 / Orca Whirlpool / Raydium CLMM Exact Geometry & Brownian First-Passage:** Inside bounded price band $[P_a, P_b]$ normalized around $P_0 = 1$ with price ratio $r = P_1 / P_0$:
-  - Initial reserves for unit liquidity $L = 1$: $x_0 = 1 - P_b^{-1/2}$, $y_0 = 1 - P_a^{1/2}$, $V_{\text{HODL}}(r) = x_0 r + y_0$.
-  - Concentrated LP principal value:
-    $$V_{\text{CLMM}}(r) = \begin{cases} \left(P_a^{-1/2} - P_b^{-1/2}\right) r, & r \le P_a \quad (\text{100\% Base Toxic Conversion}) \\ 2\sqrt{r} - \sqrt{P_a} - \dfrac{r}{\sqrt{P_b}}, & P_a < r < P_b \\ \sqrt{P_b} - \sqrt{P_a}, & r \ge P_b \quad (\text{100\% Quote Exit}) \end{cases}$$
-  - Exact CLMM Impermanent Loss: $\mathrm{IL}_{\text{CLMM}}(r) = \dfrac{V_{\text{CLMM}}(r)}{V_{\text{HODL}}(r)} - 1$, amplified over full-range CPMM $\mathrm{IL}_{\text{CPMM}}(r) = \dfrac{2\sqrt{r}}{1+r} - 1$ by capital efficiency factor $M = \dfrac{2}{2 - \sqrt{P_a} - P_b^{-1/2}}$.
+### 1.1 Walk-Forward IS/OOS & Sensitivity Surfaces (`Delivered v7.0`)
+- Splits clean OHLCV strictly chronologically into **60% In-Sample (`IS`)** and **40% Out-of-Sample (`OOS`)** without look-ahead (`runWalkForwardValidation`), flags Sharpe collapse (`sharpeDegradationPct`), and tests a **3×3 parameter perturbation neighborhood** (`runParameterSensitivityGrid`) to distinguish flat plateaus from cliff-edge overfitting.
+- Explicit Fill Timing option (`close` vs `next_open`) and explicit `liquidityAssumptionNote: "Spot reserve proxy (no historical TVL curve)"`.
 
-#### Identified Mathematical Gaps in `src/lib/lp-math.ts` (`v6.1` -> `v7.0`)
-1. **Terminal Exceedance vs Continuous First-Passage Hitting Time:** `computeOutOfRangeBreachProb` currently computes $\Phi(z_{\text{low}}) + (1 - \Phi(z_{\text{high}}))$, which measures the **end-of-horizon ($t=T$) out-of-range probability**, NOT the continuous-time **first-passage barrier hitting probability** $\mathbb{P}(\min_{0\le t\le T} P_t \le P_a \text{ or } \max_{0\le t\le T} P_t \ge P_b)$. Under the Reflection Principle for Brownian motion with drift $\mu_T = -\frac{1}{2}\sigma^2$, one-sided barrier hitting is:
-   $$\mathbb{P}\!\left(\min_{0 \le t \le T} W_t \le b\right) = \Phi\!\left(\frac{b - \mu T}{\sigma\sqrt{T}}\right) + \exp\!\left(\frac{2\mu b}{\sigma^2}\right) \Phi\!\left(\frac{b + \mu T}{\sigma\sqrt{T}}\right)$$
-   for $b = \ln(P_a) < 0$. Separating **First-Passage Touch Prob (`% chance band gets breached before day T`)** from **Terminal Out-of-Range Prob** fixes a systemic understatement of active CLMM rebalancing triggers.
-2. **Explicit LVR Term Alongside Expected IL:** Integrating $\mathbb{E}[\mathrm{LVR}]$ across active in-range volatility ($\approx \frac{1}{8} M \sigma_{\text{ann}}^2 \tau \cdot \mathrm{TIR}$) makes arbitrage adverse selection explicitly visible alongside HODL divergence loss (`IL`).
+### 1.2 Deflated Sharpe Ratio (`DSR`) & Minimum Backtest Length (`MinBTL`) (`New v8.0`)
+- **Literature Basis:** Bailey & López de Prado (2014), *"The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting and Non-Normality"* (*J. Portfolio Management*); Bailey, Borwein, López de Prado & Zhu (2014), *"Pseudo-Mathematics and Financial Charlatanism"* (*Notices of the AMS*).
+- **Exact Formulation (`src/domain/backtest/statistics.ts`):**
+  1. **Non-Normal Sharpe Standard Error (Mertens 2002 generalization):** For $T$ per-bar strategy returns with observed per-bar Sharpe $\widehat{SR}$, sample skewness $\gamma_3$, and unadjusted Pearson kurtosis $\gamma_4$ (normal $= 3$, excess kurtosis $K = \gamma_4 - 3$):
+     $$\widehat{\sigma}_{\widehat{SR}} = \sqrt{\frac{\max\!\left(10^{-6},\; 1 - \gamma_3 \widehat{SR} + \frac{\gamma_4 - 1}{4}\widehat{SR}^2\right)}{T - 1}}$$
+  2. **Expected Maximum Sharpe Ratio ($SR^*$) under $N$ Independent Trials:** Using Euler-Mascheroni $\gamma \approx 0.5772156649$, inverse normal CDF $\Phi^{-1}$, and empirical cross-trial variance $V[\widehat{SR}]$ measured across our active strategy/grid cohort ($N \ge 9$, clamped $V[\widehat{SR}] \ge 0.01$ if uniform):
+     $$SR^* = \sqrt{V[\widehat{SR}]} \left((1 - \gamma)\,\Phi^{-1}\!\left(1 - \frac{1}{N}\right) + \gamma\,\Phi^{-1}\!\left(1 - \frac{1}{N e}\right)\right)$$
+  3. **Deflated Sharpe Probability (`DSR`) & Interpretation:**
+     $$\mathrm{DSR} = \Phi\!\left(\frac{\widehat{SR} - SR^*}{\widehat{\sigma}_{\widehat{SR}}}\right) \in [0, 1]$$
+     Flags `GENUINE_EDGE` ($\mathrm{DSR} \ge 0.95$), `BORDERLINE` ($0.75 \le \mathrm{DSR} < 0.95$), or `STATISTICAL_ARTIFACT` ($\mathrm{DSR} < 0.75$).
+  4. **Minimum Backtest Length (`MinBTL`) & Single-Test Minimum Track Record (`MinTRL`):**
+     $$\mathrm{MinBTL}_{\text{periods}} \approx \frac{2\ln N}{(\max(0.05,\; \mathbb{E}[\max_N]))^2}, \qquad \mathrm{MinTRL}_{95\%} = 1 + \left(\frac{1.64485\,\sqrt{1 - \gamma_3\widehat{SR} + \frac{\gamma_4-1}{4}\widehat{SR}^2}}{\max(0.01,\; \widehat{SR} - SR^*)}\right)^2$$
+     Explicitly compares observed bar sample size $T$ vs required `MinTRL` (`T >= MinTRL -> SUFFICIENT_SAMPLE`, else `UNDERPOWERED_SAMPLE`).
 
----
+### 1.3 Cornish-Fisher Modified VaR / CVaR with Maillard Monotonicity & Bootstrap CIs (`New v8.0`)
+- **Literature Basis:** Favre & Galeano (2002); Boudt, Peterson & Croux (2008), *"Estimation and Decomposition of Downside Risk for Portfolios with Non-Normal Returns"*; Maillard (2018), *"A User Guide to the Cornish-Fisher Expansion"*.
+- **Modified VaR (`mVaR` at tail $\alpha \in \{0.05, 0.01\}$):** For mean $\mu$, standard deviation $\sigma$, skewness $s = \gamma_3$, excess kurtosis $k = \gamma_4 - 3$, and standard normal quantile $z = \Phi^{-1}(\alpha)$:
+  $$z_{CF}(z) = z + \frac{1}{6}(z^2 - 1)s + \frac{1}{24}(z^3 - 3z)k - \frac{1}{36}(2z^3 - 5z)s^2$$
+  $$\mathrm{mVaR}_\alpha = \max\!\big(0,\; -(\mu + \sigma z_{CF})\big)$$
+- **Modified Expected Shortfall (`mES` / Edgeworth Tail Integral, Boudt et al. 2008):**
+  $$\mathrm{mES}_\alpha = \max\!\left(\mathrm{mVaR}_\alpha,\; -\mu + \sigma \frac{\phi(z_{CF})}{\alpha}\left[1 + \frac{s}{6}(z_{CF}^2 - 1) + \frac{k}{24}(z_{CF}^3 - 3z_{CF})\right]\right)$$
+- **Maillard Domain-Monotonicity Safety Guard (Essential for Fat-Tailed Solana Tokens):** When extreme memecoin kurtosis ($k > 10$) or severe negative skew causes polynomial inversion ($\frac{dz_{CF}}{dz} \le 0$ at $z = \Phi^{-1}(\alpha)$ or $z_{CF}(0.01) > z_{CF}(0.05)$), naive Cornish-Fisher breaks coherence. TailQuant evaluates the numerical derivative $\Delta z_{CF}/\Delta z$ and validity invariant: if non-monotonic, marks `cornishFisherValid = false` and smoothly switches reporting to **Deterministic Seeded Historical Bootstrap Empirical VaR/CVaR** (`500` resamples via seeded Mulberry32 PRNG returning median + `[5%, 95%]` confidence interval with zero test flakiness).
 
-### 1.3 Optimal Execution, Almgren-Chriss Frontier & Market Microstructure
-
-#### Literature Basis
-- **Almgren & Chriss (2000), *"Optimal Execution of Portfolio Transactions"* (*Journal of Risk*):** Frames block liquidation of $X$ units over horizon $T$ into $N$ slices as a mean-variance tradeoff minimizing Implementation Shortfall utility $\min \{\mathbb{E}[C] + \lambda \cdot \text{Var}(C)\}$. Under linear TWAP execution ($\lambda \to 0$ limit), remaining inventory decays linearly and **cumulative timing variance** follows:
-  $$\text{Var}(C_{\text{TWAP}}) = \sigma_{\text{hr}}^2 \tau_{\text{eff}} \approx \frac{1}{3} \sigma_{\text{hr}}^2 T_{\text{schedule}} \implies \text{90\% Symmetric Drift Cone} = \pm 1.64485 \cdot \sigma_{\text{hr}}\sqrt{\frac{T_{\text{schedule}}}{3}}$$
-
-#### Current `TailQuant v6.1` Implementation (`src/lib/execution.ts`, `src/lib/execution-matrix.ts`, `src/lib/derivatives.ts`)
-1. **Basis vs Size-Induced Impact Separation:** Queries Jupiter v1 Swap routes at a live `$100` concurrent micro-tier ($P_{\text{JUP}, \$100}$) alongside target tiers (`$1K`, `$5K`, `$25K`, `orderUsd/k`).
-   - **Cross-Venue Basis (bps):** Spread between $P_{\text{JUP}, \$100}$ and CoinGecko fresh spot ($P_{\text{CG}}$).
-   - **Size-Induced Market Impact (bps):** Marginal price degradation of `$Q` relative to $P_{\text{JUP}, \$100}$, guaranteeing non-contaminated route depth comparison.
-2. **Per-Step Ladder + Historical OHLCV Replay:** Queries true Jupiter routes at `1×, 4×, 10×, 25×` slices, scores volume-paced durations ($5\%/10\%/20\%$ pool volume), overlays Almgren-Chriss `90%` Drift Cones, and replays the exact discrete TWAP schedule across up to `720h` historical CoinGecko candles.
-3. **Multi-Asset Depth Matrix (`SOL, WIF, BONK, JUP, NVDAx`):** Ranks uniform notional fills (`$10K / $25K / $100K`) strictly by instant `1-Clip Impact bps` and quantifies dispersion (`595+ bps` observed live at `$100K`).
-4. **300-Trade OFI Microstructure:** Order-Flow Imbalance $\mathrm{OFI} = \frac{V_{\text{buy}} - V_{\text{sell}}}{V_{\text{buy}} + V_{\text{sell}}} \in [-1, 1]$, Buy/Sell VWAP spread, median/p95 print size, and anomaly flagging.
-
----
-
-### 1.4 Portfolio Risk, Empirical OLS Beta, Anti-Spoof Quarantine & Tokenized RWAs
-
-- **Portfolio Concentration (`HHI`):** $\mathrm{HHI} = \sum_i (100 \cdot w_i)^2 \in [0, 10{,}000]$ (`>= 5,000 CRITICAL`, `>= 2,500 CONCENTRATED`).
-- **Empirical `30d` OLS Beta vs SOL:** Computed over aligned daily log returns from CoinGecko OHLCV ($\ge 8$ paired bars): $\hat{\beta}_i = \operatorname{clamp}\!\left(\frac{\widehat{\operatorname{Cov}}(r_i, r_{\text{SOL}})}{\widehat{\operatorname{Var}}(r_{\text{SOL}})},\; -2.0,\; +4.0\right)$; portfolio $\beta_P = \sum_i w_i \hat{\beta}_i$.
-- **True Net Exit Value:** Subtracts CPMM-modeled liquidation haircut per holding (`bucket !== 'STABLE'`, weighted by `poolReserveUsd`) from paper marks (`TrueExit <= TotalNAV`).
-- **Anti-Spoof Quarantine (`isPhantomAirdropMark`):** Neutralizes unsolicited airdrop spoofs claiming $\ge \$5{,}000$ via legacy indexer marks while exhibiting $<\$100$ 24h DEX volume or total absence from CoinGecko `/onchain/simple/networks/solana/token_price`.
-- **Tokenized US Equity (`xStocks` / `Ondo`) Arbitrage & Session Risk:** Tracks live 24/7 Solana DEX pricing vs CoinGecko global equity RWA marks while classifying NYSE/Nasdaq session windows (`REGULAR_OPEN`, `PRE_MARKET`, `AFTER_HOURS`, `OVERNIGHT_CLOSED`, `WEEKEND_CLOSED` in `America/New_York`), exposing Monday-open gap risk when TradFi primary creation/redemption rails pause.
+### 1.4 Regime-Conditional Performance Attribution (`New v8.0`)
+- Partitions bar returns strictly causality-safe (using trailing $t-1$ realized volatility & trend slope before bar $t$) into 3 mutually exclusive market regimes:
+  1. `HIGH_VOL_CRASH`: Trailing 12-bar realized $\sigma$ in top quartile (`>= P75`) AND trailing trend return `< -2%`.
+  2. `TRENDING`: Rolling price efficiency ratio (`|C_t - C_{t-k}| / sum |dP|`) `>= 0.35` (directional sustained trend).
+  3. `MEAN_REVERTING`: Remainder (choppy range-bound regime).
+- Reports per-regime `{ barCount, sharePct, netPnlUsd, avgBarReturnPct, winRatePct }`, answering **when** an EMA or Z-score system loses money.
 
 ---
 
-## 2. Prior-Art Competitive Benchmark (`Honest Comparison`)
+## 2. Range-Based Volatility, Break-Even $\sigma^*$ & Delta-Hedged LP Carry (`Pillar 2`)
 
-| Dimension | **Revert Finance** | **Gauntlet / Chaos Labs** | **Coinglass** | **Birdeye / DeFiLlama** | **TailQuant (`v6.1` -> `v7.0`)** |
+### 2.1 Continuous First-Passage Breach & LVR (`Delivered v7.0`)
+- Separates continuous Brownian Reflection Principle boundary hitting (`firstPassageTouchProbPct >= terminalOutOfRangeProbPct`) from expiry exceedance, and cleanly isolates Milionis LVR ($\mathrm{LVR}_{\text{horizon}} = \frac{1}{8} M \sigma^2 \tau \cdot \mathrm{TIR}$) alongside $\sigma$-coupled Rebalance Gas/Slippage Drag.
+
+### 2.2 Range-Based Volatility Suite: Parkinson, Garman-Klass & Yang-Zhang (`New v8.0`)
+- **Literature Basis:** Parkinson (1980, *J. Business*); Garman & Klass (1980, *J. Business*); Yang & Zhang (2000, *J. Business*).
+- CoinGecko provides full `[O_i, H_i, L_i, C_i]` on `168h` pools — discarding `H/L` costs `5×–14×` estimation precision. For $n$ clean OHLCV bars ($P_{\text{yr}}$ periods/year):
+  1. **Close-to-Close ($\hat{\sigma}_{CC}$):** Sample std dev of $\ln(C_i/C_{i-1}) \cdot \sqrt{P_{\text{yr}}}$ ($1.0\times$ efficiency baseline).
+  2. **Parkinson ($\hat{\sigma}_P$):** $\approx 5.2\times$ efficiency under continuous zero-drift GBM:
+     $$\hat{\sigma}_P^2 = \frac{P_{\text{yr}}}{4 n \ln 2}\sum_{i=1}^n \left(\ln\frac{H_i}{L_i}\right)^2$$
+  3. **Garman-Klass ($\hat{\sigma}_{GK}$):** $\approx 7.4\times$ efficiency under zero-jump continuous trading:
+     $$\hat{\sigma}_{GK}^2 = \frac{P_{\text{yr}}}{n}\sum_{i=1}^n \left[\frac{1}{2}\left(\ln\frac{H_i}{L_i}\right)^2 - (2\ln 2 - 1)\left(\ln\frac{C_i}{O_i}\right)^2\right]$$
+     *(Clamped $\ge 0$ per observation sum; $2\ln 2 - 1 \approx 0.38629436$.)*
+  4. **Yang-Zhang ($\hat{\sigma}_{YZ}$):** $\approx 14\times$ efficiency; invariant to **both nonzero drift and bar-open jumps ($O_i \ne C_{i-1}$ on thin AMMs)**:
+     $$\hat{\sigma}_{YZ}^2 = P_{\text{yr}}\Big(\hat{\sigma}_o^2 + k\,\hat{\sigma}_c^2 + (1 - k)\,\hat{\sigma}_{RS}^2\Big), \qquad k = \frac{0.34}{1.34 + \frac{n+1}{n-1}}$$
+     where $\hat{\sigma}_o^2$ = sample variance of overnight/inter-bar jumps $\ln(O_i/C_{i-1})$, $\hat{\sigma}_c^2$ = sample variance of $\ln(C_i/O_i)$, and $\hat{\sigma}_{RS}^2 = \frac{1}{n}\sum \big[\ln(H_i/C_i)\ln(H_i/O_i) + \ln(L_i/C_i)\ln(L_i/O_i)\big]$.
+- **Econometric Caveat for Ultra-Thin Solana DEX Bars:** On illiquid pairs with zero trades inside sparse hours (`H_i == L_i`), Parkinson/GK underestimate variance while Close-to-Close + Yang-Zhang capture discrete jump dispersion cleanly; `buildVolatilityProfile(bars)` falls back to `Close-to-Close` if `zeroRangeBarFrac > 0.35` and exposes **all 4 estimators explicitly**.
+
+### 2.3 Break-Even Volatility $\sigma^*$ & Perp Delta-Hedged LP Carry (`New v8.0`)
+- **Milionis Break-Even Volatility $\sigma^*$:** Solving annualized LVR cost $= \text{Annualized Effective Range Fee APR}$ inside active CLMM band (concentration factor $M$, expected time-in-range $\mathrm{TIR} \in (0, 1]$) plus conservative block-fee adjustment factor (*Milionis, Moallemi & Roughgarden 2023*):
+  $$\sigma^* = \sqrt{\frac{8 \cdot \max(0,\; \text{EffectiveRangeFeeAPR})}{\max(1,\; M \cdot \mathrm{TIR})}}$$
+  Displays clean **Volatility Buffer = $\sigma^* - \sigma_{YZ}$** (`PROFITABLE CARRY` when realized $\sigma < \sigma^*$, `LVR NEGATIVE CARRY` when $\sigma > \sigma^*$).
+- **Delta-Hedged Perp Carry Model (`computeDeltaHedgedLpCarry`):** Using live OI-weighted annualized funding $f_{\text{perp}}$ from CoinGecko `/derivatives` for a short perpetual hedge neutralizing linear spot exposure ($w_{\text{short}} = 0.5$):
+  $$\text{HedgedNetCarry}_{\text{APR}} = \text{EffectiveRangeFeeAPR} - \text{AnnualizedLVR} - \text{AnnualizedRebalDrag} + w_{\text{short}}\cdot f_{\text{perp}}$$
+  *(Note: Positive perp funding $f_{\text{perp}} > 0$ means longs pay shorts, adding carry to a short-hedged LP; negative funding deducts carry — bounded transparently alongside slippage/margin warning.)*
+
+---
+
+## 3. Cross-Asset Tail Correlation & Cross-DEX Microstructure (`Pillar 3`)
+
+### 3.1 Crypto vs RWA Empirical Correlation & Downside Crash-Tail Dependence (`New v8.0`)
+- Aligns 30d–90d daily log returns across `[SOL, JUP, BONK, WIF, NVDAx, TSLAx, GOOGLx]` from cached CoinGecko OHLCV (`min >= 12` overlapping days):
+  - **Unconditional Pearson ($\rho_{ij}$) & Spearman Rank ($\rho_{s,ij}$)** correlation matrix across all overlapping bars.
+  - **Conditional Crash-Tail Correlation ($\rho_{\text{crash}}$ & Crash Beta):** Evaluates strictly across stress days where benchmark $r_{\text{SOL}} \le Q_{0.25}(r_{\text{SOL}})$ (`bottom quartile SOL drawdown days`, fallback `r_SOL < 0` when $n < 20$), testing empirically whether tokenized US equities behave as **crisis diversifiers (`|\rho_{crash}| < 0.25`)** or suffer synchronized crypto liquidation contagion (*arxiv:22xx Tail Dependence literature*).
+
+### 3.2 Cross-DEX Dislocation Scanner & Executable Net Arb (`New v8.0`)
+- Pulls active pools across **Orca**, **Raydium** (AMM/CLMM), and **Meteora** (DLMM) for matching Solana token pairs (`SOL/USDC`, `JUP/USDC`, `WIF/USDC`, `NVDAx/USDC`) from CoinGecko `/tokens/{mint}/pools`:
+  - **Gross Inter-DEX Spread (`bps`):** $\frac{\max(P_{\text{DEX}}) - \min(P_{\text{DEX}})}{\min(P_{\text{DEX}})} \times 10{,}000$.
+  - **Net Executable Cross-DEX Arb (`bps` at $5K Clip):**
+    $$\text{NetArb}_{\text{bps}} = \max\!\left(0,\; \text{GrossSpread}_{\text{bps}} - \text{Fee}_A - \text{Fee}_B - \text{Slippage}_A(\$5\text{K}) - \text{Slippage}_B(\$5\text{K}) - \text{PriorityTip}(2\text{ bps})\right)$$
+  - Directly paired with **Executable RWA Net Arb** (`Delivered v7.0`, `src/domain/execution/rwa-arb.ts`) to expose illusionary weekend spreads across both TradFi-RWA and Solana cross-DEX venues.
+
+---
+
+## 4. Updated Prior-Art Competitive Benchmark (`v8.0`)
+
+| Dimension | **Revert Finance** | **Gauntlet / Chaos Labs** | **Coinglass** | **Birdeye / DeFiLlama** | **TailQuant (`v7.0` -> `v8.0`)** |
 |---|---|---|---|---|---|
-| **Survivorship-Free DEX Backtesting** | None (LP cash-flow only) | Protocol-level internal simulations (closed SaaS) | None | None (OHLCV/TVL display only) | **CoinGecko inactive directory (`3,832+` dead mints) + Custom Pool Injection + Dynamic TVL Cap** *(Gap to close: Walk-Forward IS/OOS & Sensitivity)* |
-| **Concentrated LP Quantitative Math** | **Industry Gold Standard** for live Uniswap/EVM LP position accounting, P&L, & auto-compound | Vault risk parameterization (enterprise only) | None | Macro APY/TVL tables | **168h realized $\sigma$, exact closed-form CLMM IL, `-40%` zero-fee halt shock, whale holder skew, Solana pools** *(Gap: First-Passage Touch + explicit LVR line)* |
-| **Multi-Size Execution Shortfall & Frontier** | None | Internal liquidation calibration | CEX funding & liquidation heatmaps (CDRI) | Single instant swap quotes / Token pair views | **Per-step Jupiter v1 (`1×..25×`) + Almgren-Chriss 90% Drift Cone + 720h Replay + 5-Asset Depth Matrix** |
-| **Solana Portfolio Integrity & Anti-Spoof** | LP NFTs only | Protocol collateral risk | Exchange wallet flows | Rich smart-money PnL tables (often polluted by phantom dust marks on protocol vaults) | **RPC + CoinGecko priority merge (zero dropped SOL on 250+ accounts) + `$0`-vol Spoof Quarantine + Beta-scaled crash tests** |
-| **RWA Session Risk Monitoring** | None | None | Limited CEX stock perps | Token spot only | **Solana xStocks DEX vs Global Spread + NYSE/Nasdaq Clock State** *(Target: net spread after Jupiter round-trip impact)* |
-| **Public Openness & Reproducibility** | Proprietary EVM dApp | Closed enterprise contracts | Closed API/UI | Freemium rate-limited | **Full open-source Next.js + unit-tested formulas (`/methodology`) + Markdown/CSV/PDF brief (`/brief`)** |
-
-### Core Synthesis
-- **What we adopt directly from prior art:** Exact closed-form LP accounting & HODL benchmark rigor (*Revert Finance*), liquidation-haircut stress thinking (*Gauntlet/Chaos Labs*), perp funding vs spot basis framing (*Coinglass*), and academic PBO/LVR/Almgren-Chriss math.
-- **TailQuant's unique moat:** No single existing tool connects **CoinGecko inactive/live Solana DEX history**, **executable multi-clip Jupiter liquidity quotes**, **CLMM diffusion & toxic conversion risk**, and **Solana RPC portfolio stress with anti-spoof quarantine** in one coherent, mathematically transparent risk workstation.
+| **Backtest Validation & Tail Risk** | None (LP only) | Internal Monte Carlo | None | None | **`v7.0:`** Dead Cohort (`3,832+` inactive) + `60/40` Walk-Forward + `3×3` Sensitivity.<br>**`v8.0:` + Deflated Sharpe (`DSR`), `MinBTL`, Cornish-Fisher + Maillard + Bootstrap CIs & Regime Attribution** |
+| **Concentrated LP & Hedge Carry** | Exact historical EVM LP cashflows | Vault params (private) | None | Raw APY/TVL | **`v7.0:`** Reflection 1st-Passage Touch + Milionis LVR + `0d` breach halt.<br>**`v8.0:` + `Parkinson/GK/Yang-Zhang` Vol (`14×` eff), Break-Even $\sigma^*$ & Delta-Hedged Perp Carry** |
+| **Execution, Correlation & Cross-DEX** | None | Liquidation sims | Funding/OI heatmaps | Pair spot & quotes | **`v7.0:`** Multi-Asset Jupiter Depth Matrix + Almgren-Chriss Drift + 720h Replay + RWA Net Arb.<br>**`v8.0:` + Crash-Tail Crypto vs RWA Matrix & Cross-DEX Net Arb Scanner** |
+| **Theme & Institutional Portability** | Dark only | Enterprise web UI | Dark/Light ad-heavy | Dark web UI | **`v8.0:` Dual Dark Void / Light Paper System (`Anti-FOUC`, `WCAG 2.1 AA`, Print/PDF, /brief BFF, Non-Custodial Blinks)** |

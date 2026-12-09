@@ -1,6 +1,9 @@
+import { normCdf } from '../shared/gaussian';
 import { estimatePeriodsPerYear, sortAndCleanOhlcv } from '../shared/ohlcv';
 import type { OhlcvBar } from '../shared/types';
 import type { IlCurvePoint } from './types';
+
+export const normalCdf = normCdf;
 
 /**
  * Exact Constant-Product AMM Impermanent Loss (CPMM).
@@ -54,19 +57,6 @@ export function clmmEfficiencyMultiplier(lowerRatio: number, upperRatio: number)
   const denom = 2 - Math.sqrt(lowerRatio) - 1 / Math.sqrt(upperRatio);
   if (denom <= 0.02) return 50;
   return Math.min(50, Math.max(1, 2 / denom));
-}
-
-export function normalCdf(z: number): number {
-  const sign = z < 0 ? -1 : 1;
-  const x = Math.abs(z) / Math.SQRT2;
-  const t = 1 / (1 + 0.3275911 * x);
-  const erf =
-    1 -
-    (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t +
-      0.254829592) *
-      t *
-      Math.exp(-x * x));
-  return 0.5 * (1 + sign * erf);
 }
 
 export function computeRealizedVolatility(rawBars: OhlcvBar[]): {
