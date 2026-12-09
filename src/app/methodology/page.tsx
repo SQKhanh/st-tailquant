@@ -19,7 +19,7 @@ export default function MethodologyPage() {
       source: 'src/lib/lp-math.ts · CoinGecko /tokens/{mint}/pools + 168h OHLCV + /top_holders',
       equations: [
         'CPMM Exact IL: IL_cpmm(r) = 2√r / (1 + r) − 1   (verified r = 2.0 → −5.7191%)',
-        'Out-of-Range Breach Prob: P_out = N(z_low) + (1 − N(z_high)) under lognormal diffusion calibrated to 168h realized σ',
+        'Out-of-Range Breach Prob: P_out = N(z_low) + (1 − N(z_high)) under lognormal diffusion calibrated to 168h realized σ; simulated breach strictly sets accrued fees to $0 (halted) rather than adding phantom 30d fee credits',
         'Exact Toxic Asset Composition: computes w_base(r) ∈ [0%, 100%]; warns explicitly at 100% base token when r ≤ Pa',
         'Rebalance & Priority-Fee Overhead: deducts expected horizon rebalance swap slippage + Solana priority fees from CLMM Net Edge vs HODL',
         'Breakeven Daily Turnover = (|Expected_IL + Rebal_Drag| / Horizon_Days) / (Fee_Rate × CLMM_Efficiency × Time_In_Range)',
@@ -82,7 +82,7 @@ export default function MethodologyPage() {
             <BookOpen className="h-6 w-6 text-cyan-400" />
             <div>
               <h1 className="text-xl font-bold text-white">
-                TailQuant v5.0 — Mathematical Methodology &amp; Verification
+                TailQuant v5.1 — Mathematical Methodology &amp; Verification
               </h1>
               <p className="text-xs text-slate-400">
                 Full formula transparency, non-custodial security controls &amp; explicit model boundaries
@@ -174,7 +174,7 @@ export default function MethodologyPage() {
               v1.
             </p>
             <p className="font-mono-num text-[11px] text-slate-400">
-              Reproduce automated mathematical &amp; security verification locally with: <code>npm test</code> (22 Vitest specs in <code>src/lib/quant.test.ts</code>).
+              Reproduce automated mathematical &amp; security verification locally with: <code>npm test</code> (23 Vitest specs in <code>src/lib/quant.test.ts</code>).
             </p>
           </section>
         </div>

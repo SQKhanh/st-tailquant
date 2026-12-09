@@ -254,6 +254,10 @@ export function simulateLpScenario(params: {
   cpmmIlUsd: number;
   clmmValueUsd: number;
   clmmPnlUsd: number;
+  clmmInstantValueUsd: number;
+  clmmInstantPnlUsd: number;
+  clmmFeesAccruedUsd: number;
+  clmmMaxFeeCushionUsd: number;
   clmmIlUsd: number;
   clmmBasePct: number;
   clmmQuotePct: number;
@@ -277,7 +281,7 @@ export function simulateLpScenario(params: {
   const hodlValueUsd = capitalUsd * ((1 + r) / 2);
   const hodlPnlUsd = hodlValueUsd - capitalUsd;
 
-  // Full-range CPMM
+  // Full-range CPMM (never goes out-of-range)
   const cpmmIlFrac = cpmmImpermanentLoss(r);
   const cpmmPrincipal = hodlValueUsd * (1 + cpmmIlFrac);
   const cpmmIlUsd = cpmmPrincipal - hodlValueUsd;
@@ -295,8 +299,14 @@ export function simulateLpScenario(params: {
   const clmmIlFrac = clmmImpermanentLoss(r, lowerRatio, upperRatio);
   const clmmPrincipal = clmmHodlEquiv * (1 + clmmIlFrac);
   const clmmIlUsd = clmmPrincipal - clmmHodlEquiv;
-  const clmmFees = capitalUsd * (effectiveRangeFeeAprPct / 100) * (horizonDays / 365);
-  const clmmValueUsd = clmmPrincipal + clmmFees;
+
+  // Instantaneous shock value (0d fees) vs active in-range accrued fees
+  // Strictly halts fee accrual (clmmFeesAccruedUsd = 0) when price breaches [Pa, Pb]!
+  const clmmInstantValueUsd = clmmPrincipal;
+  const clmmInstantPnlUsd = clmmInstantValueUsd - capitalUsd;
+  const clmmMaxFeeCushionUsd = capitalUsd * (effectiveRangeFeeAprPct / 100) * (horizonDays / 365);
+  const clmmFeesAccruedUsd = inRange ? clmmMaxFeeCushionUsd : 0;
+  const clmmValueUsd = clmmInstantValueUsd + clmmFeesAccruedUsd;
   const clmmPnlUsd = clmmValueUsd - capitalUsd;
 
   let clmmBasePct = 50;
@@ -333,6 +343,10 @@ export function simulateLpScenario(params: {
     cpmmIlUsd,
     clmmValueUsd,
     clmmPnlUsd,
+    clmmInstantValueUsd,
+    clmmInstantPnlUsd,
+    clmmFeesAccruedUsd,
+    clmmMaxFeeCushionUsd,
     clmmIlUsd,
     clmmBasePct,
     clmmQuotePct,

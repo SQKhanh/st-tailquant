@@ -91,6 +91,7 @@ export function WalletRiskTab({
         setError(null);
       } catch (e) {
         if (isActive()) {
+          setData(null);
           setError(e instanceof Error ? e.message : 'Wallet scan failed');
         }
       } finally {
@@ -194,6 +195,7 @@ export function WalletRiskTab({
               key={w.address}
               type="button"
               onClick={() => {
+                setError(null);
                 setInputAddress(w.address);
                 setAddress(w.address);
               }}
@@ -212,7 +214,15 @@ export function WalletRiskTab({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (inputAddress.trim()) setAddress(inputAddress.trim());
+            const trimmed = inputAddress.trim();
+            if (!trimmed) return;
+            if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(trimmed)) {
+              setData(null);
+              setError('Invalid Solana wallet address (expected 32-44 base58 characters)');
+              return;
+            }
+            setError(null);
+            setAddress(trimmed);
           }}
           className="flex flex-wrap gap-2"
         >
@@ -240,10 +250,24 @@ export function WalletRiskTab({
         </div>
       )}
 
-      {report && (
+      {report && !error && (
         <>
+          {Boolean(report.spoofFilteredCount && report.spoofFilteredCount > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+              <span>
+                <strong>Anti-Spoof Quarantine:</strong> Excluded {report.spoofFilteredCount} zero-volume phantom airdrop(s) (
+                {report.spoofFilteredTokens
+                  ?.map((s) => `${s.symbol} ${shortAddr(s.mint)}: ${fmtUsd(s.phantomUsd, true)} phantom mark`)
+                  .join(', ')}
+                ) from NAV.
+              </span>
+              <span className="font-mono-num text-[11px] text-amber-300">
+                &lt; $100 24h Market Vol
+              </span>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <div className="rounded-lg border border-slate-800 bg-[#111827] p-3">
+            <div className="col-span-2 rounded-lg border border-slate-800 bg-[#111827] p-3 md:col-span-1">
               <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-slate-400">
                 <span>Paper vs Net Exit</span>
                 <QuantTooltip
@@ -252,11 +276,11 @@ export function WalletRiskTab({
                   formula="True_Exit = ∑Value_i − Liquidity_Haircut"
                 />
               </div>
-              <div className="mt-1 font-mono-num text-lg font-semibold text-slate-100">
+              <div className="mt-1 truncate font-mono-num text-base font-semibold text-slate-100 lg:text-lg">
                 {fmtUsd(report.totalValueUsd)}
               </div>
               <div className="font-mono-num text-[11px] text-slate-400">
-                Exit {fmtUsd(report.trueExitValueUsd)} ({report.solBalance > 0 ? `${fmtNum(report.solBalance, 2)} SOL` : `${report.pricedTokenCount} priced`}) · {report.totalTokenAccounts ?? report.pricedTokenCount} accts
+                Exit {fmtUsd(report.trueExitValueUsd, report.trueExitValueUsd >= 1_000_000)} ({report.solBalance > 0 ? `${fmtNum(report.solBalance, 2)} SOL` : `${report.pricedTokenCount} priced`}) · {report.totalTokenAccounts ?? report.pricedTokenCount} accts
               </div>
             </div>
 
@@ -402,7 +426,7 @@ export function WalletRiskTab({
                   )}
                 </div>
                 <span className="text-[11px] text-slate-400">
-                  Source: CoinGecko Analyst `/onchain/wallets/&#123;addr&#125;/pnl`
+                  Source: CoinGecko Analyst <code className="text-slate-300">/onchain/wallets/&#123;addr&#125;/pnl</code>
                 </span>
               </div>
 
@@ -515,7 +539,7 @@ export function WalletRiskTab({
                 </span>
               </div>
               <span className="text-[11px] text-slate-400">
-                Source: Solana Mainnet RPC + CoinGecko `/simple/token_price`
+                Source: Solana Mainnet RPC + CoinGecko <code className="text-slate-300">/simple/token_price</code>
               </span>
             </div>
 

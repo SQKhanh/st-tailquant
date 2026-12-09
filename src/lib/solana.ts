@@ -11,6 +11,7 @@ import {
   buildWalletRiskReport,
   classifyHoldingBucket,
   computeEmpiricalBeta,
+  isPhantomAirdropMark,
   prioritizeWalletMintsForPricing,
 } from './wallet-risk';
 
@@ -143,7 +144,7 @@ export async function scanSolanaWalletRisk(address: string) {
     throw new Error('Invalid Solana base58 wallet address');
   }
 
-  return withTtlCache(`wallet:v2:${clean}`, 45_000, async () => {
+  return withTtlCache(`wallet:v3:${clean}`, 45_000, async () => {
     const [balRes, classicRes, tok22Res, cgBalancesRes, freshSolRes] = await Promise.all([
       rpcCall<{ value: number }>('getBalance', [clean]),
       rpcCall<{ value: ParsedTokenAccountItem[] }>('getTokenAccountsByOwner', [
@@ -199,15 +200,31 @@ export async function scanSolanaWalletRisk(address: string) {
       };
     }
 
-    // Sort all discovered mints by true USD value (using batch prices OR CoinGecko /balances price fallback)
+    // Quarantine zero-volume / zero-onchain-market spoof airdrop marks (>= $5K claim, < $100 24h DEX vol) BEFORE NAV
+    const hasLiveOnchainMarketFeed = Object.keys(prices).length > 0;
+    const spoofFilteredTokens: Array<{ mint: string; symbol: string; phantomUsd: number }> = [];
     const sortedMints = [...mintAmounts.entries()]
       .map(([mint, uiAmount]) => {
-        const px = prices[mint]?.priceUsd ?? cgPriceFallback[mint]?.priceUsd ?? 0;
+        const onchainPrice = prices[mint];
+        const rawPx = onchainPrice?.priceUsd ?? cgPriceFallback[mint]?.priceUsd ?? 0;
+        const vol24 =
+          onchainPrice !== undefined
+            ? onchainPrice.volume24hUsd
+            : hasLiveOnchainMarketFeed && cgPriceFallback[mint]
+              ? 0
+              : null;
+        const rawVal = uiAmount * rawPx;
+        const quarantined = isPhantomAirdropMark(mint, rawVal, vol24);
+        if (quarantined) {
+          const fallbackSym = cgPriceFallback[mint]?.symbol || mint.slice(0, 6);
+          spoofFilteredTokens.push({ mint, symbol: fallbackSym, phantomUsd: rawVal });
+        }
+        const effectivePx = quarantined ? 0 : rawPx;
         return {
           mint,
           uiAmount,
-          priceUsd: px,
-          valueUsd: uiAmount * px,
+          priceUsd: effectivePx,
+          valueUsd: uiAmount * effectivePx,
         };
       })
       .sort((a, b) => b.valueUsd - a.valueUsd);
@@ -286,6 +303,7 @@ export async function scanSolanaWalletRisk(address: string) {
     const report = buildWalletRiskReport(clean, solBalance, holdingsInput, {
       totalTokenAccounts: mintAmounts.size,
       cgBalancesMerged: cgBalances.length > 0,
+      spoofFilteredTokens,
     });
     return report;
   });

@@ -187,7 +187,8 @@ export default function ExecutiveRiskBriefPage() {
                   </h2>
                 </div>
                 <span className="font-mono-num text-[11px] text-slate-400">
-                  CoinGecko `/coins/list?status=inactive` + `include_inactive_source=true`
+                  CoinGecko <code className="text-cyan-300">/coins/list?status=inactive</code> +{' '}
+                  <code className="text-cyan-300">include_inactive_source=true</code>
                 </span>
               </div>
               <p className="mb-4 text-xs leading-relaxed text-slate-300">
@@ -322,7 +323,8 @@ export default function ExecutiveRiskBriefPage() {
                   </h2>
                 </div>
                 <span className="font-mono-num text-[11px] text-slate-400">
-                  Solana RPC + CoinGecko `/wallets/balances` + `/wallets/pnl`
+                  Solana RPC + CoinGecko <code className="text-cyan-300">/wallets/balances</code> +{' '}
+                  <code className="text-cyan-300">/wallets/pnl</code>
                 </span>
               </div>
               {data.wallet && (
@@ -347,7 +349,11 @@ export default function ExecutiveRiskBriefPage() {
                     tone="emerald"
                   />
                   <StatBox
-                    label="Portfolio HHI / 30d β"
+                    label={
+                      <>
+                        Portfolio HHI / 30d <span className="normal-case">β</span>
+                      </>
+                    }
                     value={`${fmtNum(data.wallet.report.hhiIndex, 0)} · ${data.wallet.report.portfolioBetaVsSol.toFixed(2)}x`}
                     tone="amber"
                   />
@@ -387,7 +393,7 @@ export default function ExecutiveRiskBriefPage() {
                 </span>
               </div>
               <span className="font-mono-num text-[11px] text-slate-500">
-                22/22 Quantitative Invariants Unit-Tested (`npm test`)
+                23/23 Quantitative Invariants Unit-Tested (<code className="text-slate-400">npm test</code>)
               </span>
             </footer>
           </div>
@@ -402,7 +408,7 @@ function StatBox({
   value,
   tone,
 }: {
-  label: string;
+  label: React.ReactNode;
   value: string;
   tone: 'emerald' | 'rose' | 'amber' | 'cyan';
 }) {

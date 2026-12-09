@@ -769,7 +769,7 @@ export function BacktesterTab({
               Unbiased Cohort Breakdown (Live Blue-Chips + Trending + Dead/Delisted Solana Tokens)
             </h3>
             <span className="text-[11px] text-slate-400">
-              Source: CoinGecko `/coins/list?status=inactive` + `include_inactive_source=true` + `/trending_pools`
+              Source: CoinGecko <code className="text-slate-300">/coins/list?status=inactive</code> + <code className="text-slate-300">include_inactive_source=true</code> + <code className="text-slate-300">/trending_pools</code>
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -832,7 +832,7 @@ export function BacktesterTab({
                       {fmtPct(r.grossReturnPct)}
                     </td>
                     <td className="py-2 pr-3 text-right text-amber-400">
-                      -{r.costDragPct.toFixed(2)}%
+                      {Math.abs(r.costDragPct) < 0.005 ? '0.00%' : `-${Math.abs(r.costDragPct).toFixed(2)}%`}
                     </td>
                     <td
                       className={`py-2 pr-3 text-right font-semibold ${
@@ -842,7 +842,7 @@ export function BacktesterTab({
                       {fmtPct(r.netReturnPct)}
                     </td>
                     <td className="py-2 pr-3 text-right text-rose-400">
-                      -{r.maxDrawdownPct.toFixed(2)}%
+                      {Math.abs(r.maxDrawdownPct) < 0.005 ? '0.00%' : `-${Math.abs(r.maxDrawdownPct).toFixed(2)}%`}
                     </td>
                     <td className="py-2 text-right font-sans">
                       {r.cohortStatus === 'DEAD_DELISTED' ? (

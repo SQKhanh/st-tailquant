@@ -66,6 +66,12 @@ function detectPoolAnomaly(name: string, reserveUsd: number, volume24hUsd: numbe
   if (/[^\x20-\x7E]/.test(name) && /[А-Яа-яԱ-Ֆա-ֆ]/.test(name)) {
     return { flagged: true, reason: 'Homoglyph / spoofed token ticker detected' };
   }
+  if (reserveUsd > 100_000 && volume24hUsd < Math.min(100, reserveUsd * 0.0001)) {
+    return {
+      flagged: true,
+      reason: 'Zero/near-zero 24h trading volume relative to >$100K reserve (phantom liquidity)',
+    };
+  }
   if (reserveUsd > 100_000_000 && volume24hUsd < reserveUsd * 0.01) {
     return {
       flagged: true,

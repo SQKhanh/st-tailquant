@@ -39,6 +39,18 @@ export function classifyHoldingBucket(mint: string, symbol: string): WalletHoldi
   return 'LONG_TAIL';
 }
 
+export function isPhantomAirdropMark(
+  mint: string,
+  rawValueUsd: number,
+  volume24hUsd: number | null
+): boolean {
+  if (SOL_LST_MINTS.has(mint) || STABLE_MINTS.has(mint) || RWA_MINTS.has(mint)) {
+    return false;
+  }
+  if (!(rawValueUsd >= 5_000)) return false;
+  return volume24hUsd !== null && Number.isFinite(volume24hUsd) && volume24hUsd < 100;
+}
+
 const SOL_PRIMARY_MINT = 'So11111111111111111111111111111111111111112';
 
 /**
@@ -178,7 +190,11 @@ export function buildWalletRiskReport(
     freezeAuthorityActive: boolean | null;
     measuredBeta?: number | null;
   }>,
-  meta?: { totalTokenAccounts?: number; cgBalancesMerged?: boolean }
+  meta?: {
+    totalTokenAccounts?: number;
+    cgBalancesMerged?: boolean;
+    spoofFilteredTokens?: Array<{ mint: string; symbol: string; phantomUsd: number }>;
+  }
 ): WalletRiskReport {
   const enriched = rawHoldings
     .map((h) => ({
@@ -284,6 +300,9 @@ export function buildWalletRiskReport(
   const denom = totalValueUsd > 0 ? totalValueUsd : 1;
   const trueExitValueUsd = Math.max(0, totalValueUsd - estimatedExitHaircutUsd);
 
+  const spoofFilteredTokens = meta?.spoofFilteredTokens || [];
+  const spoofFilteredPhantomUsd = spoofFilteredTokens.reduce((acc, s) => acc + s.phantomUsd, 0);
+
   return {
     address,
     solBalance,
@@ -294,6 +313,9 @@ export function buildWalletRiskReport(
     unpricedTokenCount: unpricedCount,
     totalTokenAccounts: meta?.totalTokenAccounts ?? enriched.length,
     cgBalancesMerged: meta?.cgBalancesMerged ?? false,
+    spoofFilteredCount: spoofFilteredTokens.length,
+    spoofFilteredPhantomUsd,
+    spoofFilteredTokens,
     hhiIndex,
     portfolioBetaVsSol,
     measuredBetaCoveragePct: Math.min(100, measuredWeightPct),

@@ -439,19 +439,33 @@ export function LpPlannerTab({
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-800 bg-[#0b101b] p-3">
-                  <div className="text-[11px] uppercase text-slate-400">
-                    CLMM Range [{lowerPct}% / +{upperPct}%]
+                  <div className="flex items-center justify-between text-[11px] uppercase text-slate-400">
+                    <span>
+                      CLMM [{lowerPct}% / +{upperPct}%]
+                    </span>
+                    <span className="font-mono-num text-[10px] text-slate-500">
+                      {scenario.inRange ? `w/ ${horizonDays}d Fee Cushion` : '0d Shock (Halted)'}
+                    </span>
                   </div>
-                  <div className="mt-1 font-mono-num text-base font-semibold text-emerald-300">
+                  <div
+                    className={`mt-1 font-mono-num text-base font-semibold ${
+                      scenario.clmmPnlUsd >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                    }`}
+                  >
                     {fmtUsd(scenario.clmmValueUsd)}
                   </div>
                   <div className="font-mono-num text-xs text-slate-400">
-                    Net PnL:{' '}
+                    {scenario.inRange ? 'Net PnL:' : 'Instant PnL:'}{' '}
                     <span className={scenario.clmmPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
                       {fmtUsd(scenario.clmmPnlUsd)}
                     </span>{' '}
                     · IL {fmtUsd(scenario.clmmIlUsd)}
                   </div>
+                  {!scenario.inRange && (
+                    <div className="mt-1 font-mono-num text-[10px] text-slate-500">
+                      0d fees accrued · {horizonDays}d in-range cushion (+{fmtUsd(scenario.clmmMaxFeeCushionUsd)}) lost on breach
+                    </div>
+                  )}
                 </div>
               </div>
               <div
@@ -483,7 +497,7 @@ export function LpPlannerTab({
                 />
               </h3>
               <span className="text-[11px] text-slate-400">
-                Source: CoinGecko `/tokens/{mint.slice(0, 6)}.../pools` + 168h OHLCV
+                Source: CoinGecko <code className="text-slate-300">/tokens/{mint.slice(0, 6)}.../pools</code> + 168h OHLCV
               </span>
             </div>
 
@@ -580,7 +594,7 @@ export function LpPlannerTab({
                   Top Whale Supply Concentration (Click Any Holder to Scan Wallet Risk)
                 </h3>
                 <span className="text-[11px] text-slate-400">
-                  Source: CoinGecko `/onchain/networks/solana/tokens/{mint.slice(0, 6)}.../top_holders`
+                  Source: CoinGecko <code className="text-slate-300">/tokens/{mint.slice(0, 6)}.../top_holders</code>
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-5">

@@ -448,7 +448,7 @@ export function ExecutionTab({
                   </span>
                 </div>
                 <span className="text-[11px] text-slate-400">
-                  Source: CoinGecko `/derivatives` vs Solana DEX Spot ({fmtPrice(deriv.solanaDexSpotUsd)})
+                  Source: CoinGecko <code className="text-slate-300">/derivatives</code> vs Solana DEX Spot ({fmtPrice(deriv.solanaDexSpotUsd)})
                 </span>
               </div>
 
@@ -556,7 +556,7 @@ export function ExecutionTab({
                 Live {data.tradeFlow.totalTrades}-Trade Microstructure Flow ({data.poolName})
               </h3>
               <span className="text-[11px] text-slate-400">
-                Source: CoinGecko `/onchain/networks/solana/pools/{shortAddr(data.poolAddress)}/trades`
+                Source: CoinGecko <code className="text-slate-300">/pools/{shortAddr(data.poolAddress)}/trades</code>
               </span>
             </div>
 
@@ -714,7 +714,7 @@ export function ExecutionTab({
                   </button>
                 )}
                 <span className="text-[11px] text-slate-400">
-                  Source: CoinGecko `/coins/markets?category=tokenized-stock` + `/simple/token_price`
+                  Source: CoinGecko <code className="text-slate-300">/coins/markets?category=tokenized-stock</code> + <code className="text-slate-300">/simple/token_price</code>
                 </span>
               </div>
             </div>

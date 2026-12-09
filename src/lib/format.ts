@@ -1,5 +1,5 @@
 export function fmtUsd(v: number, compact = false): string {
-  if (!Number.isFinite(v)) return '$0.00';
+  if (!Number.isFinite(v) || Math.abs(v) < 1e-12) return '$0.00';
   if (compact) {
     const abs = Math.abs(v);
     const sign = v < 0 ? '-' : '';
@@ -28,14 +28,18 @@ export function fmtPrice(v: number): string {
 }
 
 export function fmtPct(v: number, signed = true, decimals = 2): string {
-  if (!Number.isFinite(v)) return '0.00%';
-  const prefix = signed && v > 0 ? '+' : '';
-  return `${prefix}${v.toFixed(decimals)}%`;
+  if (!Number.isFinite(v)) return `${(0).toFixed(decimals)}%`;
+  const threshold = 0.5 * 10 ** -decimals;
+  const clean = Math.abs(v) < threshold ? 0 : v;
+  const prefix = signed && clean > 0 ? '+' : '';
+  return `${prefix}${clean.toFixed(decimals)}%`;
 }
 
 export function fmtNum(v: number, decimals = 2): string {
   if (!Number.isFinite(v)) return '0';
-  return v.toLocaleString('en-US', {
+  const threshold = 0.5 * 10 ** -decimals;
+  const clean = Math.abs(v) < threshold ? 0 : v;
+  return clean.toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });

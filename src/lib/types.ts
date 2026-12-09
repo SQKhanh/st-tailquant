@@ -365,6 +365,9 @@ export interface WalletRiskReport {
   unpricedTokenCount: number;
   totalTokenAccounts?: number;
   cgBalancesMerged?: boolean;
+  spoofFilteredCount?: number;
+  spoofFilteredPhantomUsd?: number;
+  spoofFilteredTokens?: Array<{ mint: string; symbol: string; phantomUsd: number }>;
   hhiIndex: number; // 0..10000
   portfolioBetaVsSol: number;
   measuredBetaCoveragePct: number;

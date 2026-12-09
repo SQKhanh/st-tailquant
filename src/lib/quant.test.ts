@@ -23,6 +23,7 @@ import {
 import { analyzeDerivativesDivergence } from './derivatives';
 import { analyzeTradeFlow, buildExitLadder, computeExecutionSlippageBps, computeHiddenCostUsd, recommendTwapSplits } from './execution';
 import { getUsEquitySessionStatus } from './rwa-session';
+import { fmtNum, fmtPct, fmtUsd } from './format';
 import { checkRateLimit, clampNumber, isValidBase58, resetRateLimitStore, sanitizeErrorMessage } from './security';
 import {
   buildWalletRiskReport,
@@ -30,6 +31,7 @@ import {
   computeHhi,
   computeWalletStressScenarios,
   getConcentrationRegime,
+  isPhantomAirdropMark,
   prioritizeWalletMintsForPricing,
 } from './wallet-risk';
 import type { OhlcvBar, SolanaPoolSummary } from './types';
@@ -868,5 +870,38 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
     expect(checkRateLimit('ip1', 2, 60_000, 1000).allowed).toBe(true);
     expect(checkRateLimit('ip1', 2, 60_000, 1001).allowed).toBe(true);
     expect(checkRateLimit('ip1', 2, 60_000, 1002).allowed).toBe(false);
+  });
+
+  it('v5.1 red-team lock: LP out-of-range breach halts fee accrual strictly (0d fees) & fmtPct avoids -0.00%', () => {
+    // Tight [-15%, +20%] CLMM experiencing a -40% crash must strictly halt fee accrual
+    // instead of masking an instant crash behind 30d phantom fee credits.
+    const crash = simulateLpScenario({
+      capitalUsd: 10_000,
+      shockPct: -40,
+      lowerRatio: 0.85,
+      upperRatio: 1.2,
+      fullRangeFeeAprPct: 35,
+      effectiveRangeFeeAprPct: 280,
+      horizonDays: 30,
+    });
+    expect(crash.inRange).toBe(false);
+    expect(crash.clmmFeesAccruedUsd).toBe(0);
+    expect(crash.clmmMaxFeeCushionUsd).toBeGreaterThan(2_000);
+    expect(crash.clmmPnlUsd).toBe(crash.clmmInstantPnlUsd);
+    expect(crash.clmmPnlUsd).toBeLessThan(0);
+    expect(crash.clmmBasePct).toBe(100);
+
+    // Zero / negative-dust percentage formatting must never output "-0.00%"
+    expect(fmtPct(-0.0001)).toBe('0.00%');
+    expect(fmtPct(-0.0049)).toBe('0.00%');
+    expect(fmtPct(0.0049)).toBe('0.00%');
+    expect(fmtPct(-1.25)).toBe('-1.25%');
+    expect(fmtNum(-0.0001, 2)).toBe('0.00');
+    expect(fmtUsd(-1e-13)).toBe('$0.00');
+
+    // Spoof phantom-mark quarantine must drop $0-vol spoof airdrops while keeping genuine EURC/SOL
+    expect(isPhantomAirdropMark('HVsTZQBmomA6PvRbHfqFs897ApeLTdjKDE41CDNx6Pxk', 171_000_000, 0)).toBe(true);
+    expect(isPhantomAirdropMark('HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr', 29_660_000, 3_471_328)).toBe(false);
+    expect(isPhantomAirdropMark('So11111111111111111111111111111111111111112', 50_000_000, 0)).toBe(false);
   });
 });

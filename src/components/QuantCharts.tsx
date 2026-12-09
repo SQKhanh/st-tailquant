@@ -632,20 +632,25 @@ export function ExecutionFrontierChart({
         </div>
       </div>
 
-      {/* Crisp Mobile Summary Strip (< sm) so small screens never squint at SVG text */}
+      {/* Crisp Mobile Summary Strip (< sm) stacked cleanly with zero dangling +/- */}
       <div className="mb-2 grid grid-cols-2 gap-1.5 sm:hidden">
         {rows.map((r) => (
           <div
             key={r.clips}
-            className="flex items-center justify-between rounded border border-slate-800 bg-[#111827] px-2 py-1 font-mono-num text-[11px]"
+            className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-[#111827] px-2.5 py-1.5 font-mono-num text-[11px]"
           >
-            <span className="text-slate-300">
-              {r.clips}× ({r.scheduleDurationHours === 0 ? 'Now' : `${r.scheduleDurationHours}h`})
-            </span>
-            <span className="text-emerald-400">
-              {fmtUsd(r.totalSlippageCostUsd, true)}
-              {r.almgrenDrift90Usd > 0 ? ` ±${fmtUsd(r.almgrenDrift90Usd, true)}` : ''}
-            </span>
+            <div className="text-slate-300">
+              <div>{r.clips}×</div>
+              <div className="text-[10px] text-slate-500">
+                {r.scheduleDurationHours === 0 ? 'Now' : `${r.scheduleDurationHours}h`}
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-emerald-400">{fmtUsd(r.totalSlippageCostUsd, true)}</div>
+              <div className="whitespace-nowrap text-[10px] text-cyan-300">
+                {r.almgrenDrift90Usd > 0 ? `±${fmtUsd(r.almgrenDrift90Usd, true)}` : '0 drift'}
+              </div>
+            </div>
           </div>
         ))}
       </div>
