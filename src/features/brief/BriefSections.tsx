@@ -17,7 +17,7 @@ export function BriefSections({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-xl border border-tq-border bg-tq-surface p-5">
+      <section className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
             1. Survivorship-Bias Verdict (90d Solana Cohort + Delisted Dead Tokens)
@@ -26,7 +26,7 @@ export function BriefSections({
             <span className="font-mono-num text-[11px] text-slate-400">EMA (9/21) Breakout · 1d (90d)</span>
             <Link
               href="/?tab=backtester"
-              className="inline-flex min-h-[44px] items-center rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/20 sm:min-h-0 sm:px-2 sm:py-0.5"
+              className="inline-flex min-h-[44px] items-center rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/20 lg:min-h-0 sm:px-2 sm:py-0.5"
             >
               Open Backtester →
             </Link>
@@ -70,7 +70,7 @@ export function BriefSections({
         )}
       </section>
 
-      <section className="rounded-xl border border-tq-border bg-tq-surface p-5">
+      <section className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
             2. Execution Dispersion &amp; RWA Net Arbitrage Check ($25K Notional)
@@ -81,7 +81,7 @@ export function BriefSections({
             </span>
             <Link
               href="/?tab=execution"
-              className="inline-flex min-h-[44px] items-center rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/20 sm:min-h-0 sm:px-2 sm:py-0.5"
+              className="inline-flex min-h-[44px] items-center rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/20 lg:min-h-0 sm:px-2 sm:py-0.5"
             >
               Audit Execution →
             </Link>
@@ -104,9 +104,17 @@ export function BriefSections({
                   <tr key={r.mint}>
                     <td className="py-1.5 pr-3 font-sans font-semibold text-slate-200">{r.symbol}</td>
                     <td className="py-1.5 pr-3 text-right text-slate-300">{fmtPrice(r.referencePriceUsd)}</td>
-                    <td className="py-1.5 pr-3 text-right text-amber-300">{fmtNum(r.singleClipImpactBps, 1)} bps</td>
-                    <td className="py-1.5 pr-3 text-right text-cyan-300">{r.optimalSlices}× ({fmtNum(r.optimalTwapImpactBps, 1)} bps)</td>
-                    <td className="py-1.5 text-right text-emerald-400">{fmtUsd(r.savingsUsd)}</td>
+                    <td className="py-1.5 pr-3 text-right text-amber-300">
+                      {r.singleClipImpactBps !== null ? `${fmtNum(r.singleClipImpactBps, 1)} bps` : 'UNROUTABLE'}
+                    </td>
+                    <td className="py-1.5 pr-3 text-right text-cyan-300">
+                      {r.optimalTwapImpactBps !== null
+                        ? `${r.optimalSlices}× (${fmtNum(r.optimalTwapImpactBps, 1)} bps)`
+                        : 'UNROUTABLE'}
+                    </td>
+                    <td className="py-1.5 text-right text-emerald-400">
+                      {r.singleClipImpactBps !== null ? fmtUsd(r.savingsUsd) : '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -116,14 +124,14 @@ export function BriefSections({
       </section>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <section className="rounded-xl border border-tq-border bg-tq-surface p-5">
+        <section className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xs font-bold uppercase tracking-wider text-amber-300">
               3. LP Yield vs LVR Arbitrage Bleed ({brief.lpTop?.poolName ?? 'SOL/USDC'})
             </h2>
             <Link
               href="/?tab=lp"
-              className="inline-flex min-h-[44px] items-center rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20 sm:min-h-0 sm:px-2 sm:py-0.5"
+              className="inline-flex min-h-[44px] items-center rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20 lg:min-h-0 sm:px-2 sm:py-0.5"
             >
               Stress LP →
             </Link>
@@ -157,14 +165,14 @@ export function BriefSections({
           )}
         </section>
 
-        <section className="rounded-xl border border-tq-border bg-tq-surface p-5">
+        <section className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
               4. Wallet Anti-Spoof NAV &amp; Concentration Audit
             </h2>
             <Link
               href="/?tab=wallet"
-              className="inline-flex min-h-[44px] items-center rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/20 sm:min-h-0 sm:px-2 sm:py-0.5"
+              className="inline-flex min-h-[44px] items-center rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/20 lg:min-h-0 sm:px-2 sm:py-0.5"
             >
               Open Wallet &amp; De-Risk →
             </Link>

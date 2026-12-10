@@ -19,11 +19,13 @@ export function ValidationStabilityPanel({
   liquidityNote?: string;
 }) {
   const wfBadgeCls =
-    walkForward.overfitRisk === 'HIGH_OVERFIT'
-      ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-      : walkForward.overfitRisk === 'MODERATE'
-        ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-        : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
+    walkForward.overfitRisk === 'N_A'
+      ? 'border-slate-500/40 bg-slate-500/15 text-slate-300'
+      : walkForward.overfitRisk === 'HIGH_OVERFIT'
+        ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+        : walkForward.overfitRisk === 'MODERATE'
+          ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+          : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
 
   const fragBadgeCls =
     sensitivity.fragilityStatus === 'N_A'
@@ -48,7 +50,7 @@ export function ValidationStabilityPanel({
             />
           </h3>
           <span className={`rounded border px-2 py-0.5 font-mono-num text-[10px] font-semibold ${wfBadgeCls}`}>
-            {walkForward.overfitRisk}
+            {walkForward.overfitRisk === 'N_A' ? 'N/A (0 OOS TRADES)' : walkForward.overfitRisk}
           </span>
         </div>
 
@@ -75,8 +77,16 @@ export function ValidationStabilityPanel({
 
           <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
             <div className="text-[10px] uppercase text-slate-400">Sharpe Drift</div>
-            <div className={`mt-1 text-sm font-semibold ${walkForward.sharpeDegradationPct >= -35 ? 'text-cyan-300' : 'text-rose-400'}`}>
-              {fmtPct(walkForward.sharpeDegradationPct)}
+            <div
+              className={`mt-1 text-sm font-semibold ${
+                walkForward.sharpeDegradationNote
+                  ? 'text-slate-300'
+                  : walkForward.sharpeDegradationPct >= -35
+                    ? 'text-cyan-300'
+                    : 'text-rose-400'
+              }`}
+            >
+              {walkForward.sharpeDegradationNote || fmtPct(walkForward.sharpeDegradationPct)}
             </div>
             <div className="text-[10px] text-slate-500">IS → Unseen OOS</div>
           </div>

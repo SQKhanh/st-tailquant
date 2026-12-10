@@ -104,8 +104,11 @@ export function analyzeDerivativesDivergence(
   options?: { requestedSymbol?: string; isSolanaBenchmark?: boolean }
 ): DerivativesDivergenceReport {
   const rawSym = baseSymbol.toUpperCase().replace(/^\$/, '');
-  const symUpper = rawSym.length >= 5 && rawSym.endsWith('X') ? rawSym.slice(0, -1) : rawSym;
-  const regex = new RegExp(`^(?:100000|10000|1000|XYZ:)?${symUpper}(?:USDT|USD|PERP|_|-|\\/)`, 'i');
+  const isXStockToken = rawSym.length >= 5 && rawSym.endsWith('X');
+  const symUpper = rawSym;
+  const regex = isXStockToken
+    ? new RegExp(`^${symUpper}(?:USDT|USD|PERP|_|-|\\/)`, 'i')
+    : new RegExp(`^(?:100000|10000|1000|XYZ:)?${symUpper}(?:USDT|USD|PERP|_|-|\\/)`, 'i');
 
   const matched = rawTickers
     .filter((t) => {

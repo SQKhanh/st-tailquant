@@ -1,11 +1,12 @@
 import { estimatePeriodsPerYear, sortAndCleanOhlcv } from '../shared/ohlcv';
 import type { OhlcvBar } from '../shared/types';
-import {
-  computeDynamicSlippageBps,
-  computeTailRiskMetrics,
-  computeUnderlyingDrawdownPct,
-} from './friction';
+import { computeTailRiskMetrics, computeUnderlyingDrawdownPct } from './friction';
 import { buildStrategyIndicators, evaluateEntryExit } from './indicators';
+import {
+  buildCashBackedSpotTrade,
+  computeCappedExitCosts,
+  type SpotOpenTrade,
+} from './spot-sizing';
 import type {
   BacktestParams,
   BacktestResult,
@@ -86,14 +87,7 @@ export function runBacktest(
   let realizedNetPnl = 0;
   let pendingAction: 'enter' | 'exit' | null = null;
 
-  let openTrade: {
-    entryIdx: number;
-    entryTimestamp: number;
-    entryPrice: number;
-    sizeUsd: number;
-    entryFeeUsd: number;
-    entrySlipUsd: number;
-  } | null = null;
+  let openTrade: SpotOpenTrade | null = null;
 
   const trades: BacktestTrade[] = [];
   const equityCurve: EquityPoint[] = [];
@@ -106,13 +100,12 @@ export function runBacktest(
     if (!openTrade) return;
     const grossPnlUsd = openTrade.sizeUsd * (exitPrice / openTrade.entryPrice - 1);
     const exitNotional = Math.max(0, openTrade.sizeUsd + grossPnlUsd);
-    const exitFeeUsd = exitNotional * feeRate;
-    const exitSlipBps = computeDynamicSlippageBps(
+    const { exitFeeUsd, exitSlipUsd } = computeCappedExitCosts(
       exitNotional,
       params.poolReserveUsd,
+      feeRate,
       params.slippageMultiplier ?? 1
     );
-    const exitSlipUsd = exitNotional * (exitSlipBps / 10_000);
     const totalFee = openTrade.entryFeeUsd + exitFeeUsd;
     const totalSlip = openTrade.entrySlipUsd + exitSlipUsd;
     const netPnlUsd = grossPnlUsd - totalFee - totalSlip;
@@ -121,6 +114,9 @@ export function runBacktest(
     realizedFeeDrag += totalFee;
     realizedSlipDrag += totalSlip;
     realizedNetPnl += netPnlUsd;
+    if (initialCapital + realizedNetPnl < 0) {
+      realizedNetPnl = -initialCapital;
+    }
 
     trades.push({
       id: trades.length + 1,
@@ -144,25 +140,19 @@ export function runBacktest(
     openTrade = null;
   };
 
-  const createOpenTrade = (idx: number, fillPrice: number) => {
-    const currentNetEquity = Math.max(10, initialCapital + realizedNetPnl);
-    const sizeUsd = isBuyAndHold
-      ? currentNetEquity
-      : Math.min(currentNetEquity * positionFrac, Math.max(50, params.poolReserveUsd * 0.1));
-    const entrySlipBps = computeDynamicSlippageBps(
-      sizeUsd,
-      params.poolReserveUsd,
-      params.slippageMultiplier ?? 1
-    );
-    return {
-      entryIdx: idx,
-      entryTimestamp: bars[idx].timestamp,
-      entryPrice: fillPrice,
-      sizeUsd,
-      entryFeeUsd: sizeUsd * feeRate,
-      entrySlipUsd: sizeUsd * (entrySlipBps / 10_000),
-    };
-  };
+  const createOpenTrade = (idx: number, fillPrice: number) =>
+    buildCashBackedSpotTrade({
+      idx,
+      timestamp: bars[idx].timestamp,
+      fillPrice,
+      initialCapital,
+      realizedNetPnl,
+      isBuyAndHold,
+      positionFrac,
+      poolReserveUsd: params.poolReserveUsd,
+      feeRate,
+      slippageMultiplier: params.slippageMultiplier,
+    });
 
   for (let i = 0; i < bars.length; i++) {
     const bar = bars[i];
@@ -220,7 +210,7 @@ export function runBacktest(
   const periodsPerYear = estimatePeriodsPerYear(bars, params.timeframeSeconds ?? 3600);
   let sharpeRatio = 0;
   let sortinoRatio = 0;
-  if (barReturns.length > 2) {
+  if (trades.length > 0 && barReturns.length > 2) {
     const meanR = barReturns.reduce((a, b) => a + b, 0) / barReturns.length;
     const stdR = Math.sqrt(barReturns.reduce((acc, r) => acc + (r - meanR) ** 2, 0) / (barReturns.length - 1));
     if (stdR > 1e-10) sharpeRatio = (meanR / stdR) * Math.sqrt(periodsPerYear);
@@ -258,7 +248,7 @@ export function runBacktest(
     sharpeRatio,
     sortinoRatio,
     winRatePct: trades.length > 0 ? (wins.length / trades.length) * 100 : 0,
-    profitFactor: grossLosses > 0 ? grossWins / grossLosses : grossWins > 0 ? 99 : 0,
+    profitFactor: grossLosses > 0 ? grossWins / grossLosses : grossWins > 0 ? null : 0,
     tradeCount: trades.length,
     isDistressedPool: underlyingMaxDrawdownPct >= 40 || params.poolReserveUsd < 50_000,
     liquidityAssumptionNote: 'Spot reserve proxy (no historical TVL curve)',

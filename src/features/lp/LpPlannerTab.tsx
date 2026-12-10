@@ -35,6 +35,7 @@ interface LpApiResponse {
     ohlcvBars: number;
   };
   volEstimators?: VolatilityEstimatorReport;
+  volByPool?: Record<string, number>;
   hedgedCarry?: (BreakEvenVolatilityReport & DeltaHedgedCarryReport) | null;
   whaleHolders: WhaleHolderSummary | null;
   error?: string;
@@ -118,8 +119,16 @@ export function LpPlannerTab({
 
   const evaluations = useMemo(() => {
     if (!data?.pools?.length) return [];
-    const annVol = data.volatility.annualizedVol ?? Math.max(0.05, data.volatility.annualizedVolPct / 100);
-    return evaluateLpPools(data.pools, annVol, capitalUsd, horizonDays, lowerRatio, upperRatio);
+    const annVol = data.volatility.annualizedVol ?? Math.max(0.002, data.volatility.annualizedVolPct / 100);
+    return evaluateLpPools(
+      data.pools,
+      annVol,
+      capitalUsd,
+      horizonDays,
+      lowerRatio,
+      upperRatio,
+      data.volByPool
+    );
   }, [data, capitalUsd, horizonDays, lowerRatio, upperRatio]);
 
   const ilCurve = useMemo(() => buildIlCurve(lowerRatio, upperRatio), [lowerRatio, upperRatio]);

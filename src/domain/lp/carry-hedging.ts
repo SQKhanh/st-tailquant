@@ -61,6 +61,7 @@ export function computeDeltaHedgedLpCarry(params: {
   const direct = params.hasDirectPerp ?? true;
   if (!direct) {
     const sym = params.targetSymbol || 'token';
+    const isXStock = sym.length >= 5 && /x$/i.test(sym);
     return {
       effectiveRangeFeeAprPct: params.effectiveRangeFeeAprPct,
       annualizedLvrPct,
@@ -68,11 +69,15 @@ export function computeDeltaHedgedLpCarry(params: {
       unhedgedCarryAprPct,
       shortHedgeRatio: 0,
       hasDirectPerp: false,
-      perpVenue: `No Direct ${sym} Perp`,
+      perpVenue: isXStock
+        ? 'No Native Solana xStock Perp — Spot/LP Exposure Only'
+        : `No Direct ${sym} Perp`,
       perpAnnualFundingPct: 0,
       fundingCarryAprPct: 0,
       deltaHedgedCarryAprPct: unhedgedCarryAprPct,
-      hedgeNote: `No direct perp for ${sym} — unhedged LP carry only (LVR bleed -${annualizedLvrPct.toFixed(1)}% ann).`,
+      hedgeNote: isXStock
+        ? 'No Native Solana xStock Perp — Spot/LP Exposure Only.'
+        : `No direct perp for ${sym} — unhedged LP carry only (LVR bleed -${annualizedLvrPct.toFixed(1)}% ann).`,
     };
   }
 
@@ -130,8 +135,8 @@ export function computeHedgedCarrySummary(params: {
 
   const carry = computeDeltaHedgedLpCarry({
     effectiveRangeFeeAprPct: feeAprPct,
-    expectedLvrCostHorizonPct: params.expectedLvrCostPct,
-    rebalanceDragHorizonPct: params.rebalanceDragPct,
+    expectedLvrCostHorizonPct: isOutOfRangeAtSpot ? 0 : params.expectedLvrCostPct,
+    rebalanceDragHorizonPct: isOutOfRangeAtSpot ? 0 : params.rebalanceDragPct,
     horizonDays: params.horizonDays,
     perpAnnualFundingPct: params.perpAnnualFundingPct,
     perpVenue: params.perpVenue,

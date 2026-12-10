@@ -71,7 +71,7 @@ export function ImpermanentLossChart({
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full select-none overflow-visible"
+        className="w-full max-w-full select-none overflow-hidden"
         onMouseLeave={() => setHoverIdx(null)}
         onMouseMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();

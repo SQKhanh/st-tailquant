@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryLruCacheStore, MemoryRateLimiter } from './memory-lru';
+import {
+  resetUpstashCircuitBreaker,
+  UpstashRateLimiter,
+  UpstashRedisCacheStore,
+} from './upstash-redis';
 
 describe('CacheStore Bounded LRU & Distributed RateLimiter Contract', () => {
   it('evicts least-recently-used keys strictly at maxKeys capacity while refreshing accessed items', async () => {
@@ -69,5 +74,67 @@ describe('CacheStore Bounded LRU & Distributed RateLimiter Contract', () => {
     expect(stillBlocked.remaining).toBe(0);
     expect(rl.bucketCount('health')).toBeLessThanOrEqual(20);
     expect(rl.bucketCount('execution-matrix')).toBeLessThanOrEqual(20);
+  });
+
+  it('TQ-BLITZ-02: UpstashRedis trips 15s circuit breaker after 2 slow/500ms failures & uses dynamic retryAfterSeconds', async () => {
+    resetUpstashCircuitBreaker();
+    let fetchCalls = 0;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      fetchCalls += 1;
+      return new Promise((_, reject) => {
+        const timer = setTimeout(() => reject(new Error('late timeout')), 2000);
+        init?.signal?.addEventListener('abort', () => {
+          clearTimeout(timer);
+          reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+        });
+      });
+    }) as typeof fetch;
+
+    try {
+      const store = new UpstashRedisCacheStore(
+        { url: 'https://stall.upstash.local', token: 'tok' },
+        new MemoryLruCacheStore(20)
+      );
+      const t0 = Date.now();
+      await store.get('k1'); // failure 1 (~500ms)
+      await store.get('k2'); // failure 2 (~500ms) -> opens 15s circuit breaker
+      const tOpen = Date.now();
+      expect(fetchCalls).toBe(2);
+      expect(tOpen - t0).toBeLessThan(1_800);
+
+      // Next 4 calls fail fast without touching fetch
+      await store.get('k3');
+      await store.get('k4');
+      await store.set('k5', { value: 1, fetchedAt: 1, expiresAt: 9_999_999_999_999 }, 5000);
+      expect(fetchCalls).toBe(2);
+    } finally {
+      globalThis.fetch = origFetch;
+      resetUpstashCircuitBreaker();
+    }
+
+    // UpstashRateLimiter dynamic retryAfterSeconds = max(1, resetEpochSeconds - nowSec) <= windowSec
+    let rlCount = 0;
+    globalThis.fetch = (async () => {
+      rlCount += 1;
+      return new Response(JSON.stringify([{ result: rlCount }, { result: 1 }]), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const rl = new UpstashRateLimiter(
+        { url: 'https://ok.upstash.local', token: 'tok' },
+        new MemoryRateLimiter(10)
+      );
+      await rl.check('ip:1', 1, 60_000);
+      const blocked = await rl.check('ip:1', 1, 60_000);
+      expect(blocked.allowed).toBe(false);
+      const nowSec = Math.floor(Date.now() / 1000);
+      expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+      expect(blocked.retryAfterSeconds).toBeLessThanOrEqual(
+        Math.max(1, blocked.resetEpochSeconds - nowSec + 1)
+      );
+    } finally {
+      globalThis.fetch = origFetch;
+      resetUpstashCircuitBreaker();
+    }
   });
 });

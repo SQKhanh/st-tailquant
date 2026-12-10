@@ -61,7 +61,7 @@ export function LpControlsBar({
                 setMintWarning(null);
                 setMint(t.mint);
               }}
-              className={`min-h-[44px] rounded border px-2.5 py-1 text-xs font-medium sm:min-h-0 ${
+              className={`min-h-[44px] rounded border px-2.5 py-1 text-xs font-medium lg:min-h-0 ${
                 mint === t.mint
                   ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
                   : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
@@ -89,11 +89,11 @@ export function LpControlsBar({
             value={customMint}
             onChange={(e) => setCustomMint(e.target.value)}
             placeholder="Paste SPL mint address..."
-            className="min-h-[44px] w-full min-w-0 flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 sm:min-h-0 sm:w-56"
+            className="min-h-[44px] w-full min-w-0 flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 sm:w-56 lg:min-h-0"
           />
           <button
             type="submit"
-            className="min-h-[44px] rounded-md bg-cyan-500/20 px-3 py-1 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/30 sm:min-h-0"
+            className="min-h-[44px] rounded-md bg-cyan-500/20 px-3 py-1 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/30 lg:min-h-0"
           >
             Load Mint
           </button>
@@ -123,7 +123,7 @@ export function LpControlsBar({
             step={1000}
             aria-invalid={Boolean(capitalWarning)}
             onChange={(e) => handleCapitalChange(e.target.value)}
-            className={`min-h-[44px] w-full rounded-md border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 sm:min-h-0 ${
+            className={`min-h-[44px] w-full rounded-md border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 lg:min-h-0 ${
               capitalWarning ? 'border-rose-500 ring-1 ring-rose-500/50' : 'border-tq-border'
             }`}
           />
@@ -133,7 +133,7 @@ export function LpControlsBar({
           <select
             value={horizonDays}
             onChange={(e) => setHorizonDays(Number(e.target.value))}
-            className="min-h-[44px] w-full rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 sm:min-h-0"
+            className="min-h-[44px] w-full rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 lg:min-h-0"
           >
             <option value={7}>7 Days</option>
             <option value={30}>30 Days</option>
@@ -155,7 +155,7 @@ export function LpControlsBar({
               setLowerPct(next);
               if (upperPct <= next) setUpperPct(next + 5);
             }}
-            className="h-11 min-h-[44px] w-full cursor-pointer accent-cyan-400 sm:h-auto sm:min-h-0"
+            className="h-11 min-h-[44px] w-full cursor-pointer accent-cyan-400 lg:h-auto lg:min-h-0"
           />
         </div>
         <div>
@@ -173,7 +173,7 @@ export function LpControlsBar({
               setUpperPct(next);
               if (lowerPct >= next) setLowerPct(next - 5);
             }}
-            className="h-11 min-h-[44px] w-full cursor-pointer accent-cyan-400 sm:h-auto sm:min-h-0"
+            className="h-11 min-h-[44px] w-full cursor-pointer accent-cyan-400 lg:h-auto lg:min-h-0"
           />
         </div>
         <div className="col-span-2 flex flex-wrap items-end justify-between gap-2 md:col-span-1">
@@ -181,7 +181,7 @@ export function LpControlsBar({
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 sm:min-h-0"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 lg:min-h-0"
           >
             <Calculator className="h-3.5 w-3.5" />
             {loading ? 'Refreshing...' : 'Refresh Live Data'}
@@ -204,7 +204,7 @@ export function LpControlsBar({
               setLowerPct(rp.l);
               setUpperPct(rp.u);
             }}
-            className={`min-h-[44px] rounded border px-2 py-0.5 font-mono-num sm:min-h-0 ${
+            className={`min-h-[44px] rounded border px-2 py-0.5 font-mono-num lg:min-h-0 ${
               lowerPct === rp.l && upperPct === rp.u
                 ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
                 : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'

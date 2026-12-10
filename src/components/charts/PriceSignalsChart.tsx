@@ -47,7 +47,9 @@ export function PriceSignalsChart({
     <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-semibold text-tq-ink">{poolName} Spot Price</span>
+          <span className="font-semibold text-tq-ink">
+            {poolName.includes('/') ? poolName.split('/')[0].trim() : poolName} Spot Price (USD)
+          </span>
           <span className="inline-flex items-center gap-1 text-emerald-400">
             <span className="text-[10px]">▲</span> Entry Fill
           </span>
@@ -66,7 +68,7 @@ export function PriceSignalsChart({
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full select-none overflow-visible"
+        className="w-full max-w-full select-none overflow-hidden"
         onMouseLeave={() => setHoverIdx(null)}
         onMouseMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();

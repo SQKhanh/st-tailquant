@@ -16,7 +16,7 @@ export function LpPoolsTable({
   mint: string;
 }) {
   return (
-    <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
+    <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
           <Layers className="h-3.5 w-3.5 text-cyan-400" />
@@ -55,7 +55,10 @@ export function LpPoolsTable({
                 <tr key={ev.poolAddress} className="hover:bg-slate-800/30">
                   <td className="py-2 pr-3 font-sans">
                     <div className="font-medium text-slate-200">{ev.poolName}</div>
-                    <div className="text-[10px] text-slate-500">{ev.dex}</div>
+                    <div className="text-[10px] text-slate-500">
+                      {ev.dex}
+                      {ev.pairAnnualVolPct !== undefined ? ` · Pair σ ${ev.pairAnnualVolPct.toFixed(1)}%` : ''}
+                    </div>
                   </td>
                   <td className="py-2 pr-3 text-right text-slate-300">{(ev.feeTierBps / 100).toFixed(2)}%</td>
                   <td className="py-2 pr-3 text-right text-slate-300">{fmtUsd(ev.reserveUsd, true)}</td>

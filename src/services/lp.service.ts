@@ -1,14 +1,6 @@
 import { withTtlCache } from '@/adapters/cache';
+import { getPoolDetails, getTokenPools, getTokenTopHolders } from '@/adapters/coingecko';
 import {
-  getDerivativesTickers,
-  getPoolDetails,
-  getPoolOhlcv,
-  getTokenPools,
-  getTokenTopHolders,
-} from '@/adapters/coingecko';
-import { analyzeDerivativesDivergence } from '@/domain/execution/flow-derivatives';
-import {
-  computeHedgedCarrySummary,
   type BreakEvenVolatilityReport,
   type DeltaHedgedCarryReport,
 } from '@/domain/lp/carry-hedging';
@@ -20,6 +12,11 @@ import { PRESET_POOLS, PRESET_TOKENS } from '@/domain/shared/presets';
 import { clampInt, clampNumber, isValidBase58 } from '@/domain/shared/security';
 import type { OhlcvBar, SolanaPoolSummary, WhaleHolderSummary } from '@/domain/shared/types';
 import { buildVolatilityProfile, type VolatilityEstimatorReport } from '@/domain/shared/volatility';
+import {
+  buildServerHedgedCarrySummary,
+  fetchPairRatioOhlcv,
+  fetchSecondaryVolByPool,
+} from './lp-pair-vol';
 import { ServiceHttpError, type TelemetryContext } from './telemetry';
 
 export interface LpQueryInput {
@@ -46,6 +43,7 @@ export interface LpServiceResult {
     ohlcvBars: number;
   };
   volEstimators: VolatilityEstimatorReport;
+  volByPool?: Record<string, number>;
   hedgedCarry: (BreakEvenVolatilityReport & DeltaHedgedCarryReport) | null;
   pools: SolanaPoolSummary[];
   evaluations: LpPoolEvaluation[];
@@ -101,51 +99,6 @@ function validateLpBounds(input: LpQueryInput) {
   }
 }
 
-async function buildServerHedgedCarrySummary(
-  leadEval: LpPoolEvaluation | undefined,
-  leadPool: SolanaPoolSummary | undefined,
-  realizedVolPct: number,
-  horizonDays: number,
-  lowerRatio: number,
-  upperRatio: number
-): Promise<(BreakEvenVolatilityReport & DeltaHedgedCarryReport) | null> {
-  if (!leadEval || !leadPool) return null;
-
-  const derivsRes = await getDerivativesTickers().catch(() => null);
-  let perpAnnualFundingPct = 0;
-  let perpVenue = `No Direct ${leadPool.baseSymbol} Perp`;
-  let hasDirectPerp = false;
-
-  if (derivsRes?.data) {
-    const direct = analyzeDerivativesDivergence(
-      derivsRes.data,
-      leadPool.baseSymbol,
-      leadPool.basePriceUsd
-    );
-    if (direct.venueCount > 0) {
-      hasDirectPerp = true;
-      perpAnnualFundingPct = direct.annualizedFundingPct;
-      perpVenue = direct.tickers[0]?.market || `${leadPool.baseSymbol} Perp`;
-    }
-  }
-
-  return computeHedgedCarrySummary({
-    effectiveRangeFeeAprPct: leadEval.effectiveRangeFeeAprPct,
-    clmmEfficiencyMultiplier: leadEval.clmmEfficiencyMultiplier,
-    timeInRangeProbPct: leadEval.timeInRangeProbPct,
-    expectedLvrCostPct: leadEval.expectedLvrCostPct,
-    rebalanceDragPct: leadEval.rebalanceDragPct,
-    realizedVolPct,
-    horizonDays,
-    perpAnnualFundingPct,
-    perpVenue,
-    hasDirectPerp,
-    targetSymbol: leadPool.baseSymbol,
-    lowerRatio,
-    upperRatio,
-  });
-}
-
 async function finalizeLpPayload(params: {
   mint: string;
   poolAddress: string;
@@ -153,6 +106,7 @@ async function finalizeLpPayload(params: {
   leadPool: SolanaPoolSummary;
   ohlcvBars: OhlcvBar[];
   holders: WhaleHolderSummary | null;
+  volByPool?: Record<string, number>;
   capitalUsd: number;
   horizonDays: number;
   lowerRatio: number;
@@ -163,13 +117,15 @@ async function finalizeLpPayload(params: {
   ageSeconds: number;
 }): Promise<LpServiceResult> {
   const volEstimators = buildVolatilityProfile(params.ohlcvBars);
+  const volByPool = { [params.leadPool.address]: volEstimators.annualizedVol, ...(params.volByPool || {}) };
   const evaluations = evaluateLpPools(
     params.pools,
     volEstimators.annualizedVol,
     params.capitalUsd,
     params.horizonDays,
     params.lowerRatio,
-    params.upperRatio
+    params.upperRatio,
+    volByPool
   );
   const topEval = evaluations.find((e) => e.poolAddress === params.leadPool.address) ?? evaluations[0];
   const hedgedCarry = await buildServerHedgedCarrySummary(
@@ -196,6 +152,7 @@ async function finalizeLpPayload(params: {
       ohlcvBars: volEstimators.barCount,
     },
     volEstimators,
+    volByPool,
     hedgedCarry,
     pools: params.pools,
     evaluations,
@@ -228,7 +185,7 @@ export async function runLpService(
   if (rawPool) {
     const [poolRes, ohlcvRes] = await Promise.all([
       getPoolDetails(rawPool, signal),
-      getPoolOhlcv(rawPool, 'hour', 1, 168, signal),
+      fetchPairRatioOhlcv(rawPool, signal),
     ]);
     telemetry?.recordCacheState(poolRes);
     telemetry?.recordCacheState(ohlcvRes);
@@ -268,10 +225,10 @@ export async function runLpService(
       throw new ServiceHttpError(404, 'No active clean liquidity pools found for this Solana mint');
     }
     let chosenLead = validPools[0];
-    let ohlcvRes = await getPoolOhlcv(chosenLead.address, 'hour', 1, 168);
+    let ohlcvRes = await fetchPairRatioOhlcv(chosenLead.address);
     if (ohlcvRes.data.length < 24 && validPools.length > 1) {
       for (const candidate of validPools.slice(1, 3)) {
-        const nextOhlcv = await getPoolOhlcv(candidate.address, 'hour', 1, 168).catch(() => null);
+        const nextOhlcv = await fetchPairRatioOhlcv(candidate.address).catch(() => null);
         if (nextOhlcv && nextOhlcv.data.length >= 24) {
           chosenLead = candidate;
           ohlcvRes = nextOhlcv;
@@ -280,7 +237,11 @@ export async function runLpService(
       }
     }
     const orderedPools = [chosenLead, ...validPools.filter((p) => p.address !== chosenLead.address)];
-    const holdersRes = await getTokenTopHolders(targetMint).catch(() => null);
+    const leadVol = buildVolatilityProfile(ohlcvRes.data).annualizedVol;
+    const [holdersRes, volByPool] = await Promise.all([
+      getTokenTopHolders(targetMint).catch(() => null),
+      fetchSecondaryVolByPool(orderedPools, chosenLead.address, leadVol),
+    ]);
     return finalizeLpPayload({
       mint: targetMint,
       poolAddress: chosenLead.address,
@@ -288,6 +249,7 @@ export async function runLpService(
       leadPool: chosenLead,
       ohlcvBars: ohlcvRes.data,
       holders: holdersRes?.data ?? null,
+      volByPool,
       capitalUsd,
       horizonDays,
       lowerRatio,

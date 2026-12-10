@@ -39,7 +39,7 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
   const barW = Math.min(72, (plotW / valid.length) * 0.52);
 
   return (
-    <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
+    <div className="min-w-0 rounded-lg border border-tq-border bg-tq-surface-alt p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-medium text-tq-ink">
           Jupiter Size-Induced Market Impact vs $100 Baseline (bps)
@@ -50,7 +50,7 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
         </span>
       </div>
 
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full max-w-full overflow-hidden">
         {[0, 0.25, 0.5, 0.75, 1].map((t) => {
           const val = t * maxBps;
           const y = yAt(val);

@@ -19,26 +19,43 @@ function isRoutablePoint(t: SlippageTierPoint): t is SlippageTierPoint & { slipp
   return !t.error && !t.unroutable && t.slippageBps !== null && Number.isFinite(t.slippageBps) && t.orderUsd > 0;
 }
 
+export function isClipUnroutable(tiers: SlippageTierPoint[], clipUsd: number): boolean {
+  const exactFailed = tiers.find(
+    (t) => Math.abs(t.orderUsd - clipUsd) <= 1 && (t.unroutable || t.error || t.slippageBps === null)
+  );
+  if (exactFailed) return true;
+  const valid = tiers.filter(isRoutablePoint);
+  if (valid.length === 0) return true;
+  const maxRoutable = Math.max(...valid.map((v) => v.orderUsd));
+  const hasFailedAboveMax = tiers.some(
+    (t) => (t.unroutable || t.error || t.slippageBps === null) && t.orderUsd > maxRoutable
+  );
+  const hasSmallerOrEqualFail = tiers.some(
+    (t) => (t.unroutable || t.error || t.slippageBps === null) && t.orderUsd <= clipUsd + 1
+  );
+  return clipUsd > maxRoutable + 1 && (hasFailedAboveMax || hasSmallerOrEqualFail);
+}
+
 export function interpolateImpactBps(tiers: SlippageTierPoint[], clipUsd: number): number {
   const valid = tiers.filter(isRoutablePoint).sort((a, b) => a.orderUsd - b.orderUsd);
   if (valid.length === 0) return 0;
 
   const exact = valid.find((t) => Math.abs(t.orderUsd - clipUsd) <= 1);
-  if (exact) return Math.max(0, exact.slippageBps);
+  if (exact) return Math.min(10_000, Math.max(0, exact.slippageBps));
 
-  if (clipUsd <= valid[0].orderUsd) return Math.max(0, valid[0].slippageBps);
+  if (clipUsd <= valid[0].orderUsd) return Math.min(10_000, Math.max(0, valid[0].slippageBps));
   const last = valid[valid.length - 1];
-  if (clipUsd >= last.orderUsd) return Math.max(0, last.slippageBps);
+  if (clipUsd >= last.orderUsd) return Math.min(10_000, Math.max(0, last.slippageBps));
 
   for (let i = 1; i < valid.length; i++) {
     if (clipUsd <= valid[i].orderUsd) {
       const a = valid[i - 1];
       const b = valid[i];
       const frac = (clipUsd - a.orderUsd) / Math.max(1, b.orderUsd - a.orderUsd);
-      return Math.max(0, a.slippageBps + frac * (b.slippageBps - a.slippageBps));
+      return Math.min(10_000, Math.max(0, a.slippageBps + frac * (b.slippageBps - a.slippageBps)));
     }
   }
-  return Math.max(0, last.slippageBps);
+  return Math.min(10_000, Math.max(0, last.slippageBps));
 }
 
 export function findExactTier(
@@ -60,19 +77,20 @@ export function recommendTwapSplits(
   estimatedSavedUsd: number;
 } {
   const valid = tiers.filter(isRoutablePoint);
+  const singleUnroutable = isClipUnroutable(tiers, targetOrderUsd);
   if (valid.length === 0) {
     return {
       optimalSlices: 1,
       recommendedSliceUsd: targetOrderUsd,
       recommendedSliceSlippageBps: 0,
-      exceedsTargetBps: false,
+      exceedsTargetBps: true,
       estimatedSavedUsd: 0,
     };
   }
 
-  const singleClipBps = interpolateImpactBps(valid, targetOrderUsd);
-  const singleCostUsd = computeHiddenCostUsd(targetOrderUsd, singleClipBps);
-  if (singleClipBps <= targetBps) {
+  const singleClipBps = singleUnroutable ? 10_000 : interpolateImpactBps(valid, targetOrderUsd);
+  const singleCostUsd = singleUnroutable ? targetOrderUsd : computeHiddenCostUsd(targetOrderUsd, singleClipBps);
+  if (!singleUnroutable && singleClipBps <= targetBps) {
     return {
       optimalSlices: 1,
       recommendedSliceUsd: targetOrderUsd,
@@ -83,8 +101,19 @@ export function recommendTwapSplits(
   }
 
   const candidateClips = LADDER_CLIP_STEPS.filter((c) => c > 1);
-  let chosenClips = candidateClips[candidateClips.length - 1];
-  for (const clips of candidateClips) {
+  const routableCandidates = candidateClips.filter((c) => !isClipUnroutable(tiers, targetOrderUsd / c));
+  if (routableCandidates.length === 0) {
+    return {
+      optimalSlices: 1,
+      recommendedSliceUsd: targetOrderUsd,
+      recommendedSliceSlippageBps: 0,
+      exceedsTargetBps: true,
+      estimatedSavedUsd: 0,
+    };
+  }
+
+  let chosenClips = routableCandidates[routableCandidates.length - 1];
+  for (const clips of routableCandidates) {
     const clipBps = interpolateImpactBps(valid, targetOrderUsd / clips);
     if (clipBps <= targetBps) {
       chosenClips = clips;
@@ -95,12 +124,15 @@ export function recommendTwapSplits(
   const sliceUsd = targetOrderUsd / chosenClips;
   const sliceBps = interpolateImpactBps(valid, sliceUsd);
   const twapCostUsd = computeHiddenCostUsd(targetOrderUsd, sliceBps);
+  const estimatedSavedUsd = singleUnroutable
+    ? 0
+    : Math.min(targetOrderUsd, Math.max(0, singleCostUsd - twapCostUsd));
   return {
     optimalSlices: chosenClips,
     recommendedSliceUsd: sliceUsd,
     recommendedSliceSlippageBps: sliceBps,
     exceedsTargetBps: sliceBps > targetBps,
-    estimatedSavedUsd: Math.max(0, singleCostUsd - twapCostUsd),
+    estimatedSavedUsd,
   };
 }
 

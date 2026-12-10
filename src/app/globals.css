@@ -181,3 +181,19 @@ body {
 [data-theme="light"] .tq-brand-for-light {
   display: block;
 }
+
+.tq-only-when-dark {
+  display: inline-flex;
+}
+
+.tq-only-when-light {
+  display: none;
+}
+
+[data-theme="light"] .tq-only-when-dark {
+  display: none;
+}
+
+[data-theme="light"] .tq-only-when-light {
+  display: inline-flex;
+}

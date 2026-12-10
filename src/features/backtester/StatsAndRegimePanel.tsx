@@ -17,11 +17,13 @@ export function StatsAndRegimePanel({
   regimes?: RegimeAttributionRow[];
 }) {
   const dsrBadgeCls =
-    statistics.dsrVerdict === 'GENUINE_EDGE'
-      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-      : statistics.dsrVerdict === 'BORDERLINE'
-        ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-        : 'border-rose-500/40 bg-rose-500/15 text-rose-300';
+    statistics.dsrVerdict === 'N_A'
+      ? 'border-slate-500/40 bg-slate-500/15 text-slate-300'
+      : statistics.dsrVerdict === 'GENUINE_EDGE'
+        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+        : statistics.dsrVerdict === 'BORDERLINE'
+          ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+          : 'border-rose-500/40 bg-rose-500/15 text-rose-300';
 
   const regimeBadgeCls = (regime: RegimeAttributionRow['regime']) => {
     if (regime === 'TRENDING') return 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300';
@@ -43,28 +45,34 @@ export function StatsAndRegimePanel({
             />
           </h3>
           <span className={`rounded border px-2 py-0.5 font-mono-num text-[10px] font-semibold ${dsrBadgeCls}`}>
-            {statistics.dsrVerdict.replace(/_/g, ' ')}
+            {statistics.dsrVerdict === 'N_A' ? 'N/A (0 TRADES)' : statistics.dsrVerdict.replace(/_/g, ' ')}
           </span>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 font-mono-num sm:grid-cols-4">
           <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
             <div className="text-[10px] uppercase text-slate-400">Deflated Sharpe (DSR)</div>
-            <div className={`mt-1 text-sm font-bold ${statistics.deflatedSharpeProb >= 0.75 ? 'text-emerald-400' : statistics.deflatedSharpeProb >= 0.5 ? 'text-amber-300' : 'text-rose-400'}`}>
-              {(statistics.deflatedSharpeProb * 100).toFixed(1)}%
+            <div className={`mt-1 text-sm font-bold ${statistics.zeroVariance ? 'text-slate-300' : statistics.deflatedSharpeProb >= 0.75 ? 'text-emerald-400' : statistics.deflatedSharpeProb >= 0.5 ? 'text-amber-300' : 'text-rose-400'}`}>
+              {statistics.zeroVariance ? 'N/A' : `${(statistics.deflatedSharpeProb * 100).toFixed(1)}%`}
             </div>
             <div className="text-[10px] text-slate-400">
-              PSR {(statistics.probabilisticSharpeProb * 100).toFixed(0)}% · SR* {statistics.expectedMaxAnnualSharpe.toFixed(2)}
+              {statistics.zeroVariance
+                ? '0 active trades'
+                : `PSR ${(statistics.probabilisticSharpeProb * 100).toFixed(0)}% · SR* ${statistics.expectedMaxAnnualSharpe.toFixed(2)}`}
             </div>
           </div>
 
           <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
             <div className="text-[10px] uppercase text-slate-400">Sample / MinBTL</div>
-            <div className={`mt-1 text-sm font-bold ${statistics.isSampleSufficient ? 'text-emerald-400' : 'text-amber-300'}`}>
-              {statistics.sampleBars.toLocaleString()} / {statistics.minBtlBars.toLocaleString()}
+            <div className={`mt-1 text-sm font-bold ${statistics.zeroVariance ? 'text-slate-300' : statistics.isSampleSufficient ? 'text-emerald-400' : 'text-amber-300'}`}>
+              {statistics.zeroVariance
+                ? `${statistics.sampleBars.toLocaleString()} / N/A`
+                : `${statistics.sampleBars.toLocaleString()} / ${statistics.minBtlBars.toLocaleString()}`}
             </div>
             <div className="text-[10px] text-slate-400">
-              {statistics.minBtlYears.toFixed(2)}y min · {statistics.isSampleSufficient ? 'Sufficient' : 'Short History'}
+              {statistics.zeroVariance
+                ? 'No signal triggers'
+                : `${statistics.minBtlYears.toFixed(2)}y min · ${statistics.isSampleSufficient ? 'Sufficient' : 'Short History'}`}
             </div>
           </div>
 
@@ -94,8 +102,16 @@ export function StatsAndRegimePanel({
             CF 99% mES: <strong className="text-rose-300">{statistics.cfModifiedCvar99Pct.toFixed(2)}%</strong> vs Hist 99% CVaR{' '}
             <strong className="text-slate-200">{statistics.historicalCvar99Pct.toFixed(2)}%</strong> · MinTRL {statistics.minTrlBars.toLocaleString()} bars
           </span>
-          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${statistics.maillardValid ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
-            Maillard Monotonicity: {statistics.maillardValid ? 'VALID' : 'HIGH-KURT FALLBACK'} ({statistics.trialsCount} trials)
+          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${statistics.maillardValid ? 'bg-emerald-500/15 text-emerald-300' : statistics.zeroVariance ? 'bg-slate-500/15 text-slate-300' : 'bg-amber-500/15 text-amber-300'}`}>
+            Maillard Monotonicity:{' '}
+            {statistics.zeroVariance || statistics.maillardStatus === 'ZERO_VARIANCE_NA'
+              ? 'N/A (0 Trades)'
+              : statistics.maillardValid
+                ? 'VALID'
+                : statistics.excessKurtosis > 3
+                  ? 'HIGH-KURT FALLBACK'
+                  : 'NON-MONOTONIC FALLBACK'}{' '}
+            ({statistics.trialsCount} trials)
           </span>
         </div>
       </div>

@@ -145,6 +145,7 @@ export function buildWalletRiskReport(
   meta?: {
     totalTokenAccounts?: number;
     cgBalancesMerged?: boolean;
+    isExecutableAccount?: boolean;
     spoofFilteredTokens?: Array<{ mint: string; symbol: string; phantomUsd: number }>;
   }
 ): WalletRiskReport {
@@ -165,7 +166,7 @@ export function buildWalletRiskReport(
   let measuredWeightPct = 0;
   let estimatedExitHaircutUsd = 0;
 
-  const evaluatedAll: WalletHoldingRisk[] = enriched.map((h) => {
+  const evaluatedAll: WalletHoldingRisk[] = enriched.map((h, idx) => {
     const weightPct = totalValueUsd > 0 ? (h.valueUsd / totalValueUsd) * 100 : 0;
     const bucket = classifyHoldingBucket(h.mint, h.symbol);
 
@@ -192,9 +193,16 @@ export function buildWalletRiskReport(
       else longTailVal += h.valueUsd;
     }
 
+    const effectiveReserveUsd =
+      h.poolReserveUsd !== null
+        ? h.poolReserveUsd
+        : idx >= 40 && bucket === 'LONG_TAIL' && h.valueUsd > 0
+          ? Math.max(500, h.valueUsd * 4)
+          : null;
+
     const posExit = computePositionRealizableExitUsd(
       h.valueUsd,
-      h.poolReserveUsd,
+      effectiveReserveUsd,
       bucket === 'STABLE',
       1
     );
@@ -224,7 +232,7 @@ export function buildWalletRiskReport(
       bucket,
       betaVsSol,
       betaSource,
-      poolReserveUsd: h.poolReserveUsd,
+      poolReserveUsd: effectiveReserveUsd,
       exitImpactPct,
       liquidityFlag,
       mintAuthorityActive: h.mintAuthorityActive,
@@ -261,6 +269,7 @@ export function buildWalletRiskReport(
     unpricedTokenCount: enriched.length - priced.length,
     totalTokenAccounts: totalAccountsCount,
     cgBalancesMerged: meta?.cgBalancesMerged ?? false,
+    isExecutableAccount: meta?.isExecutableAccount ?? false,
     isEmptyWallet: solBalance === 0 && totalAccountsCount === 0 && totalValueUsd === 0,
     spoofFilteredCount: spoofFilteredTokens.length,
     spoofFilteredPhantomUsd: spoofFilteredTokens.reduce((acc, s) => acc + s.phantomUsd, 0),

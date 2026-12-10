@@ -1,5 +1,9 @@
 import { SOL_MINT, USDC_MINT } from '@/domain/shared/presets';
-import { computeExecutionSlippageBps, computeHiddenCostUsd } from '@/domain/shared/slippage-math';
+import {
+  computeBuyValueLossBps,
+  computeExecutionSlippageBps,
+  computeHiddenCostUsd,
+} from '@/domain/shared/slippage-math';
 import type { SlippageTierPoint } from '@/domain/shared/types';
 import { withTtlCache } from './cache';
 
@@ -21,13 +25,16 @@ async function rawFetchJupiterQuote(
   slippageBps = 50,
   signal?: AbortSignal
 ): Promise<JupiterQuoteRaw> {
+  const deadline = Date.now() + 8_000;
   let lastError = 'Jupiter quote unreachable';
   for (const base of JUPITER_BASES) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (signal?.aborted) throw new Error('Request aborted by client');
+      const remMs = deadline - Date.now();
+      if (remMs <= 200) throw new Error(lastError);
       try {
         const url = `${base}/quote?inputMint=${encodeURIComponent(inputMint)}&outputMint=${encodeURIComponent(outputMint)}&amount=${encodeURIComponent(amountAtomic)}&slippageBps=${Math.round(slippageBps)}`;
-        const tSig = AbortSignal.timeout(8_000);
+        const tSig = AbortSignal.timeout(Math.min(3_000, remMs));
         const sig = signal && typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, tSig]) : tSig;
         const res = await fetch(url, {
           signal: sig,
@@ -36,7 +43,7 @@ async function rawFetchJupiterQuote(
         });
         if (res.status === 429 || res.status >= 500) {
           lastError = `HTTP ${res.status} from Jupiter`;
-          if (attempt === 0) {
+          if (attempt === 0 && deadline - Date.now() > 400) {
             await new Promise((r) => setTimeout(r, 120 + Math.floor(Math.random() * 120)));
             continue;
           }
@@ -52,6 +59,7 @@ async function rawFetchJupiterQuote(
       } catch (err) {
         if (signal?.aborted) throw new Error('Request aborted by client');
         lastError = err instanceof Error ? err.message : String(err);
+        if (lastError === 'TimeoutError' || /timeout|abort/i.test(lastError)) break;
       }
     }
   }
@@ -203,9 +211,9 @@ export async function auditJupiterSlippageCurve(params: {
           : computeExecutionSlippageBps(q.effectivePrice, safePrice);
       const rawSizeImpactBps =
         direction === 'buy'
-          ? ((q.effectivePrice - baselinePrice) / baselinePrice) * 10_000
+          ? computeBuyValueLossBps(q.effectivePrice, baselinePrice)
           : computeExecutionSlippageBps(q.effectivePrice, baselinePrice);
-      const sizeImpactBps = Math.max(0, rawSizeImpactBps);
+      const sizeImpactBps = Math.min(10_000, Math.max(0, rawSizeImpactBps));
 
       return {
         orderUsd: q.orderUsd,

@@ -111,12 +111,12 @@ export function WalletOverviewSection({
         <MetricCard
           label="Long-Tail Weight"
           value={`${report.buckets.longTailPct.toFixed(1)}%`}
-          sub={`SOL ${report.buckets.solPct.toFixed(0)}% · Stables ${report.buckets.stablePct.toFixed(0)}%`}
+          sub={`SOL ${report.buckets.solPct.toFixed(1)}% · Stables ${report.buckets.stablePct.toFixed(1)}%`}
           tone={report.buckets.longTailPct > 40 ? 'amber' : 'slate'}
         />
       </div>
 
-      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
+      <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between text-[11px] font-mono-num text-slate-400">
           <span>Portfolio Bucket Breakdown</span>
           <span>
@@ -139,7 +139,7 @@ export function WalletOverviewSection({
       </div>
 
       {stressScenarios.length > 0 && (
-        <div data-tour="wallet-stress" className="rounded-xl border border-tq-border bg-tq-surface p-4">
+        <div data-tour="wallet-stress" className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Flame className="h-4 w-4 text-rose-400" />
@@ -156,7 +156,7 @@ export function WalletOverviewSection({
               <button
                 type="button"
                 onClick={() => onRouteDerisk(deriskTarget.mint, deriskOrderUsd)}
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-3 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/25 sm:min-h-0"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-3 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/25 lg:min-h-0"
               >
                 Route {deriskTarget.symbol} De-Risk TWAP ({fmtUsd(deriskOrderUsd, true)}) → Execution Auditor
                 <ArrowRight className="h-3.5 w-3.5" />

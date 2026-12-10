@@ -43,7 +43,7 @@ export async function getSystemHealthReport(telemetry?: TelemetryContext): Promi
 
       return {
         ok: cgRes.ok && rpcRes.ok && jupRes.ok,
-        version: '10.2.0',
+        version: '11.0.0',
         commitSha: rawSha.slice(0, 12),
         upstashConfigured,
         cacheBackend: (upstashConfigured ? 'upstash-redis' : 'memory-lru') as

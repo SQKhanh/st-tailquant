@@ -17,11 +17,11 @@
 
 **Data provided by [CoinGecko API](https://www.coingecko.com/en/api)** · On-chain DEX pool data by GeckoTerminal.
 
-TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical OHLCV, inactive coin directories, trade prints, holder distributions, wallet balances/PnL, derivatives tickers, tokenized equity spot) from **TailQuant's own quantitative analytical models** (`EMA/Z-Score/Volume` execution backtests, `DSR` / `MinBTL` / `MinTRL`, `Cornish-Fisher mVaR/mES` with `Maillard` monotonicity guard, `60/40 Walk-Forward IS/OOS` & `3×3 Sensitivity`, `Yang-Zhang` 14× vol, Continuous 1st-Passage Breach Probabilities & `Milionis σ*` / `0.5× Short-Perp Carry`, Almgren-Chriss drift cones, Cross-DEX net arb, lazy RWA `SOL Q25` crash-tail correlation matrix, empirical `30d OLS β` regressions, executable RWA net arb spread, and portfolio `HHI`). Every model equation and assumption is published openly in [`/methodology`](src/app/methodology/page.tsx) and mechanically verified via `npm run check:arch` (**74 Vitest specs across 11 test files** + Dependency Cruiser + ESLint `max-lines <= 300`).
+TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical OHLCV, inactive coin directories, trade prints, holder distributions, wallet balances/PnL, derivatives tickers, tokenized equity spot) from **TailQuant's own quantitative analytical models** (`EMA/Z-Score/Volume` execution backtests, `DSR` / `MinBTL` / `MinTRL`, `Cornish-Fisher mVaR/mES` with `Maillard` monotonicity guard, `60/40 Walk-Forward IS/OOS` & `3×3 Sensitivity`, `Yang-Zhang` 14× vol, Continuous 1st-Passage Breach Probabilities & `Milionis σ*` / `0.5× Short-Perp Carry`, Almgren-Chriss drift cones, Cross-DEX net arb, lazy RWA `SOL Q25` crash-tail correlation matrix, empirical `30d OLS β` regressions, executable RWA net arb spread, and portfolio `HHI`). Every model equation and assumption is published openly in [`/methodology`](src/app/methodology/page.tsx) and mechanically verified via `npm run check:arch` (**81 Vitest specs across 13 test files** + Dependency Cruiser + ESLint `max-lines <= 300`).
 
 ---
 
-## Core Risk Desk Modules (`v10.2` Final Benchmark Parity, Shared Cache & Interactive Search)
+## Core Risk Desk Modules (`v11.0` Institutional Hardening, Pair-Ratio LP & Unroutable Guard)
 
 1. **Tab 1 — Dead & Custom-Injected Cohort Backtester, DSR & Cornish-Fisher Tail Risk ([`src/domain/backtest/`](src/domain/backtest/engine.ts), [`src/domain/backtest/statistics.ts`](src/domain/backtest/statistics.ts))**
    - Evaluates **6 strategy families** (`EMA 9/21 Breakout`, `RSI Mean-Reversion`, `Donchian Channel Breakout`, `Z-Score Reversion`, `Volume Regime Filter`, `Buy & Hold`) with **Bar Close** or **Next-Bar Open (VWAP)** timing on `24h`, `7d`, and `90d` CoinGecko OHLCV, showing **Gross PnL vs. Fee + Slippage Drag vs. Realized Net PnL**, **Bailey–López de Prado Deflated Sharpe Ratio (`DSR`)**, **`MinBTL` / `MinTRL`**, **Boudt et al. (2008) 4-Moment Cornish-Fisher `mVaR/mES` + Maillard Monotonicity check**, **Seeded 500-iter Bootstrap 95% CIs**, **3-Regime PnL Attribution**, **60/40 Walk-Forward IS/OOS Drift**, and **`UNPROFITABLE (0/9)`-aware 3×3 Parameter Stability Neighborhood Grid** displaying true OOS trade counts (or explicit **`N/A · BENCHMARK`** for parameter-free `Buy & Hold` + uncapped 100%-capital benchmark tracking even on dead `$7` TVL pools).
@@ -70,10 +70,10 @@ TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical 
 ### 4. Whale Wallet Integrity, Anti-Spoof Quarantine, Historical PnL & Blinks
 ![TailQuant Wallet Risk & Blink](docs/screenshots/tab4-wallet-blink.png)
 
-### 5. Multi-DEX Arbitrage Dislocation & Lazy Crypto-vs-RWA Crash-Tail Correlation Matrix (`v10.2`)
+### 5. Multi-DEX Arbitrage Dislocation & Lazy Crypto-vs-RWA Crash-Tail Correlation Matrix (`v11.0`)
 ![TailQuant RWA Crash-Tail Matrix](docs/screenshots/v8-correlation-matrix.png)
 
-### 6. Dual-Theme Institutional Research Paper Mode (`Light Paper` `/brief` Executive Memo · `v10.2`)
+### 6. Dual-Theme Institutional Research Paper Mode (`Light Paper` `/brief` Executive Memo · `v11.0`)
 ![TailQuant Light Paper Executive Brief](docs/screenshots/v8-brief-light.png)
 
 ---
@@ -100,7 +100,7 @@ All CoinGecko Analyst calls run **strictly server-side** inside [`src/adapters/c
 - **Solana Mainnet JSON-RPC ([`src/adapters/solana-rpc.ts`](src/adapters/solana-rpc.ts)):** Live `getBalance`, `getTokenAccountsByOwner` (classic SPL Token + Token-2022), and batched `getMultipleAccounts` (`jsonParsed` mint/freeze authority audits).
 - **Jupiter Swap API v1 ([`src/adapters/jupiter.ts`](src/adapters/jupiter.ts)):** Parallel per-step execution quoting (`1×`, `4×`, `10×`, `25×` + `$100` concurrent baseline + custom order size) and non-custodial unsigned swap transaction generation (`0 bps` platform fee).
 - **Solana Actions & Blinks v2.1.3 ([`src/app/actions.json/route.ts`](src/app/actions.json/route.ts), [`src/app/.well-known/actions.json/route.ts`](src/app/.well-known/actions.json/route.ts), [`src/app/api/actions/quote/[mint]/route.ts`](src/app/api/actions/quote/[mint]/route.ts)):** CORS-compliant `GET` Blink metadata cards (`$1K Impact` + `Top Pool TVL`), non-custodial `POST` unsigned transaction construction, and browser **Wallet Standard / Phantom / Solflare** connection (`Connect Wallet` + `Sign & Send`).
-- **System Telemetry (`GET /api/health`):** Exposes `{ ok, version: "10.2.0", commitSha, cacheBackend, upstashConfigured, services }` with positive-only 30s TTL caching (`no-store` on `503`), strict Nonce + SHA-256 `Content-Security-Policy` headers (`src/middleware.ts`, zero `'unsafe-inline'` in `script-src`), and route-namespaced `X-RateLimit-*` + `X-RateLimit-Reset` headers.
+- **System Telemetry (`GET /api/health`):** Exposes `{ ok, version: "11.0.0", commitSha, cacheBackend, upstashConfigured, services }` with positive-only 30s TTL caching (`no-store` on `503`), strict Nonce + SHA-256 `Content-Security-Policy` headers (`src/middleware.ts`, zero `'unsafe-inline'` in `script-src`), and route-namespaced `X-RateLimit-*` + `X-RateLimit-Reset` headers.
 
 ---
 
@@ -126,7 +126,7 @@ SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
 NEXT_PUBLIC_APP_URL=http://localhost:3002
 ```
 
-### 2. Verify Architectural Boundaries & Math Tests (74 Vitest Specs), Lint & Build
+### 2. Verify Architectural Boundaries & Math Tests (81 Vitest Specs), Lint & Build
 ```bash
 npm run check:arch
 npm run build

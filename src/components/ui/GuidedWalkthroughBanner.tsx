@@ -60,7 +60,7 @@ export function GuidedWalkthroughBanner({
           <button
             type="button"
             onClick={() => (isLast ? onClose() : onSelectStep(stepIdx + 1))}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded bg-cyan-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-cyan-400 sm:min-h-0 sm:px-2.5 sm:py-1"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded bg-cyan-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-cyan-400 lg:min-h-0 sm:px-2.5 sm:py-1"
           >
             {isLast ? 'Finish Tour' : 'Next Desk'}
             {!isLast && <ArrowRight className="h-3 w-3" />}
@@ -69,7 +69,7 @@ export function GuidedWalkthroughBanner({
             type="button"
             onClick={onClose}
             aria-label="Close Walkthrough"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded border border-tq-border p-1 text-tq-muted hover:text-tq-ink sm:min-h-0 sm:min-w-0"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded border border-tq-border p-1 text-tq-muted hover:text-tq-ink lg:min-h-0 lg:min-w-0"
           >
             <X className="h-3.5 w-3.5" />
           </button>

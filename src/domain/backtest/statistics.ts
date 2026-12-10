@@ -12,7 +12,8 @@ export interface StrategyValidationStatistics {
   expectedMaxAnnualSharpe: number;
   deflatedSharpeProb: number;
   probabilisticSharpeProb: number;
-  dsrVerdict: 'GENUINE_EDGE' | 'BORDERLINE' | 'STATISTICAL_ARTIFACT';
+  dsrVerdict: 'GENUINE_EDGE' | 'BORDERLINE' | 'STATISTICAL_ARTIFACT' | 'N_A';
+  zeroVariance?: boolean;
   minBtlYears: number;
   minBtlBars: number;
   minTrlBars: number;
@@ -24,6 +25,7 @@ export interface StrategyValidationStatistics {
   cfModifiedVar95Pct: number;
   cfModifiedCvar99Pct: number;
   maillardValid: boolean;
+  maillardStatus?: 'VALID' | 'ZERO_VARIANCE_NA' | 'NON_MONOTONIC_FALLBACK';
   historicalVar95Pct: number;
   historicalCvar99Pct: number;
   bootstrapVar95Ci: { low: number; median: number; high: number };
@@ -148,45 +150,40 @@ export function computeStrategyStatistics(params: {
   historicalCvar99Pct: number;
   trialsCount?: number;
   bootstrapSeed?: number;
+  tradeCount?: number;
 }): StrategyValidationStatistics {
   const returns = extractEquityBarReturns(params.equityCurve);
   const T = Math.max(2, returns.length);
   const periodsPerYear = estimatePeriodsPerYear(params.bars, 3600);
   const scale = Math.sqrt(Math.max(1, periodsPerYear));
   const srBar = params.observedAnnualSharpe / scale;
-
   const { mean, std, skewness, excessKurtosis } = computeMoments(returns);
+  const zeroVariance = params.tradeCount === 0 || !(std > 1e-12);
   const pearsonKurt = excessKurtosis + 3;
   const N = Math.max(1, params.trialsCount ?? Math.max(9, params.trialAnnualSharpes.length));
 
   const srBars = params.trialAnnualSharpes.map((s) => s / scale);
   const meanTrial = srBars.length > 0 ? srBars.reduce((a, b) => a + b, 0) / srBars.length : 0;
-  const empVar =
+  const empiricalVar =
     srBars.length > 1
       ? srBars.reduce((acc, s) => acc + (s - meanTrial) ** 2, 0) / (srBars.length - 1)
       : 0;
-  const trialVar = Math.max(0.01 / scale ** 2, empVar);
-
+  const trialVar = Math.max(0.01 / scale ** 2, empiricalVar);
   const unitEmax =
     N <= 1
       ? 0
-      : (1 - EULER_MASCHERONI) * normInv(1 - 1 / N) +
-        EULER_MASCHERONI * normInv(1 - 1 / (N * Math.E));
+      : (1 - EULER_MASCHERONI) * normInv(1 - 1 / N) + EULER_MASCHERONI * normInv(1 - 1 / (N * Math.E));
   const srStarBar = N <= 1 ? 0 : Math.sqrt(trialVar) * Math.max(0, unitEmax);
 
   const nonNormFactor = Math.max(1e-4, 1 - skewness * srBar + ((pearsonKurt - 1) / 4) * srBar ** 2);
   const seSr = Math.sqrt(nonNormFactor / Math.max(1, T - 1));
 
-  const deflatedSharpeProb = normCdf((srBar - srStarBar) / Math.max(1e-9, seSr));
-  const probabilisticSharpeProb = normCdf(srBar / Math.max(1e-9, seSr));
-  const dsrVerdict: StrategyValidationStatistics['dsrVerdict'] =
-    deflatedSharpeProb >= 0.95
-      ? 'GENUINE_EDGE'
-      : deflatedSharpeProb >= 0.75
-        ? 'BORDERLINE'
-        : 'STATISTICAL_ARTIFACT';
+  const deflatedSharpeProb = zeroVariance ? 0 : normCdf((srBar - srStarBar) / Math.max(1e-9, seSr));
+  const probabilisticSharpeProb = zeroVariance ? 0 : normCdf(srBar / Math.max(1e-9, seSr));
+  const dsrVerdict: StrategyValidationStatistics['dsrVerdict'] = zeroVariance
+    ? 'N_A'
+    : deflatedSharpeProb >= 0.95 ? 'GENUINE_EDGE' : deflatedSharpeProb >= 0.75 ? 'BORDERLINE' : 'STATISTICAL_ARTIFACT';
 
-  // Bailey–Borwein–López de Prado–Zhu (2014) MinBTL against fixed annualized hurdle SR = 1.0
   const targetAnnualSharpe = Math.max(1.0, Math.abs(params.observedAnnualSharpe) * 0.75);
   const minBtlYears = N <= 1 ? 0.25 : (2 * Math.log(N)) / (targetAnnualSharpe * targetAnnualSharpe);
   const minBtlBars = Math.ceil(minBtlYears * periodsPerYear);
@@ -196,12 +193,16 @@ export function computeStrategyStatistics(params: {
 
   const z95 = -1.6448536;
   const z99 = -2.3263479;
-  const gaussianVar95Pct = std > 0 ? Math.max(0, -(mean + std * z95)) * 100 : 0;
-  const gaussianCvar99Pct =
-    std > 0 ? Math.max(gaussianVar95Pct, (-mean + std * (normPdf(z99) / 0.01)) * 100) : 0;
+  const gaussianVar95Pct = zeroVariance ? 0 : Math.max(0, -(mean + std * z95)) * 100;
+  const gaussianCvar99Pct = zeroVariance
+    ? 0
+    : Math.max(gaussianVar95Pct, (-mean + std * (normPdf(z99) / 0.01)) * 100);
 
   const boot = computeBootstrapTailCis(returns, params.bootstrapSeed ?? 42, 500);
-  const maillardValid = std > 0 && isCornishFisherMonotonic(skewness, excessKurtosis);
+  const maillardValid = !zeroVariance && isCornishFisherMonotonic(skewness, excessKurtosis);
+  const maillardStatus: StrategyValidationStatistics['maillardStatus'] = zeroVariance
+    ? 'ZERO_VARIANCE_NA'
+    : maillardValid ? 'VALID' : 'NON_MONOTONIC_FALLBACK';
 
   let cfModifiedVar95Pct = boot.var95Ci.median;
   let cfModifiedCvar99Pct = boot.cvar99Ci.median;
@@ -227,10 +228,11 @@ export function computeStrategyStatistics(params: {
     deflatedSharpeProb,
     probabilisticSharpeProb,
     dsrVerdict,
+    zeroVariance,
     minBtlYears,
     minBtlBars,
     minTrlBars,
-    isSampleSufficient: returns.length >= minTrlBars && returns.length >= minBtlBars,
+    isSampleSufficient: !zeroVariance && returns.length >= minTrlBars && returns.length >= minBtlBars,
     skewness,
     excessKurtosis,
     gaussianVar95Pct,
@@ -238,6 +240,7 @@ export function computeStrategyStatistics(params: {
     cfModifiedVar95Pct,
     cfModifiedCvar99Pct,
     maillardValid,
+    maillardStatus,
     historicalVar95Pct: params.historicalVar95Pct,
     historicalCvar99Pct: params.historicalCvar99Pct,
     bootstrapVar95Ci: boot.var95Ci,
@@ -309,12 +312,11 @@ export function computeRegimeAttribution(
   }
 
   const totalBars = Math.max(1, equityCurve.length - 1);
-  return (['TRENDING', 'MEAN_REVERTING', 'HIGH_VOL_CRASH'] as const).map((regime) => {
-    const b = buckets[regime];
+  return Object.entries(buckets).map(([regime, b]) => {
     const barCount = b.pnls.length;
     const wins = b.pnls.filter((p) => p > 0).length;
     return {
-      regime,
+      regime: regime as RegimeAttributionRow['regime'],
       label: b.label,
       barCount,
       sharePct: (barCount / totalBars) * 100,

@@ -5,7 +5,8 @@ import type { ExitLadderRow } from '@/domain/execution/types';
 import { fmtUsd } from '@/domain/shared/format';
 
 export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
-  if (!rows || rows.length === 0) return null;
+  const validRows = (rows || []).filter((r) => !r.unroutable && r.estimatedSlippageBps !== null);
+  if (validRows.length === 0) return null;
 
   const width = 640;
   const height = 228;
@@ -18,31 +19,31 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
 
   const maxCost = Math.max(
     10,
-    ...rows.map((r) => Math.max(r.worstCase90CostUsd, r.totalSlippageCostUsd))
+    ...validRows.map((r) => Math.max(r.worstCase90CostUsd, r.totalSlippageCostUsd))
   ) * 1.15;
   const yAt = (v: number) => padT + (1 - Math.max(0, v) / maxCost) * plotH;
-  const row1x = rows.find((r) => r.clips === 1) ?? rows[0];
+  const row1x = validRows.find((r) => r.clips === 1) ?? validRows[0];
   const yBaseline = yAt(row1x.totalSlippageCostUsd);
 
-  const upperBandPts = rows.map(
-    (r, idx) => `${padL + ((idx + 0.5) / rows.length) * plotW},${yAt(r.worstCase90CostUsd)}`
+  const upperBandPts = validRows.map(
+    (r, idx) => `${padL + ((idx + 0.5) / validRows.length) * plotW},${yAt(r.worstCase90CostUsd)}`
   );
-  const lowerBandPts = [...rows]
+  const lowerBandPts = [...validRows]
     .reverse()
     .map(
       (r, rIdx) =>
-        `${padL + ((rows.length - 1 - rIdx + 0.5) / rows.length) * plotW},${yAt(r.bestCase90CostUsd)}`
+        `${padL + ((validRows.length - 1 - rIdx + 0.5) / validRows.length) * plotW},${yAt(r.bestCase90CostUsd)}`
     );
   const conePolygon = [...upperBandPts, ...lowerBandPts].join(' ');
-  const expectedPath = rows
+  const expectedPath = validRows
     .map(
       (r, idx) =>
-        `${idx === 0 ? 'M' : 'L'}${(padL + ((idx + 0.5) / rows.length) * plotW).toFixed(1)},${yAt(r.totalSlippageCostUsd).toFixed(1)}`
+        `${idx === 0 ? 'M' : 'L'}${(padL + ((idx + 0.5) / validRows.length) * plotW).toFixed(1)},${yAt(r.totalSlippageCostUsd).toFixed(1)}`
     )
     .join(' ');
 
   return (
-    <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
+    <div className="min-w-0 rounded-lg border border-tq-border bg-tq-surface-alt p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-medium text-tq-ink">
           Almgren-Chriss Execution Frontier: Expected Impact vs 90% Price Drift Cone
@@ -59,7 +60,7 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
         </div>
       </div>
 
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full max-w-full overflow-hidden">
         {[0, 0.25, 0.5, 0.75, 1].map((t) => {
           const val = t * maxCost;
           const y = yAt(val);
@@ -85,8 +86,8 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
         />
         <path d={expectedPath} fill="none" stroke="var(--tq-pos)" strokeWidth="2.4" />
 
-        {rows.map((r, idx) => {
-          const cx = padL + ((idx + 0.5) / rows.length) * plotW;
+        {validRows.map((r, idx) => {
+          const cx = padL + ((idx + 0.5) / validRows.length) * plotW;
           const yExp = yAt(r.totalSlippageCostUsd);
           const nearBaseline = Math.abs(yExp - yBaseline) < 22 && r.clips > 1;
           const labelY = nearBaseline ? Math.min(padT + plotH - 12, yExp + 20) : Math.max(padT + 10, yExp - 18);

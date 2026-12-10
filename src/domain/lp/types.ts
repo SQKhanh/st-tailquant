@@ -38,4 +38,5 @@ export interface LpPoolEvaluation {
   projectedNetUsd: number;
   actualDailyTurnoverPct: number;
   breakevenDailyTurnoverPct: number;
+  pairAnnualVolPct?: number;
 }

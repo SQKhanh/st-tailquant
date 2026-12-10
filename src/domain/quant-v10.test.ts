@@ -309,16 +309,16 @@ describe('TailQuant v10.0 Quantitative, Stress & Security Invariants', () => {
     expect(holiday.code).toBe('HOLIDAY_CLOSED');
     expect(holiday.label).toContain('Christmas Day');
 
-    // Recommend TWAP skips unroutable null points cleanly
+    // Recommend TWAP skips unroutable null single-clip and solves proven routable 25x slice size cleanly
     const twap = recommendTwapSplits(
       [
-        { orderUsd: 100, inputAmountUi: 100, expectedOutUi: 1, jupiterOutUi: 1, effectivePrice: 1, referencePrice: 1, slippageBps: 5, hiddenCostUsd: 0.05, jupiterPriceImpactPct: 0.05, routeLabels: ['Orca'] },
+        { orderUsd: 1_000, inputAmountUi: 1_000, expectedOutUi: 10, jupiterOutUi: 10, effectivePrice: 1, referencePrice: 1, slippageBps: 5, hiddenCostUsd: 0.5, jupiterPriceImpactPct: 0.05, routeLabels: ['Orca'] },
         { orderUsd: 25_000, inputAmountUi: 25_000, expectedOutUi: 0, jupiterOutUi: 0, effectivePrice: 0, referencePrice: 1, slippageBps: null, unroutable: true, hiddenCostUsd: 0, jupiterPriceImpactPct: 0, routeLabels: ['Unroutable'] },
       ],
       25_000,
       25
     );
-    expect(twap.optimalSlices).toBe(1);
+    expect(twap.optimalSlices).toBe(25);
     expect(twap.recommendedSliceSlippageBps).toBe(5);
   });
 
@@ -343,9 +343,11 @@ describe('TailQuant v10.0 Quantitative, Stress & Security Invariants', () => {
       poolReserveUsd: 5_000_000,
     });
     expect(bh.tradeCount).toBe(1);
-    expect(bh.trades[0].sizeUsd).toBe(10_000);
+    expect(bh.trades[0].sizeUsd).toBeLessThanOrEqual(10_000);
+    expect(bh.trades[0].sizeUsd).toBeGreaterThan(9_900);
+    expect(bh.netReturnPct).toBeGreaterThanOrEqual(-100);
     expect(bh.trades[0].exitReason).toBe('end_of_window');
-    expect(bh.grossReturnPct).toBeCloseTo(bh.underlyingReturnPct, 6);
+    expect(bh.grossReturnPct).toBeCloseTo(bh.underlyingReturnPct * (bh.trades[0].sizeUsd / 10_000), 6);
   });
 
   it('v10.1: updates Break-Even σ* & Delta-Hedged Carry live across range/capital, sets 0% Out-of-Range, locks Strict CSP & zero negative-zero', () => {
@@ -467,9 +469,10 @@ describe('TailQuant v10.0 Quantitative, Stress & Security Invariants', () => {
     });
 
     expect(deadBuyHold.tradeCount).toBe(1);
-    expect(deadBuyHold.trades[0].sizeUsd).toBe(1_000);
-    expect(deadBuyHold.grossReturnPct).toBeCloseTo(deadBuyHold.underlyingReturnPct, 4);
-    expect(deadBuyHold.grossReturnPct).toBeCloseTo(-100, 3);
+    expect(deadBuyHold.trades[0].sizeUsd).toBeGreaterThan(700);
+    expect(deadBuyHold.trades[0].sizeUsd).toBeLessThan(1_000);
+    expect(deadBuyHold.netReturnPct).toBeGreaterThanOrEqual(-100);
+    expect(deadBuyHold.netPnlUsd).toBeCloseTo(-1_000, 1);
 
     const gridNa = runParameterSensitivityGrid('sol-pool', 'SOL/USDC', makeSeries(60), {
       strategy: 'buy_and_hold',

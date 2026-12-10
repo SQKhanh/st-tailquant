@@ -90,7 +90,7 @@ export interface BacktestResult {
   sharpeRatio: number;
   sortinoRatio: number;
   winRatePct: number;
-  profitFactor: number;
+  profitFactor: number | null;
   tradeCount: number;
   isDistressedPool: boolean;
   liquidityAssumptionNote?: string;
@@ -124,7 +124,10 @@ export interface WalkForwardValidationReport {
   isSharpeRatio: number;
   oosSharpeRatio: number;
   sharpeDegradationPct: number;
-  overfitRisk: 'LOW' | 'MODERATE' | 'HIGH_OVERFIT';
+  sharpeDegradationNote?: string;
+  isTradeCount?: number;
+  oosTradeCount?: number;
+  overfitRisk: 'LOW' | 'MODERATE' | 'HIGH_OVERFIT' | 'N_A';
 }
 
 export interface SensitivityCell {

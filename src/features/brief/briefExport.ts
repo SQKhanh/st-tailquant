@@ -6,6 +6,7 @@ import type {
 import type { BreakEvenVolatilityReport, DeltaHedgedCarryReport } from '@/domain/lp/carry-hedging';
 import type { LpPoolEvaluation } from '@/domain/lp/types';
 import type { WalletRiskReport, WalletStressScenario } from '@/domain/portfolio/types';
+import { escapeCsvCell } from '@/domain/export/serializers';
 import { fmtNum, fmtPct, fmtUsd } from '@/domain/shared/format';
 import type { VolatilityEstimatorReport } from '@/domain/shared/volatility';
 
@@ -29,7 +30,7 @@ export function buildBriefMarkdownSummary(s: BriefStateView): string {
   const lp = s.lpTop;
   const w = s.wallet;
   return [
-    '# TailQuant v10.2 — 60-Second Executive Risk Brief',
+    '# TailQuant v11.0 — 60-Second Executive Risk Brief',
     `Generated: ${s.generatedAt} | Solana Slot: ${s.slot ?? 'N/A'}`,
     '',
     '## 1. Survivorship-Bias Audit (EMA 9/21 · 90d Daily Cohort)',
@@ -42,7 +43,11 @@ export function buildBriefMarkdownSummary(s: BriefStateView): string {
     '',
     '## 2. Live Solana Execution Depth ($25K Notional)',
     s.matrix
-      ? `- Deepest Pool: ${s.matrix.bestSymbol} (${fmtNum(s.matrix.rows[0]?.singleClipImpactBps ?? 0, 1)} bps) | Worst: ${s.matrix.worstSymbol} (Dispersion ${fmtNum(s.matrix.dispersionBps, 1)} bps)`
+      ? `- Deepest Pool: ${s.matrix.bestSymbol} (${
+          s.matrix.rows[0]?.singleClipImpactBps !== null && s.matrix.rows[0]?.singleClipImpactBps !== undefined
+            ? `${fmtNum(s.matrix.rows[0].singleClipImpactBps, 1)} bps`
+            : 'UNROUTABLE'
+        }) | Worst: ${s.matrix.worstSymbol} (Dispersion ${fmtNum(s.matrix.dispersionBps, 1)} bps)`
       : '- Matrix unavailable',
     '',
     '## 3. Concentrated LP & LVR Reality (168h Realized Vol)',
@@ -74,7 +79,14 @@ export function buildBriefCsvExport(s: BriefStateView): string {
   }
   if (s.matrix) {
     for (const r of s.matrix.rows) {
-      rows.push(['Execution Matrix', r.symbol, `${r.singleClipImpactBps.toFixed(1)} bps`, `${r.optimalSlices}x TWAP saves ${fmtUsd(r.savingsUsd)}`]);
+      rows.push([
+        'Execution Matrix',
+        r.symbol,
+        r.singleClipImpactBps !== null ? `${r.singleClipImpactBps.toFixed(1)} bps` : 'UNROUTABLE',
+        r.optimalTwapImpactBps !== null
+          ? `${r.optimalSlices}x TWAP saves ${fmtUsd(r.savingsUsd)}`
+          : 'UNROUTABLE',
+      ]);
     }
   }
   if (s.lpTop) {
@@ -83,5 +95,5 @@ export function buildBriefCsvExport(s: BriefStateView): string {
   if (s.wallet) {
     rows.push(['Wallet Risk', 'Clean Paper NAV', fmtUsd(s.wallet.totalValueUsd), `Exit ${fmtUsd(s.wallet.trueExitValueUsd)}`]);
   }
-  return rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
+  return rows.map((r) => r.map((c) => escapeCsvCell(c)).join(',')).join('\n');
 }

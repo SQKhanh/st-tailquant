@@ -61,18 +61,20 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
       title={attrs.title}
       aria-pressed={attrs.ariaPressed}
       data-testid="theme-toggle"
-      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium sm:min-h-0 ${
+      className={`inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium sm:gap-1.5 sm:px-2.5 lg:min-h-0 ${
         attrs.ariaPressed
           ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
           : 'border-tq-border bg-tq-surface text-tq-ink hover:border-cyan-500/50'
       } ${className}`}
     >
-      {attrs.ariaPressed ? (
-        <Moon className="h-3.5 w-3.5 text-cyan-600" />
-      ) : (
+      <span className="tq-only-when-dark items-center gap-1 sm:gap-1.5">
         <Sun className="h-3.5 w-3.5 text-amber-400" />
-      )}
-      <span>{attrs.visibleLabel}</span>
+        <span>Light</span>
+      </span>
+      <span className="tq-only-when-light items-center gap-1 sm:gap-1.5">
+        <Moon className="h-3.5 w-3.5 text-cyan-600" />
+        <span>Dark</span>
+      </span>
     </button>
   );
 }

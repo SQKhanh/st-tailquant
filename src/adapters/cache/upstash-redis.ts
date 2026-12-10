@@ -12,26 +12,48 @@ export function getUpstashConfig(): UpstashConfig | null {
   return { url: url.replace(/\/+$/, ''), token };
 }
 
+const circuitBreakerMap = new Map<string, { failures: number; openUntilMs: number }>();
+
+export function resetUpstashCircuitBreaker(): void {
+  circuitBreakerMap.clear();
+}
+
 async function upstashPipeline<T>(
   cfg: UpstashConfig,
   commands: Array<Array<string | number>>
 ): Promise<T[]> {
-  const res = await fetch(`${cfg.url}/pipeline`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(1_500),
-    headers: {
-      Authorization: `Bearer ${cfg.token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(commands),
-    cache: 'no-store',
-  });
-  if (!res.ok) throw new Error(`Upstash HTTP ${res.status}`);
-  const data = (await res.json()) as Array<{ result?: T; error?: string }>;
-  return data.map((d) => {
-    if (d.error) throw new Error(d.error);
-    return d.result as T;
-  });
+  const now = Date.now();
+  const state = circuitBreakerMap.get(cfg.url) ?? { failures: 0, openUntilMs: 0 };
+  if (state.openUntilMs > now) {
+    throw new Error('Upstash circuit breaker open');
+  }
+  try {
+    const res = await fetch(`${cfg.url}/pipeline`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(500),
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(commands),
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`Upstash HTTP ${res.status}`);
+    const data = (await res.json()) as Array<{ result?: T; error?: string }>;
+    const mapped = data.map((d) => {
+      if (d.error) throw new Error(d.error);
+      return d.result as T;
+    });
+    circuitBreakerMap.set(cfg.url, { failures: 0, openUntilMs: 0 });
+    return mapped;
+  } catch (err) {
+    const nextFailures = state.failures + 1;
+    circuitBreakerMap.set(cfg.url, {
+      failures: nextFailures,
+      openUntilMs: nextFailures >= 2 ? Date.now() + 15_000 : 0,
+    });
+    throw err;
+  }
 }
 
 export class UpstashRedisCacheStore implements CacheStore {
@@ -79,8 +101,10 @@ export class UpstashRateLimiter implements RateLimiter {
     maxRequests = 120,
     windowMs = 60_000
   ): Promise<RateLimitDecision> {
+    const nowMs = Date.now();
+    const nowSec = Math.floor(nowMs / 1000);
     const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
-    const windowIdx = Math.floor(Date.now() / windowMs);
+    const windowIdx = Math.floor(nowMs / windowMs);
     const bucketKey = `tq:rl:${clientKey}:${windowIdx}`;
     const resetEpochSeconds = Math.ceil(((windowIdx + 1) * windowMs) / 1000);
     try {
@@ -91,7 +115,7 @@ export class UpstashRateLimiter implements RateLimiter {
       const allowed = count <= maxRequests;
       return {
         allowed,
-        retryAfterSeconds: allowed ? 0 : windowSec,
+        retryAfterSeconds: allowed ? 0 : Math.max(1, resetEpochSeconds - nowSec),
         remaining: Math.max(0, maxRequests - count),
         resetEpochSeconds,
       };

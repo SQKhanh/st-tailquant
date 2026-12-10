@@ -50,6 +50,7 @@ export function BacktesterTab({
     return [];
   }, [s.mode, single, basket]);
 
+  const bhBenchmark = single ? s.data?.benchmarks?.find((b) => b.strategy === 'buy_and_hold') : undefined;
   return (
     <div className="space-y-4">
       <CohortControls
@@ -116,7 +117,7 @@ export function BacktesterTab({
               <MetricCard
                 label="Net PnL (Realized)"
                 value={fmtUsd(single.netPnlUsd)}
-                sub={`${fmtPct(single.netReturnPct)} vs HODL ${fmtPct(single.underlyingReturnPct)}`}
+                sub={`${fmtPct(single.netReturnPct)} vs HODL ${fmtPct(bhBenchmark?.netReturnPct ?? single.underlyingReturnPct)}`}
                 tone={single.netPnlUsd >= 0 ? 'emerald' : 'rose'}
                 tooltip={{
                   summary: 'Realized PnL after deducting swap fees and slippage on every trade.',
@@ -146,7 +147,9 @@ export function BacktesterTab({
               <MetricCard
                 label="Win Rate / Trades"
                 value={`${single.winRatePct.toFixed(1)}%`}
-                sub={`${single.tradeCount} trades · PF ${fmtNum(single.profitFactor)}`}
+                sub={`${single.tradeCount} trades · PF ${
+                  single.profitFactor === null ? '∞ (0 Losses)' : fmtNum(single.profitFactor)
+                }`}
                 tone="slate"
               />
             </div>
@@ -157,7 +160,7 @@ export function BacktesterTab({
                   <button
                     type="button"
                     onClick={() => onInspectLp(s.data!.pool!.baseMint)}
-                    className="min-h-[44px] rounded border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20 sm:min-h-0"
+                    className="min-h-[44px] rounded border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20 lg:min-h-0"
                   >
                     Stress {s.data.pool.baseSymbol} in LP Planner →
                   </button>
@@ -166,7 +169,7 @@ export function BacktesterTab({
                   <button
                     type="button"
                     onClick={() => onAuditExecution(s.data!.pool!.baseMint, s.data!.pool!.address)}
-                    className="min-h-[44px] rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 sm:min-h-0"
+                    className="min-h-[44px] rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 lg:min-h-0"
                   >
                     Audit {s.data.pool.baseSymbol} Execution Depth →
                   </button>

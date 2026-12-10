@@ -25,6 +25,8 @@ export function simulateLpScenario(params: {
   inRange: boolean;
   hodlValueUsd: number;
   hodlPnlUsd: number;
+  clmmHodlValueUsd: number;
+  clmmHodlPnlUsd: number;
   cpmmValueUsd: number;
   cpmmPnlUsd: number;
   cpmmIlUsd: number;
@@ -83,6 +85,8 @@ export function simulateLpScenario(params: {
     inRange,
     hodlValueUsd,
     hodlPnlUsd,
+    clmmHodlValueUsd: clmmHodlEquiv,
+    clmmHodlPnlUsd: clmmHodlEquiv - capitalUsd,
     cpmmValueUsd,
     cpmmPnlUsd: cpmmValueUsd - capitalUsd,
     cpmmIlUsd,
@@ -105,17 +109,23 @@ export function evaluateLpPools(
   capitalUsd: number,
   horizonDays: number,
   lowerRatio: number,
-  upperRatio: number
+  upperRatio: number,
+  volByPool?: Record<string, number>
 ): LpPoolEvaluation[] {
   const effMult = clmmEfficiencyMultiplier(lowerRatio, upperRatio);
-  const ilStats = expectedHorizonImpermanentLoss(
-    annualizedVol,
-    horizonDays,
-    lowerRatio,
-    upperRatio
-  );
+  const ilStatsCache = new Map<string, ReturnType<typeof expectedHorizonImpermanentLoss>>();
+  const getIlStats = (vol: number) => {
+    const key = vol.toFixed(4);
+    const cached = ilStatsCache.get(key);
+    if (cached) return cached;
+    const computed = expectedHorizonImpermanentLoss(vol, horizonDays, lowerRatio, upperRatio);
+    ilStatsCache.set(key, computed);
+    return computed;
+  };
 
   return pools.map((p) => {
+    const rowVol = volByPool?.[p.address] ?? annualizedVol;
+    const ilStats = getIlStats(rowVol);
     const feeRate = p.feeTierBps / 10_000;
     const safeReserve = Math.max(1, p.reserveUsd);
     const actualDailyTurnoverPct = (p.volume24hUsd / safeReserve) * 100;
@@ -132,37 +142,42 @@ export function evaluateLpPools(
     const activeFeeShareMult =
       (isConcentrated ? Math.min(8, Math.max(0.2, effMult / activePoolBaseline)) : 1) *
       capitalDilution;
-    const appliedTimeProb = isConcentrated ? ilStats.timeInRangeProbPct / 100 : 1;
+    const appliedTimeProb = isOutOfRangeAtSpot ? 0 : isConcentrated ? ilStats.timeInRangeProbPct / 100 : 1;
     const fullRangeFeeAprPct = poolBaseFeeAprPct * (isConcentrated ? 1 / activePoolBaseline : 1) * capitalDilution;
     const effectiveRangeFeeAprPct = isOutOfRangeAtSpot
       ? 0
       : poolBaseFeeAprPct * activeFeeShareMult * appliedTimeProb;
 
     const expectedFeeReturnHorizonPct = effectiveRangeFeeAprPct * (horizonDays / 365);
-    const activeIlPct = isConcentrated ? ilStats.expectedClmmIlPct : ilStats.expectedCpmmIlPct;
+    const expectedClmmIlPct = isOutOfRangeAtSpot ? 0 : ilStats.expectedClmmIlPct;
+    const activeIlPct = isConcentrated ? expectedClmmIlPct : ilStats.expectedCpmmIlPct;
     const netCpmmEdgeVsHodlPct = fullRangeFeeAprPct * (horizonDays / 365) + ilStats.expectedCpmmIlPct;
-    const netClmmEdgeVsHodlPct = expectedFeeReturnHorizonPct + activeIlPct;
+    const netClmmEdgeVsHodlPct = isOutOfRangeAtSpot ? 0 : expectedFeeReturnHorizonPct + activeIlPct;
 
-    const rebalanceDragPct = isConcentrated
-      ? computeSigmaCoupledRebalanceDragPct({
-          annualizedVol,
+    const rebalanceDragPct =
+      isConcentrated && !isOutOfRangeAtSpot
+        ? computeSigmaCoupledRebalanceDragPct({
+            annualizedVol: rowVol,
+            horizonDays,
+            lowerRatio,
+            upperRatio,
+            firstPassageTouchProbPct: ilStats.firstPassageTouchProbPct,
+            feeTierBps: p.feeTierBps,
+          })
+        : 0;
+
+    const expectedLvrCostPct = isOutOfRangeAtSpot
+      ? 0
+      : computeExpectedLvrCostPct(
+          rowVol,
           horizonDays,
-          lowerRatio,
-          upperRatio,
-          firstPassageTouchProbPct: ilStats.firstPassageTouchProbPct,
-          feeTierBps: p.feeTierBps,
-        })
-      : 0;
-
-    const expectedLvrCostPct = computeExpectedLvrCostPct(
-      annualizedVol,
-      horizonDays,
-      appliedConvMult,
-      appliedTimeProb * 100
-    );
-    const netClmmEdgeAfterRebalancePct = netClmmEdgeVsHodlPct - rebalanceDragPct;
-    const netClmmEdgeAfterLvrPct =
-      expectedFeeReturnHorizonPct - expectedLvrCostPct - rebalanceDragPct;
+          appliedConvMult,
+          appliedTimeProb * 100
+        );
+    const netClmmEdgeAfterRebalancePct = isOutOfRangeAtSpot ? 0 : netClmmEdgeVsHodlPct - rebalanceDragPct;
+    const netClmmEdgeAfterLvrPct = isOutOfRangeAtSpot
+      ? 0
+      : expectedFeeReturnHorizonPct - expectedLvrCostPct - rebalanceDragPct;
 
     return {
       poolAddress: p.address,
@@ -180,7 +195,7 @@ export function evaluateLpPools(
       effectiveRangeFeeAprPct,
       expectedFeeReturnHorizonPct,
       expectedCpmmIlHorizonPct: ilStats.expectedCpmmIlPct,
-      expectedClmmIlHorizonPct: ilStats.expectedClmmIlPct,
+      expectedClmmIlHorizonPct: expectedClmmIlPct,
       expectedLvrCostPct,
       netCpmmEdgeVsHodlPct,
       netClmmEdgeVsHodlPct,
@@ -194,13 +209,16 @@ export function evaluateLpPools(
       outOfRangeProbPct: ilStats.outOfRangeProbPct,
       projectedNetUsd: capitalUsd * (netClmmEdgeAfterRebalancePct / 100),
       actualDailyTurnoverPct,
-      breakevenDailyTurnoverPct: computeBreakevenTurnoverPct(
-        activeIlPct - rebalanceDragPct,
-        p.feeTierBps,
-        activeFeeShareMult,
-        appliedTimeProb * 100,
-        horizonDays
-      ),
+      breakevenDailyTurnoverPct: isOutOfRangeAtSpot
+        ? 0
+        : computeBreakevenTurnoverPct(
+            activeIlPct - rebalanceDragPct,
+            p.feeTierBps,
+            activeFeeShareMult,
+            appliedTimeProb * 100,
+            horizonDays
+          ),
+      pairAnnualVolPct: rowVol * 100,
     };
   });
 }

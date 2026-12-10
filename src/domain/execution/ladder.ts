@@ -5,6 +5,7 @@ import {
   findExactTier,
   formatDurationHours,
   interpolateImpactBps,
+  isClipUnroutable,
   LADDER_CLIP_STEPS,
 } from './pacing';
 import type { ExecutionPacingSummary, ExitLadderRow, SlippageTierPoint } from './types';
@@ -59,9 +60,10 @@ export function buildExitLadder(
 
   const replayMaxHours = Math.min(48, Math.max(6, Math.round(Math.max(4, participationPacing[1].durationHours))));
   const direction = marketContext?.direction ?? 'buy';
-  const singleClipBps = interpolateImpactBps(valid, targetOrderUsd);
-  const singleCost = computeHiddenCostUsd(targetOrderUsd, singleClipBps);
-  const imp1Frac = singleClipBps / 10_000;
+  const singleUnroutable = isClipUnroutable(tiers, targetOrderUsd);
+  const singleClipBps = singleUnroutable ? null : interpolateImpactBps(valid, targetOrderUsd);
+  const singleCost = singleClipBps !== null ? computeHiddenCostUsd(targetOrderUsd, singleClipBps) : null;
+  const imp1Frac = (singleClipBps ?? 10_000) / 10_000;
 
   const clipOptions = Array.from(
     new Set([...LADDER_CLIP_STEPS, ...(extraClipCount && extraClipCount > 1 ? [extraClipCount] : [])])
@@ -69,9 +71,14 @@ export function buildExitLadder(
 
   const rows: ExitLadderRow[] = clipOptions.map((clips) => {
     const clipSizeUsd = targetOrderUsd / clips;
-    const exactTier = findExactTier(valid, clipSizeUsd);
-    const bps = exactTier ? Math.max(0, exactTier.slippageBps) : interpolateImpactBps(valid, clipSizeUsd);
-    const totalSlippageCostUsd = computeHiddenCostUsd(targetOrderUsd, bps);
+    const clipUnroutable = isClipUnroutable(tiers, clipSizeUsd);
+    const exactTier = clipUnroutable ? undefined : findExactTier(valid, clipSizeUsd);
+    const bps = clipUnroutable
+      ? null
+      : exactTier
+        ? Math.min(10_000, Math.max(0, exactTier.slippageBps))
+        : interpolateImpactBps(valid, clipSizeUsd);
+    const totalSlippageCostUsd = bps !== null ? computeHiddenCostUsd(targetOrderUsd, bps) : 0;
     const scheduleDurationHours =
       clips === 1 ? 0 : Math.max(1, Math.min(48, Math.round(replayMaxHours * Math.min(1, clips / 25))));
 
@@ -83,7 +90,7 @@ export function buildExitLadder(
     let historicalReplaySampleCount = 0;
     let historicalMedianAdvantageUsd = 0;
 
-    if (clips > 1 && barsHourly.length > scheduleDurationHours + 4) {
+    if (clips > 1 && bps !== null && singleClipBps !== null && barsHourly.length > scheduleDurationHours + 4) {
       const impKFrac = bps / 10_000;
       const advantages: number[] = [];
       const offsets = Array.from({ length: clips }, (_, k) =>
@@ -111,14 +118,20 @@ export function buildExitLadder(
       }
     }
 
+    const savingsVsSingleClipUsd =
+      singleCost !== null && !clipUnroutable
+        ? Math.min(targetOrderUsd, Math.max(0, singleCost - totalSlippageCostUsd))
+        : 0;
+
     return {
       label: clips === 1 ? '1 × Full Market Clip' : `${clips} × $${Math.round(clipSizeUsd).toLocaleString()} TWAP Ladder`,
       clips,
       clipSizeUsd,
+      unroutable: clipUnroutable,
       estimatedSlippageBps: bps,
       totalSlippageCostUsd,
-      netProceedsUsd: Math.max(0, targetOrderUsd - totalSlippageCostUsd),
-      savingsVsSingleClipUsd: Math.max(0, singleCost - totalSlippageCostUsd),
+      netProceedsUsd: clipUnroutable ? 0 : Math.max(0, targetOrderUsd - totalSlippageCostUsd),
+      savingsVsSingleClipUsd,
       hasLiveJupiterQuote: Boolean(exactTier),
       routeLabels: exactTier?.routeLabels?.slice(0, 2) || [],
       scheduleDurationHours,

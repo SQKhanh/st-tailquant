@@ -16,7 +16,7 @@ export interface CrashTailDependenceRow {
   crashTailCorr: number;
   crashTailBeta: number;
   avgReturnOnCrashPct: number;
-  verdict: 'TRUE_DIVERSIFIER' | 'MILD_HEDGE' | 'CRASH_CONTAGION';
+  verdict: 'TRUE_DIVERSIFIER' | 'MILD_HEDGE' | 'LOW_BETA_COMOVEMENT' | 'CRASH_CONTAGION';
 }
 
 export interface CorrelationMatrixResult {
@@ -168,7 +168,13 @@ export function computeCorrelationAndTailMatrix(
 
     const absCrashCorr = Math.abs(crashTailCorr);
     const verdict: CrashTailDependenceRow['verdict'] =
-      absCrashCorr < 0.25 ? 'TRUE_DIVERSIFIER' : absCrashCorr < 0.55 ? 'MILD_HEDGE' : 'CRASH_CONTAGION';
+      absCrashCorr < 0.25
+        ? 'TRUE_DIVERSIFIER'
+        : absCrashCorr < 0.55
+          ? 'MILD_HEDGE'
+          : crashTailBeta < 0.5
+            ? 'LOW_BETA_COMOVEMENT'
+            : 'CRASH_CONTAGION';
 
     return {
       symbol: asset.symbol,

@@ -34,14 +34,23 @@ export function detectUnicodeConfusable(text: string): { flagged: boolean; reaso
   if (!text) return { flagged: false };
   const hasCyrillicOrArmenian = /[\u0400-\u04FF\u0530-\u058F]/.test(text);
   const hasGreekConfusable = /[\u0370-\u03FF]/.test(text);
+  const hasMixedScriptLatin = /[A-Za-z]/.test(text) && /[\u0370-\u058F\u13A0-\u13FF\u2160-\u2188\uFF01-\uFF5E]/.test(text);
   const hasMathStyled = /[\u{1D400}-\u{1D7FF}]/u.test(text);
   const hasFullwidth = /[\uFF01-\uFF5E]/.test(text);
   const hasInvisibleOrBidi = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/.test(text);
   const nfkcShifted = text.normalize('NFKC') !== text && (hasFullwidth || hasMathStyled);
-  if (hasCyrillicOrArmenian || hasGreekConfusable || hasMathStyled || hasFullwidth || hasInvisibleOrBidi || nfkcShifted) {
+  if (
+    hasCyrillicOrArmenian ||
+    hasGreekConfusable ||
+    hasMixedScriptLatin ||
+    hasMathStyled ||
+    hasFullwidth ||
+    hasInvisibleOrBidi ||
+    nfkcShifted
+  ) {
     return {
       flagged: true,
-      reason: 'Unicode homoglyph, fullwidth, or invisible spoof sequence detected',
+      reason: 'Unicode homoglyph, mixed-script, fullwidth, or invisible spoof sequence detected',
     };
   }
   return { flagged: false };
@@ -86,7 +95,7 @@ export function isPhantomAirdropMark(
   if (SOL_LST_MINTS.has(mint) || STABLE_MINTS.has(mint) || RWA_MINTS.has(mint)) {
     return false;
   }
-  if (symbol && detectUnicodeConfusable(symbol).flagged && rawValueUsd >= 100) {
+  if (symbol && detectUnicodeConfusable(symbol).flagged) {
     return true;
   }
   const hasLowVol = volume24hUsd !== null && Number.isFinite(volume24hUsd) && volume24hUsd < 100;

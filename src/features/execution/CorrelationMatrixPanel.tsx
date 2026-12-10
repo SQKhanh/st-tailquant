@@ -66,12 +66,12 @@ export function CorrelationMatrixPanel() {
   const grid = matrix ? (metric === 'pearson' ? matrix.pearsonMatrix : matrix.spearmanMatrix) : [];
 
   return (
-    <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
+    <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
             <GitCompareArrows className="h-4 w-4 text-emerald-400" />
-            Cross-Asset &amp; RWA Crash-Tail Correlation Matrix (Lazy Tab 3)
+            Cross-Asset &amp; RWA Crash-Tail Correlation Matrix
             <QuantTooltip
               label="Pearson vs Spearman & SOL Q25 Crash-Tail Dependence"
               summary="Quantifies whether Solana tokenized equities (NVDAx, TSLAx, AAPLx, COINx, SPYx) stay uncorrelated during SOL's worst 25% daily return crash days or converge into contagion."
@@ -93,7 +93,7 @@ export function CorrelationMatrixPanel() {
               key={d}
               type="button"
               onClick={() => handleDaysChange(d)}
-              className={`min-h-[44px] min-w-[44px] rounded border px-2.5 py-1 transition sm:min-h-0 sm:min-w-0 sm:px-2 ${
+              className={`min-h-[44px] min-w-[44px] rounded border px-2.5 py-1 transition lg:min-h-0 lg:min-w-0 sm:px-2 ${
                 days === d
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
                   : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
@@ -105,7 +105,7 @@ export function CorrelationMatrixPanel() {
           <button
             type="button"
             onClick={() => setMetric(metric === 'pearson' ? 'spearman' : 'pearson')}
-            className="min-h-[44px] rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-cyan-300 transition hover:bg-cyan-500/25 sm:min-h-0"
+            className="min-h-[44px] rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-cyan-300 transition hover:bg-cyan-500/25 lg:min-h-0"
           >
             {metric === 'pearson' ? 'Pearson (ρ)' : 'Spearman Rank'}
           </button>
@@ -116,7 +116,7 @@ export function CorrelationMatrixPanel() {
               void loadMatrix(days);
             }}
             aria-label="Reload correlation matrix"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded border border-tq-border bg-tq-surface-alt p-1.5 text-slate-300 hover:text-white sm:min-h-0 sm:min-w-0"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded border border-tq-border bg-tq-surface-alt p-1.5 text-slate-300 hover:text-white lg:min-h-0 lg:min-w-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -172,7 +172,9 @@ export function CorrelationMatrixPanel() {
                   <tr>
                     <th className="py-1.5 pr-2">Asset vs SOL</th>
                     <th className="py-1.5 pr-2 text-right">
-                      <span className="normal-case">Full ρ</span>
+                      <span className="normal-case">
+                        {metric === 'pearson' ? 'Full ρ (P)' : 'Full ρ (S)'}
+                      </span>
                     </th>
                     <th className="py-1.5 pr-2 text-right">Crash Q25</th>
                     <th className="py-1.5 pr-2 text-right">
@@ -192,7 +194,9 @@ export function CorrelationMatrixPanel() {
                           </span>
                         )}
                       </td>
-                      <td className="py-1.5 pr-2 text-right text-slate-300">{row.fullPearson.toFixed(2)}</td>
+                      <td className="py-1.5 pr-2 text-right text-slate-300">
+                        {(metric === 'pearson' ? row.fullPearson : row.fullSpearman).toFixed(2)}
+                      </td>
                       <td className={`py-1.5 pr-2 text-right font-semibold ${row.crashTailCorr <= 0.2 ? 'text-emerald-400' : row.crashTailCorr >= 0.65 ? 'text-rose-400' : 'text-amber-300'}`}>
                         {row.crashTailCorr.toFixed(2)}
                       </td>
@@ -204,10 +208,14 @@ export function CorrelationMatrixPanel() {
                               ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                               : row.verdict === 'MILD_HEDGE'
                                 ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                                : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                                : row.verdict === 'LOW_BETA_COMOVEMENT'
+                                  ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
+                                  : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
                           }`}
                         >
-                          {row.verdict.replace(/_/g, ' ')}
+                          {row.verdict === 'LOW_BETA_COMOVEMENT'
+                            ? 'LOW-BETA CO-MOVEMENT'
+                            : row.verdict.replace(/_/g, ' ')}
                         </span>
                       </td>
                     </tr>

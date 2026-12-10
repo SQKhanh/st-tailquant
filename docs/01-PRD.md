@@ -1,7 +1,7 @@
-# 01 — Product Requirements Document (`TailQuant v10.2`)
+# 01 — Product Requirements Document (`TailQuant v11.0`)
 
-> **Document Status:** Final Red-Team #4 Benchmark Parity, Cache & UX Closure (`v10.1 -> v10.2`)  
-> **Target Bar:** Eliminate all remaining `[MAJOR #1]` + `[MINOR #1..3]` findings: uncapped 100%-capital `Buy & Hold` tracking even on dead `$7.74` TVL pools (`Cohort Strat Gross === Cohort Asset Return` + explicit `N/A — Buy & Hold Benchmark` sensitivity card), shared `lp:report:v1:` cache aligning `/api/lp` & `/api/brief` 100%, `ThemeToggle` target-mode label (`"Light"` / `"Dark"`), and `AbortController`-cancellable non-blocking pool search (`v10.1` security/parity preserved).
+> **Document Status:** Final Institutional Hardening, Pair-Ratio LP, Unroutable Guard & `320px` UX Closure (`v10.2 -> v11.0`)  
+> **Target Bar:** Eliminate every blocker/major finding from the 2,773-case fuzz campaign + Mainnet Torture audit: unleveraged spot `-100%` loss floor across all 6 strategies (`cash-backed sizing`), `500ms` Upstash timeout + `15s` circuit breaker + `8s` Solana/Jupiter failover, honest `$5M UNROUTABLE` depth sorting & `[0, 10000] bps` value-loss normalization, pair-ratio (`currency=token`) LP volatility & OOR `0%` LVR/fee carry + Initial-Composition HODL + xStock perp block, `0`-trade `DSR = N/A`, unconditional Unicode homoglyph spam quarantine, executable-only `Program Authority`, CSS zero-flash theme toggle, `320×568` & `768×1024` `>=44px` UX parity, and CSV formula injection protection.
 > **Root Lens:** *"The numbers must be right and the risk visible. You don't need to show profits. Are the numbers right, and is the risk handled?"*
 
 ---

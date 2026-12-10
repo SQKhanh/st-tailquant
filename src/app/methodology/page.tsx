@@ -87,7 +87,7 @@ export default function MethodologyPage() {
             <BookOpen className="h-6 w-6 shrink-0 text-cyan-400" />
             <div className="min-w-0">
               <h1 className="break-words text-lg font-bold text-white sm:text-xl">
-                TailQuant v10.2 — Mathematical Methodology &amp; Verification
+                TailQuant v11.0 — Mathematical Methodology &amp; Verification
               </h1>
               <p className="text-xs text-slate-400">
                 Full formula transparency, non-custodial security controls &amp; explicit model boundaries
@@ -98,14 +98,14 @@ export default function MethodologyPage() {
             <ThemeToggle />
             <Link
               href="/brief"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 sm:min-h-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 lg:min-h-0"
             >
               <Activity className="h-3.5 w-3.5" />
               60s Risk Brief
             </Link>
             <Link
               href="/"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-tq-border bg-tq-surface px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:border-emerald-500/50 sm:min-h-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-tq-border bg-tq-surface px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:border-emerald-500/50 lg:min-h-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Terminal
@@ -172,7 +172,7 @@ export default function MethodologyPage() {
                 href="https://www.coingecko.com/en/api"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-[44px] items-center font-semibold text-emerald-400 hover:underline sm:inline sm:min-h-0"
+                className="inline-flex min-h-[44px] items-center font-semibold text-emerald-400 hover:underline lg:inline lg:min-h-0"
               >
                 CoinGecko API (Analyst Plan)
               </a>{' '}
@@ -183,7 +183,7 @@ export default function MethodologyPage() {
               <BrandAttribution showDisclaimer={true} />
             </div>
             <p className="break-words font-mono-num text-[11px] text-slate-400">
-              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (74 Vitest specs across 11 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
+              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (81 Vitest specs across 13 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
             </p>
           </section>
         </div>

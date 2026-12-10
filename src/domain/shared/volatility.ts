@@ -14,7 +14,7 @@ export interface VolatilityEstimatorReport {
   barCount: number;
 }
 
-const MIN_VOL = 0.02;
+const MIN_VOL = 0.002;
 const MAX_VOL = 6.0;
 const clampVol = (v: number) => Math.min(MAX_VOL, Math.max(MIN_VOL, Number.isFinite(v) ? v : 0.65));
 
@@ -57,12 +57,12 @@ export function buildVolatilityProfile(rawBars: OhlcvBar[]): VolatilityEstimator
     const b = bars[i];
     if (b.high <= b.low * 1.00001) zeroRangeCount += 1;
 
-    const hl = Math.log(Math.max(1e-12, b.high) / Math.max(1e-12, b.low));
-    const co = Math.log(Math.max(1e-12, b.close) / Math.max(1e-12, b.open));
-    const hc = Math.log(Math.max(1e-12, b.high) / Math.max(1e-12, b.close));
-    const ho = Math.log(Math.max(1e-12, b.high) / Math.max(1e-12, b.open));
-    const lc = Math.log(Math.max(1e-12, b.low) / Math.max(1e-12, b.close));
-    const lo = Math.log(Math.max(1e-12, b.low) / Math.max(1e-12, b.open));
+    const hl = Math.log(Math.max(1e-30, b.high) / Math.max(1e-30, b.low));
+    const co = Math.log(Math.max(1e-30, b.close) / Math.max(1e-30, b.open));
+    const hc = Math.log(Math.max(1e-30, b.high) / Math.max(1e-30, b.close));
+    const ho = Math.log(Math.max(1e-30, b.high) / Math.max(1e-30, b.open));
+    const lc = Math.log(Math.max(1e-30, b.low) / Math.max(1e-30, b.close));
+    const lo = Math.log(Math.max(1e-30, b.low) / Math.max(1e-30, b.open));
 
     parkSum += hl * hl;
     gkSum += 0.5 * hl * hl - (2 * Math.LN2 - 1) * co * co;

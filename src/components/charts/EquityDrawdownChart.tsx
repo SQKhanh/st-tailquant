@@ -117,7 +117,7 @@ export function EquityDrawdownChart({
 
       <svg
         viewBox={`0 0 ${width} ${totalHeight}`}
-        className="w-full select-none overflow-visible"
+        className="w-full max-w-full select-none overflow-hidden"
         onMouseLeave={() => setHoverIdx(null)}
         onMouseMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();

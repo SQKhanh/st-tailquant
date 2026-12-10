@@ -237,9 +237,11 @@ describe('TailQuant v9.1 Audit Remediation Invariants (26–30)', () => {
     expect(solReport.venueCount).toBe(1);
     expect(Math.abs(solReport.avgDexBasisBps)).toBeLessThan(50);
 
-    // 5. XYZ:NVDAUSDT strips HIP-3 prefix cleanly for NVDAx vs $185.9 spot
-    const nvdaReport = analyzeDerivativesDivergence(tickers, 'NVDAx', 185.9);
+    // 5. XYZ:NVDAUSDT strips HIP-3 prefix cleanly for NVDA, while NVDAx rejects fake CEX stock perps (v11.0 Blocker #3)
+    const nvdaReport = analyzeDerivativesDivergence(tickers, 'NVDA', 185.9);
     expect(nvdaReport.venueCount).toBe(1);
     expect(Math.abs(nvdaReport.avgDexBasisBps)).toBeLessThan(50);
+    const nvdaXStockReport = analyzeDerivativesDivergence(tickers, 'NVDAx', 185.9);
+    expect(nvdaXStockReport.venueCount).toBe(0);
   });
 });

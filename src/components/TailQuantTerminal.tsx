@@ -117,7 +117,7 @@ export function TailQuantTerminal() {
 
   return (
     <QuantTooltipGroup>
-      <div className="min-h-screen bg-tq-bg text-tq-ink">
+      <div className="min-h-screen w-full overflow-x-hidden bg-tq-bg text-tq-ink">
         <TerminalHeader
           activeTab={activeTab}
           setActiveTab={selectTab}
@@ -188,7 +188,7 @@ export function TailQuantTerminal() {
         <footer className="border-t border-tq-border/80 bg-tq-surface-alt py-4 text-xs text-tq-muted">
           <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono-num text-[11px] text-tq-ink">
-              TailQuant v10.2 — Institutional Solana DEX Quant &amp; Risk Terminal
+              TailQuant v11.0 — Institutional Solana DEX Quant &amp; Risk Terminal
             </span>
             <BrandAttribution />
           </div>

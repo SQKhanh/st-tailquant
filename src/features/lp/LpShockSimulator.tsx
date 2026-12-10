@@ -37,7 +37,7 @@ export function LpShockSimulator({
   });
 
   return (
-    <div data-tour="lp-shock" className="rounded-xl border border-tq-border bg-tq-surface p-4">
+    <div data-tour="lp-shock" className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Sliders className="h-4 w-4 text-cyan-400" />
@@ -71,7 +71,7 @@ export function LpShockSimulator({
             step={5}
             value={shockPct}
             onChange={(e) => setShockPct(Number(e.target.value))}
-            className="h-11 min-h-[44px] w-full cursor-pointer accent-emerald-400 sm:h-auto sm:min-h-0"
+            className="h-11 min-h-[44px] w-full cursor-pointer accent-emerald-400 lg:h-auto lg:min-h-0"
           />
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -80,7 +80,7 @@ export function LpShockSimulator({
               key={preset}
               type="button"
               onClick={() => setShockPct(preset)}
-              className={`min-h-[44px] min-w-[44px] rounded border px-2.5 py-1 font-mono-num text-[11px] sm:min-h-0 sm:min-w-0 sm:px-2 ${
+              className={`min-h-[44px] min-w-[44px] rounded border px-2.5 py-1 font-mono-num text-[11px] lg:min-h-0 lg:min-w-0 sm:px-2 ${
                 shockPct === preset
                   ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
                   : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
@@ -94,12 +94,16 @@ export function LpShockSimulator({
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
-          <div className="text-[11px] uppercase text-slate-400">50/50 HODL Benchmark</div>
+          <div className="text-[11px] uppercase text-slate-400">Initial-Composition HODL</div>
           <div className="mt-1 font-mono-num text-base font-semibold text-slate-100">
-            {fmtUsd(scenario.hodlValueUsd)}
+            {fmtUsd(scenario.clmmHodlValueUsd)}
           </div>
-          <div className={`font-mono-num text-xs ${scenario.hodlPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            PnL: {formatSignedUsd(scenario.hodlPnlUsd)}
+          <div className="font-mono-num text-xs text-slate-400">
+            PnL:{' '}
+            <span className={scenario.clmmHodlPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+              {formatSignedUsd(scenario.clmmHodlPnlUsd)}
+            </span>{' '}
+            <span className="text-[10px] text-slate-500">· 50/50 {fmtUsd(scenario.hodlValueUsd)}</span>
           </div>
         </div>
         <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
@@ -118,7 +122,7 @@ export function LpShockSimulator({
         <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
           <div className="flex items-center justify-between text-[11px] uppercase text-slate-400">
             <span>
-              CLMM [{lowerPct}% / +{upperPct}%]
+              CLMM [{lowerPct >= 0 ? `+${lowerPct}%` : `${lowerPct}%`} / {upperPct >= 0 ? `+${upperPct}%` : `${upperPct}%`}]
             </span>
             <span className="font-mono-num text-[10px] text-slate-500">
               {scenario.inRange ? `w/ ${horizonDays}d Fee Cushion` : '0d Shock (Halted)'}
@@ -132,6 +136,7 @@ export function LpShockSimulator({
             <span className={scenario.clmmPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
               {formatSignedUsd(scenario.clmmPnlUsd)}
             </span>{' '}
+            {scenario.inRange && `· Principal ${fmtUsd(scenario.clmmInstantValueUsd)} `}
             · IL {formatSignedUsd(scenario.clmmIlUsd)}
           </div>
           {!scenario.inRange && (

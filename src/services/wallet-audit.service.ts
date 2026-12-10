@@ -52,6 +52,7 @@ async function computeWalletReport(clean: string, signal?: AbortSignal): Promise
       .then((r) => ({ ...r, rpcDegraded: false }))
       .catch(() => ({
         solBalance: 0,
+        isExecutableAccount: false,
         accounts: [] as ParsedTokenAccountItem[],
         rpcDegraded: true,
       })),
@@ -128,16 +129,17 @@ async function computeWalletReport(clean: string, signal?: AbortSignal): Promise
     })
     .sort((a, b) => b.valueUsd - a.valueUsd);
 
-  const topMints = sortedMints.slice(0, 15).map((x) => x.mint);
+  const topMetaMints = sortedMints.filter((x) => x.valueUsd > 0).slice(0, 45).map((x) => x.mint);
+  const topAuthMints = sortedMints.slice(0, 15).map((x) => x.mint);
   const [metaMap, authMap] = await Promise.all([
-    getTokenMetadataBatch(topMints).catch(
+    getTokenMetadataBatch(topMetaMints).catch(
       () =>
         ({}) as Record<
           string,
           { symbol: string; name: string; reserveUsd: number | null; topPoolAddress: string | null }
         >
     ),
-    getBatchMintAuthorities(topMints).catch(
+    getBatchMintAuthorities(topAuthMints).catch(
       () =>
         ({}) as Record<
           string,
@@ -209,9 +211,11 @@ async function computeWalletReport(clean: string, signal?: AbortSignal): Promise
     };
   });
 
-  const report = buildWalletRiskReport(clean, solBalance, holdingsInput, {
+  const syncedSolBalance = mintAmounts.get(SOL_MINT) ?? solBalance;
+  const report = buildWalletRiskReport(clean, syncedSolBalance, holdingsInput, {
     totalTokenAccounts: mintAmounts.size,
     cgBalancesMerged: cgBalances.length > 0,
+    isExecutableAccount: Boolean(rpcOutcome.isExecutableAccount),
     spoofFilteredTokens,
   });
   report.rpcDegraded = rpcOutcome.rpcDegraded;
@@ -232,7 +236,7 @@ export async function runWalletAuditService(
   telemetry?.addUpstream('coingecko');
 
   const [reportCache, pnlRes] = await Promise.all([
-    withTtlCache(`wallet:v6:${clean}`, 45_000, () => computeWalletReport(clean, signal)),
+    withTtlCache(`wallet:v7:${clean}`, 45_000, () => computeWalletReport(clean, signal)),
     getWalletAnalystPnl(clean).catch(() => null),
   ]);
 

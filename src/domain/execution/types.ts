@@ -69,7 +69,8 @@ export interface ExitLadderRow {
   label: string;
   clips: number;
   clipSizeUsd: number;
-  estimatedSlippageBps: number;
+  unroutable?: boolean;
+  estimatedSlippageBps: number | null;
   totalSlippageCostUsd: number;
   netProceedsUsd: number;
   savingsVsSingleClipUsd: number;
@@ -97,17 +98,18 @@ export interface ExecutionMatrixRow {
   poolVolume24hUsd: number;
   referencePriceUsd: number;
   crossVenueBasisBps: number;
-  singleClipImpactBps: number;
+  singleClipImpactBps: number | null;
   singleClipCostUsd: number;
   optimalSlices: number;
   optimalClipSizeUsd: number;
-  optimalTwapImpactBps: number;
+  optimalTwapImpactBps: number | null;
   optimalTwapCostUsd: number;
   savingsUsd: number;
   hourlyVolPct: number;
   almgrenDrift90Usd: number;
   netAllInCostBps: number;
-  fillabilityTier: 'INSTITUTIONAL_DEEP' | 'MODERATE_TWAP' | 'THIN_TAIL';
+  status: 'ROUTABLE' | 'LIQUIDITY_EXHAUSTED' | 'UNROUTABLE';
+  fillabilityTier: 'INSTITUTIONAL_DEEP' | 'MODERATE_TWAP' | 'THIN_TAIL' | 'LIQUIDITY_EXHAUSTED' | 'UNROUTABLE';
 }
 
 export interface ExecutionDepthMatrixResult {

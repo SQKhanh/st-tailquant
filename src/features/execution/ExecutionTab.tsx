@@ -216,6 +216,7 @@ export function ExecutionTab({
         onRetry={() => void loadMatrix()}
         onSelectRow={(m, p) => {
           setSelectedMint(m);
+          setCustomMint(m);
           setSelectedPool(p);
         }}
       />

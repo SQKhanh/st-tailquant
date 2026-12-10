@@ -503,8 +503,29 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
     expect(report.regime).toBe('CROWDED_LONG');
     expect(report.avgDexBasisBps).toBeGreaterThan(90);
 
-    // Tokenized equity NVDAx matches Binance NVDAUSDT and Hyperliquid XYZ:NVDA-USD
-    const nvda = analyzeDerivativesDivergence(
+    // Traditional HIP-3 equity perp matches direct ticker NVDA, while Solana xStock NVDAx blocks synthetic stock perps (v11.0 Blocker #3)
+    const nvdaDirect = analyzeDerivativesDivergence(
+      [
+        {
+          market: 'Hyperliquid (Futures)',
+          symbol: 'XYZ:NVDA-USD',
+          price: '129.00',
+          index: 128.8,
+          basis: 0.15,
+          funding_rate: 0.005,
+          open_interest: 198_000_000,
+          volume_24h: 300_000_000,
+          contract_type: 'perpetual',
+        },
+      ],
+      'NVDA',
+      128.6
+    );
+    expect(nvdaDirect.venueCount).toBe(1);
+    expect(nvdaDirect.baseSymbol).toBe('NVDA');
+    expect(nvdaDirect.avgDexBasisBps).toBeGreaterThan(25);
+
+    const nvdaXStock = analyzeDerivativesDivergence(
       [
         {
           market: 'Hyperliquid (Futures)',
@@ -521,9 +542,7 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
       'NVDAx',
       128.6
     );
-    expect(nvda.venueCount).toBe(1);
-    expect(nvda.baseSymbol).toBe('NVDA');
-    expect(nvda.avgDexBasisBps).toBeGreaterThan(25);
+    expect(nvdaXStock.venueCount).toBe(0);
   });
 
   it('computes correlated wallet drawdown & thin-exit haircut under stress', () => {
@@ -1148,7 +1167,7 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
     };
 
     const md = buildExecutiveBriefMarkdown(sample);
-    expect(md).toContain('# TailQuant v10.2 — Executive Quantitative Risk Memo');
+    expect(md).toContain('# TailQuant v11.0 — Executive Quantitative Risk Memo');
     expect(md).not.toContain('-0.00%');
     expect(md).toContain('Data provided by CoinGecko API');
     expect(md).toContain('Proof 1');

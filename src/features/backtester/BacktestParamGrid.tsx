@@ -27,8 +27,8 @@ export function BacktestParamGrid({
   mode: 'single' | 'basket';
   strategy: BacktestStrategyId;
   setStrategy: (s: BacktestStrategyId) => void;
-  timeframe: 'hour' | 'day' | 'minute';
-  setTimeframe: (t: 'hour' | 'day' | 'minute') => void;
+  timeframe: 'hour' | '4h' | 'day' | 'minute';
+  setTimeframe: (t: 'hour' | '4h' | 'day' | 'minute') => void;
   executionTiming: 'close' | 'next_open';
   setExecutionTiming: (v: 'close' | 'next_open') => void;
   capital: number;
@@ -59,7 +59,7 @@ export function BacktestParamGrid({
           <select
             value={strategy}
             onChange={(e) => setStrategy(e.target.value as BacktestStrategyId)}
-            className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200 sm:min-h-0"
+            className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200 lg:min-h-0"
           >
             <option value="ema_breakout">EMA (9/21) Breakout</option>
             <option value="rsi_reversion">RSI (14) Mean-Rev</option>
@@ -75,10 +75,11 @@ export function BacktestParamGrid({
             <label className="mb-1 block text-[10px] uppercase tracking-wider text-slate-400">Horizon</label>
             <select
               value={timeframe}
-              onChange={(e) => setTimeframe(e.target.value as 'hour' | 'day' | 'minute')}
-              className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200 sm:min-h-0"
+              onChange={(e) => setTimeframe(e.target.value as 'hour' | '4h' | 'day' | 'minute')}
+              className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200 lg:min-h-0"
             >
               <option value="hour">1h (7d)</option>
+              <option value="4h">4h (30d)</option>
               <option value="day">1d (90d)</option>
               <option value="minute">15m (Intraday)</option>
             </select>
@@ -90,7 +91,7 @@ export function BacktestParamGrid({
           <select
             value={executionTiming}
             onChange={(e) => setExecutionTiming(e.target.value as 'close' | 'next_open')}
-            className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200 sm:min-h-0"
+            className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200 lg:min-h-0"
           >
             <option value="close">Bar Close</option>
             <option value="next_open">Next Bar Exec (VWAP)</option>
@@ -113,7 +114,7 @@ export function BacktestParamGrid({
               setCapErr(v.warning);
               if (v.valid) setCapital(v.clampedValue);
             }}
-            className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200 sm:min-h-0 ${
+            className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200 lg:min-h-0 ${
               capErr ? 'border-rose-500 ring-1 ring-rose-500/50' : 'border-tq-border'
             }`}
           />
@@ -134,7 +135,7 @@ export function BacktestParamGrid({
               setFeeErr(v.warning);
               if (v.valid) setFeeBps(v.clampedValue);
             }}
-            className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200 sm:min-h-0 ${
+            className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200 lg:min-h-0 ${
               feeErr ? 'border-rose-500 ring-1 ring-rose-500/50' : 'border-tq-border'
             }`}
           />
@@ -155,13 +156,13 @@ export function BacktestParamGrid({
               setStopErr(v.warning);
               if (v.valid) setStopLossPct(v.clampedValue);
             }}
-            className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200 sm:min-h-0 ${
+            className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1.5 font-mono-num text-xs text-slate-200 lg:min-h-0 ${
               stopErr ? 'border-rose-500 ring-1 ring-rose-500/50' : 'border-tq-border'
             }`}
           />
         </div>
 
-        <div>
+        <div className="col-span-2 sm:col-span-1">
           <label className="mb-1 block text-[10px] uppercase tracking-wider text-slate-400">Liquidity Stress</label>
           <div className="flex gap-1">
             {[1, 2, 3].map((m) => (
@@ -169,7 +170,7 @@ export function BacktestParamGrid({
                 key={m}
                 type="button"
                 onClick={() => setStressMultiplier(m)}
-                className={`min-h-[44px] flex-1 rounded border py-1.5 font-mono-num text-xs font-medium sm:min-h-0 ${
+                className={`min-h-[44px] min-w-[44px] flex-1 rounded border py-1.5 font-mono-num text-xs font-medium lg:min-h-0 lg:min-w-0 ${
                   stressMultiplier === m
                     ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
                     : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
@@ -181,12 +182,12 @@ export function BacktestParamGrid({
           </div>
         </div>
 
-        <div className="flex items-end">
+        <div className="col-span-2 flex items-end sm:col-span-1">
           <button
             type="button"
             onClick={onRun}
             disabled={loading}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 sm:min-h-0"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 lg:min-h-0"
           >
             <Play className="h-3.5 w-3.5" />
             {loading ? 'Running...' : 'Run Audit'}

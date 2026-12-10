@@ -48,6 +48,7 @@ export interface WalletRiskReport {
   totalTokenAccounts?: number;
   cgBalancesMerged?: boolean;
   rpcDegraded?: boolean;
+  isExecutableAccount?: boolean;
   isEmptyWallet?: boolean;
   spoofFilteredCount?: number;
   spoofFilteredPhantomUsd?: number;

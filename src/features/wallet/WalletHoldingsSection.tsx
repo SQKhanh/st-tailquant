@@ -20,7 +20,7 @@ export function WalletHoldingsSection({
   return (
     <div className="space-y-4">
       {historicalPnl && (
-        <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
+        <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
@@ -32,7 +32,9 @@ export function WalletHoldingsSection({
               </h3>
               {historicalPnl.totalTokensTraded === 0 && (
                 <span className="rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 text-[10px] text-slate-400">
-                  Program Authority / Zero Historical DEX Swaps
+                  {report.isExecutableAccount
+                    ? 'Program Authority / Zero Historical DEX Swaps'
+                    : 'No Indexed DEX Swap History'}
                 </span>
               )}
             </div>
@@ -105,7 +107,7 @@ export function WalletHoldingsSection({
         </div>
       )}
 
-      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
+      <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
             Onchain Holdings &amp; Liquidity Exit Risk ({shortAddr(report.address, 6, 6)})
@@ -202,7 +204,7 @@ export function WalletHoldingsSection({
             <button
               type="button"
               onClick={() => setShowUnpricedDust((v) => !v)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-200 sm:min-h-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-200 lg:min-h-0"
             >
               {showUnpricedDust ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               {showUnpricedDust ? 'Hide' : 'Show'} {dustHoldings.length} unpriced dust accounts ($0.00)

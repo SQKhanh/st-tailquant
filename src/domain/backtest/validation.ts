@@ -43,17 +43,27 @@ export function runWalkForwardValidation(
   const isRes = runBacktest(poolAddress, poolName, isBars, params);
   const oosRes = runBacktest(poolAddress, poolName, oosBars, params);
 
-  const denom = Math.max(0.25, Math.abs(isRes.sharpeRatio));
-  const sharpeDegradationPct = ((oosRes.sharpeRatio - isRes.sharpeRatio) / denom) * 100;
-
+  let sharpeDegradationPct = 0;
+  let sharpeDegradationNote: string | undefined;
   let overfitRisk: WalkForwardValidationReport['overfitRisk'] = 'LOW';
-  if (
-    (isRes.sharpeRatio > 0.4 && oosRes.sharpeRatio < 0) ||
-    (isRes.netReturnPct > 2 && oosRes.netReturnPct < -2)
-  ) {
-    overfitRisk = 'HIGH_OVERFIT';
-  } else if (sharpeDegradationPct < -35 || oosRes.sharpeRatio < 0) {
-    overfitRisk = 'MODERATE';
+
+  if (oosRes.tradeCount === 0) {
+    overfitRisk = 'N_A';
+    sharpeDegradationNote = 'N/A (0 OOS Trades)';
+  } else if (Math.abs(isRes.sharpeRatio) < 0.1) {
+    sharpeDegradationNote = 'N/A (IS ≈ 0)';
+    if (isRes.netReturnPct > 2 && oosRes.netReturnPct < -2) overfitRisk = 'HIGH_OVERFIT';
+    else if (oosRes.sharpeRatio < 0) overfitRisk = 'MODERATE';
+  } else {
+    sharpeDegradationPct = ((oosRes.sharpeRatio - isRes.sharpeRatio) / Math.abs(isRes.sharpeRatio)) * 100;
+    if (
+      (isRes.sharpeRatio > 0.4 && oosRes.sharpeRatio < 0) ||
+      (isRes.netReturnPct > 2 && oosRes.netReturnPct < -2)
+    ) {
+      overfitRisk = 'HIGH_OVERFIT';
+    } else if (sharpeDegradationPct < -35 || oosRes.sharpeRatio < 0) {
+      overfitRisk = 'MODERATE';
+    }
   }
 
   return {
@@ -66,6 +76,9 @@ export function runWalkForwardValidation(
     isSharpeRatio: isRes.sharpeRatio,
     oosSharpeRatio: oosRes.sharpeRatio,
     sharpeDegradationPct,
+    sharpeDegradationNote,
+    isTradeCount: isRes.tradeCount,
+    oosTradeCount: oosRes.tradeCount,
     overfitRisk,
   };
 }

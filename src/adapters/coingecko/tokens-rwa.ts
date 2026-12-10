@@ -65,30 +65,37 @@ export async function getBatchSolanaTokenPrices(mints: string[]) {
 export async function getTokenMetadataBatch(
   mints: string[]
 ): Promise<Record<string, { symbol: string; name: string; reserveUsd: number | null; topPoolAddress: string | null }>> {
-  const top = Array.from(new Set(mints)).slice(0, 15);
-  if (top.length === 0) return {};
-  const res = await withTtlCache(`tokmeta:v2:${top.join(',')}`, 90_000, async () => {
-    const raw = await cgFetch<{
-      data: Array<{
-        attributes: { address: string; symbol: string; name: string; total_reserve_in_usd?: string | null };
-        relationships?: { top_pools?: { data?: Array<{ id?: string }> } };
-      }>;
-    }>(`/onchain/networks/solana/tokens/multi/${top.map(encodeURIComponent).join(',')}`);
+  const unique = Array.from(new Set(mints.filter(Boolean))).slice(0, 45);
+  if (unique.length === 0) return {};
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += 30) chunks.push(unique.slice(i, i + 30));
 
-    const map: Record<string, { symbol: string; name: string; reserveUsd: number | null; topPoolAddress: string | null }> = {};
-    for (const item of raw.data || []) {
-      const a = item.attributes;
-      const topPoolId = item.relationships?.top_pools?.data?.[0]?.id || '';
-      map[a.address] = {
-        symbol: a.symbol || a.address.slice(0, 6),
-        name: a.name || a.symbol || a.address.slice(0, 8),
-        reserveUsd: a.total_reserve_in_usd ? Number(a.total_reserve_in_usd) : null,
-        topPoolAddress: topPoolId ? topPoolId.replace(/^solana_/, '') : null,
-      };
-    }
-    return map;
-  });
-  return res.data;
+  const results = await Promise.all(
+    chunks.map((chunk) =>
+      withTtlCache(`tokmeta:v3:${chunk.join(',')}`, 90_000, async () => {
+        const raw = await cgFetch<{
+          data: Array<{
+            attributes: { address: string; symbol: string; name: string; total_reserve_in_usd?: string | null };
+            relationships?: { top_pools?: { data?: Array<{ id?: string }> } };
+          }>;
+        }>(`/onchain/networks/solana/tokens/multi/${chunk.map(encodeURIComponent).join(',')}`);
+
+        const map: Record<string, { symbol: string; name: string; reserveUsd: number | null; topPoolAddress: string | null }> = {};
+        for (const item of raw.data || []) {
+          const a = item.attributes;
+          const topPoolId = item.relationships?.top_pools?.data?.[0]?.id || '';
+          map[a.address] = {
+            symbol: a.symbol || a.address.slice(0, 6),
+            name: a.name || a.symbol || a.address.slice(0, 8),
+            reserveUsd: a.total_reserve_in_usd ? Number(a.total_reserve_in_usd) : null,
+            topPoolAddress: topPoolId ? topPoolId.replace(/^solana_/, '') : null,
+          };
+        }
+        return map;
+      })
+    )
+  );
+  return Object.assign({}, ...results.map((r) => r.data));
 }
 
 export async function getTokenizedStocksBoard() {

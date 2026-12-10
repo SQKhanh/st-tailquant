@@ -88,17 +88,31 @@ function normalizeBacktestQuery(input: BacktestQueryInput) {
   const mode = input.mode === 'basket' ? ('basket' as const) : ('single' as const);
   const rawStrat = (input.strategy || 'ema_breakout') as BacktestStrategyId;
   const strategy: BacktestStrategyId = VALID_STRATEGIES.has(rawStrat) ? rawStrat : 'ema_breakout';
-  const rawTf = input.timeframe || (mode === 'basket' ? 'day' : 'hour');
-  const timeframe: 'day' | 'hour' | 'minute' =
-    rawTf === 'day' || rawTf === 'minute' ? rawTf : 'hour';
-  const defaultLimit = timeframe === 'day' ? 90 : timeframe === 'minute' ? 120 : 168;
+  const rawTf = (input.timeframe || (mode === 'basket' ? 'day' : 'hour')).trim().toLowerCase();
+  let timeframe: 'day' | 'hour' | 'minute' = 'hour';
+  let derivedAgg = 1;
+  if (rawTf === 'day' || rawTf === '1d') {
+    timeframe = 'day';
+  } else if (rawTf === 'minute' || rawTf === '15m') {
+    timeframe = 'minute';
+    derivedAgg = 15;
+  } else if (rawTf === '4h') {
+    timeframe = 'hour';
+    derivedAgg = 4;
+  }
+  const aggregate =
+    input.aggregate !== undefined && input.aggregate !== null && input.aggregate !== ''
+      ? clampInt(input.aggregate, 1, 24, derivedAgg)
+      : derivedAgg;
+  const defaultLimit =
+    timeframe === 'day' ? 90 : timeframe === 'minute' ? 160 : aggregate >= 4 ? 180 : 168;
 
   return {
     mode,
     poolAddress: (input.pool || PRESET_POOLS[0].address).trim(),
     strategy,
     timeframe,
-    aggregate: clampInt(input.aggregate, 1, 24, 1),
+    aggregate,
     limit: clampInt(input.limit, 30, 500, defaultLimit),
     capitalUsd: clampInt(input.capital, 100, 10_000_000, 10_000),
     positionPct: clampInt(input.positionPct, 1, 100, 50),
@@ -188,6 +202,7 @@ async function runSinglePoolMode(
     historicalVar95Pct: result.var95Pct,
     historicalCvar99Pct: result.cvar99Pct,
     trialsCount: benchmarks.length + sensitivity.cells.length,
+    tradeCount: result.tradeCount,
   });
   const regimes = computeRegimeAttribution(result.equityCurve);
 

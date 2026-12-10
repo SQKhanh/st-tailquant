@@ -1,4 +1,4 @@
-# 05 — Operations Runbook, CoinGecko Quota Budget & Scaling (`TailQuant v10.2`)
+# 05 — Operations Runbook, CoinGecko Quota Budget & Scaling (`TailQuant v11.0`)
 
 > **Scope:** Operational engineering manual covering local verification, CoinGecko Analyst API credit economics under `v8.0` upgrades, structured telemetry contracts, production failure playbooks, and multi-tier infrastructure evolution.
 
@@ -25,8 +25,8 @@ npm run start
 ### Mandatory Pre-Release Checklist (All Must Pass 100%)
 1. `npm run check:arch`: `eslint` (`max-lines <= 300`, `0` `eslint-disable`), `depcruise src` (`0` violations), `tsc --noEmit` (`0` errors), `vitest run` (`100%` specs pass across all suites).
 2. `npm run build` (`0` errors, all dynamic API routes + static routes + `/.well-known/actions.json` + `/opengraph-image` compiled cleanly).
-3. Live API security & `v10.2` payload check on `http://localhost:3002`: verify `/api/health` includes `{ version: '10.2.0', commitSha, cacheBackend }`, Strict Nonce + SHA-256 `Content-Security-Policy` (no `'unsafe-inline'` in `script-src`) + `X-RateLimit-*` + `X-RateLimit-Reset` headers present, Buy & Hold enforces `tradeCount === 1` + uncapped dead-pool cohort match + `sensitivity.notApplicable === true`, Tab 2 `/api/lp` & `/api/brief` match bit-for-bit via shared `lp:report:v1:` cache, `503` health responses omit cache, and `/api/correlation` stays lazy-loaded.
-4. Playwright Chromium audit across **BOTH Dark & Light Themes** at Desktop `1440×900` and Mobile `390×844`: `consoleErrors === 0`, `pageErrors === 0`, `unexpectedResponses === 0`, `failedRequests === 0`, `scrollWidth <= 390`, mobile header height `<= 115px`, mobile tap targets `>= 44px`, and first-visit `data-theme="dark"` even under OS light mode.
+3. Live API security & `v11.0` payload check on `http://localhost:3002`: verify `/api/health` includes `{ version: '11.0.0', commitSha, cacheBackend }`, Strict Nonce + SHA-256 `Content-Security-Policy` (no `'unsafe-inline'` in `script-src`) + `X-RateLimit-*` + dynamic `X-RateLimit-Reset` + `Retry-After` headers present, unleveraged spot stays `>= -100%` with `sensitivity.notApplicable === true` on B&H and `0`-trade `dsrVerdict === 'N_A'`, `$5M` `NVDAx` is `UNROUTABLE` & excluded from `bestSymbol`/`worstSymbol`, `JitoSOL/SOL` uses pair-ratio `currency=token` vol `< 15%`, OOR LP zeroes LVR/IL/fees, Tab 2 `/api/lp` & `/api/brief` match bit-for-bit via shared `lp:report:v1:` cache, `503` health responses omit cache, and `/api/correlation` stays lazy-loaded.
+4. Playwright Chromium audit across **BOTH Dark & Light Themes** at Desktop `1440×900`, Tablet `768×1024`, Mobile `390×844` and `320×568`: `consoleErrors === 0`, `pageErrors === 0`, `unexpectedResponses === 0`, `failedRequests === 0`, `scrollWidth <= viewportWidth`, zero controls `< 44px` on `320px`/`390px`/`768px`, and zero-flash `ThemeToggle` hydration.
 5. Secret scan: verify `.gitignore` blocks `.env*` & `*keypair*.json` (`git ls-files "*.env*"` shows only `.env.example`; `0` real `CG-*` keys anywhere in repo history).
 
 ---

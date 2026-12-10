@@ -79,5 +79,14 @@
 
 | Item | Root Fix Delivered | Verification Gate |
 |---|---|---|
-| **`[MAJOR #1]` Uncapped Buy & Hold + N/A Sensitivity** | Bypassed `poolReserveUsd * 0.1` cap in `createOpenTrade` when `isBuyAndHold === true` so `Cohort Strat Gross === Cohort Asset Return` down to `0.01pp` even on `$7.74` TVL dead pools; marked Single Pool `buy_and_hold` 3×3 Sensitivity explicitly `N/A · BENCHMARK` instead of 9 identical cells. | ✅ `quant-v10.test.ts` (`74/74`) + Live Cohort B&H & Playwright `N/A` card |
+| **`[MAJOR #1]` Uncapped Buy & Hold + N/A Sensitivity** | Bypassed `poolReserveUsd * 0.1` cap in `createOpenTrade` when `isBuyAndHold === true` so `Cohort Strat Gross === Cohort Asset Return` down to `0.01pp` even on `$7.74` TVL dead pools; marked Single Pool `buy_and_hold` 3×3 Sensitivity explicitly `N/A · BENCHMARK` instead of 9 identical cells. | ✅ `quant-v10.test.ts` + Live Cohort B&H & Playwright `N/A` card |
 | **`[MINOR #1..3]` Shared `lp:report:v1`, ThemeLabel & Search Cancel** | Wrapped `runLpService` (`targetMint`) in `withTtlCache` (`lp:report:v1:...`, `30s` TTL) guaranteeing bit-identical `/api/lp` & `/api/brief`; updated `ThemeToggle` visible label to target theme (`Light`/`Dark`); unlocked `CohortControls` Load button for live `AbortController` mid-flight cancellation. | ✅ `v10-fault-tolerance.test.ts`, `quant-v9.test.ts`, `npm run check:arch`, `red_team_api.mjs`, `browser_audit.mjs` |
+
+---
+
+## `TailQuant v11.0` — Mainnet Torture & 2,773-Case Fuzz Hardening (`Blocker #1..3`, `Major #1..3`, `Minor`)
+
+| Item | Root Fix Delivered | Verification Gate |
+|---|---|---|
+| **`TQ-BLITZ-01..03` & `Blocker #1..3`** | Cash-backed spot sizing `cash / (1 + fee + slip)` + `0.01` equity gate + `null` PF∞ locking `-100%` unleveraged floor; `500ms` Upstash timeout + `15s` circuit breaker + dynamic `Retry-After` + `8s` Solana/Jupiter mirror deadlines; `UNROUTABLE` `$5M` sorting/dispersion exclusion + `[0, 10000] bps` buy loss + `TWAP <= orderUsd`; `currency=token` pair-ratio LP vol + OOR `0%` carry + `Initial-Composition HODL` + `NVDAx` CEX perp block. | ✅ `quant-v11.test.ts` + `cache.test.ts` (`81/81`) + Live `$5M` Matrix & `JitoSOL/NVDAx` API audits |
+| **`Major #1..3` & `Minor` Polish** | `15m` (`35,040`/yr) & `4h` horizons, `0`-trade `DSR/MinBTL = N/A` without `HIGH-KURT`, `|IS| < 0.1` `N/A`, unconditional Unicode homoglyph spam quarantine, executable-only `Program Authority`, Coinbase Native+WSOL `solBalance` parity, residual `#41+` exit haircut, `LOW_BETA_COMOVEMENT` vs contagion, `Spearman Rank` right-table toggle, `escapeCsvCell` formula escaping, CSS frame-0 `ThemeToggle`, `320×568` & `768×1024` `>=44px` `lg:min-h-0` parity. | ✅ `briefExport.test.ts`, `quant-v11.test.ts`, `npm run check:arch` (`13 files / 81 specs`), `npm run build`, Live Playwright `1440/768/390/320` |

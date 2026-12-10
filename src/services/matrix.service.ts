@@ -101,13 +101,17 @@ async function fetchBenchmarkAsset(
     poolRes?.data?.basePriceUsd ||
     1;
 
-  const tiers = Array.from(new Set([100, 1000, 5000, 25000, orderUsd])).sort((a, b) => a - b);
+  const tiers = Array.from(new Set([100, 1000, 5000, 25000, ...(orderUsd > 100 ? [orderUsd] : [])])).sort(
+    (a, b) => a - b
+  );
+  const fanSignal = AbortSignal.timeout(8_500);
   const jupRes = await auditJupiterSlippageCurve({
     targetMint: token.mint,
     targetDecimals: token.decimals,
     referencePriceUsd: refPrice,
     direction,
     orderTiersUsd: tiers,
+    signal: fanSignal,
   });
 
   return {
@@ -155,9 +159,10 @@ export async function runExecutionMatrixService(
   telemetry?.addUpstream('jupiter');
 
   const cachedMatrix = await withTtlCache(
-    `matrix:full:v1:${orderUsd}:${direction}`,
-    30_000,
+    `matrix:full:v2:${orderUsd}:${direction}`,
+    45_000,
     async () => {
+      const fanSignal = AbortSignal.timeout(8_800);
       const [priceMap, freshSolRes] = await Promise.all([
         getBatchSolanaTokenPrices(targets.map((t) => t.mint)).catch(
           () => ({} as Record<string, { priceUsd: number }>)
@@ -169,6 +174,9 @@ export async function runExecutionMatrixService(
       const wave1 = await Promise.all(
         targets.slice(0, 3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd))
       );
+      if (fanSignal.aborted) {
+        return buildExecutionDepthMatrix(wave1, orderUsd, direction);
+      }
       const wave2 = await Promise.all(
         targets.slice(3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd))
       );

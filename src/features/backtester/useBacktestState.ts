@@ -50,7 +50,7 @@ export function useBacktestState(selectedPoolOverride?: string | null) {
   const [mode, setMode] = useState<'single' | 'basket'>(validOverride ? 'single' : 'basket');
   const [poolAddress, setPoolAddress] = useState(validOverride || PRESET_POOLS[0].address);
   const [strategy, setStrategy] = useState<BacktestStrategyId>('ema_breakout');
-  const [timeframe, setTimeframe] = useState<'hour' | 'day' | 'minute'>('hour');
+  const [timeframe, setTimeframe] = useState<'hour' | '4h' | 'day' | 'minute'>('hour');
   const [capital, setCapital] = useState(10_000);
   const [feeBps, setFeeBps] = useState(25);
   const [stopLossPct, setStopLossPct] = useState(8);
@@ -87,7 +87,15 @@ export function useBacktestState(selectedPoolOverride?: string | null) {
         });
         if (mode === 'single') {
           params.set('pool', poolAddress);
-          params.set('timeframe', timeframe);
+          if (timeframe === '4h') {
+            params.set('timeframe', 'hour');
+            params.set('aggregate', '4');
+          } else if (timeframe === 'minute') {
+            params.set('timeframe', 'minute');
+            params.set('aggregate', '15');
+          } else {
+            params.set('timeframe', timeframe);
+          }
         } else if (customPools.length > 0) {
           params.set('customPools', customPools.join(','));
         }

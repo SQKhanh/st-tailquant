@@ -19,14 +19,16 @@ export async function getPoolOhlcv(
   timeframe: 'day' | 'hour' | 'minute' = 'hour',
   aggregate = 1,
   limit = 168,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  currency: 'usd' | 'token' = 'usd'
 ) {
   const safeAgg = Math.max(1, Math.round(aggregate));
   const safeLimit = Math.max(1, Math.round(limit));
-  const key = `ohlcv:${poolAddress}:${timeframe}:${safeAgg}:${safeLimit}`;
+  const curParam = currency === 'token' ? '&currency=token' : '';
+  const key = `ohlcv:${poolAddress}:${timeframe}:${safeAgg}:${safeLimit}:${currency}`;
   return withTtlCache(key, 60_000, async () => {
     const res = await cgFetch<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
-      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${encodeURIComponent(timeframe)}?aggregate=${safeAgg}&limit=${safeLimit}`,
+      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${encodeURIComponent(timeframe)}?aggregate=${safeAgg}&limit=${safeLimit}${curParam}`,
       signal
     );
     const list = res.data?.attributes?.ohlcv_list || [];

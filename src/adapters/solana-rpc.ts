@@ -33,23 +33,26 @@ export async function rpcCall<T>(
   signal?: AbortSignal
 ): Promise<T> {
   const urls = getSolanaRpcUrls();
+  const deadline = Date.now() + 8_000;
   let lastError: Error = new Error('Solana RPC unreachable');
 
   for (let urlIdx = 0; urlIdx < urls.length; urlIdx++) {
     const rpcUrl = urls[urlIdx];
     for (let attempt = 0; attempt < 2; attempt++) {
       if (signal?.aborted) throw new Error('Request aborted by client');
+      const remMs = deadline - Date.now();
+      if (remMs <= 200) throw lastError;
       try {
         const res = await fetch(rpcUrl, {
           method: 'POST',
-          signal: buildCombinedSignal(signal, 8_000),
+          signal: buildCombinedSignal(signal, Math.min(3_000, remMs)),
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
           cache: 'no-store',
         });
         if (res.status === 429 || res.status >= 500) {
           lastError = new Error(`Solana RPC HTTP ${res.status}`);
-          if (attempt === 0 && !signal?.aborted) {
+          if (attempt === 0 && !signal?.aborted && deadline - Date.now() > 400) {
             await new Promise((r) => setTimeout(r, 120 + Math.floor(Math.random() * 140)));
             continue;
           }
@@ -62,7 +65,10 @@ export async function rpcCall<T>(
       } catch (err) {
         if (signal?.aborted) throw new Error('Request aborted by client');
         lastError = err instanceof Error ? err : new Error(String(err));
-        if (attempt === 0) {
+        const isTimeout =
+          lastError.name === 'TimeoutError' || /timeout|abort/i.test(lastError.message);
+        if (isTimeout) break; // immediately fail over to next RPC mirror on timeout
+        if (attempt === 0 && deadline - Date.now() > 400) {
           await new Promise((r) => setTimeout(r, 100 + Math.floor(Math.random() * 120)));
         }
       }
@@ -153,10 +159,15 @@ export async function fetchWalletRawHoldings(
   signal?: AbortSignal
 ): Promise<{
   solBalance: number;
+  isExecutableAccount: boolean;
   accounts: ParsedTokenAccountItem[];
 }> {
-  const [balRes, classicRes, tok22Res] = await Promise.all([
-    rpcCall<{ value: number }>('getBalance', [cleanAddress], signal),
+  const [accRes, classicRes, tok22Res] = await Promise.all([
+    rpcCall<{ value: { lamports?: number; executable?: boolean } | null }>(
+      'getAccountInfo',
+      [cleanAddress, { encoding: 'base64' }],
+      signal
+    ),
     rpcCall<{ value: ParsedTokenAccountItem[] }>(
       'getTokenAccountsByOwner',
       [cleanAddress, { programId: TOKEN_PROGRAM_ID }, { encoding: 'jsonParsed' }],
@@ -169,7 +180,8 @@ export async function fetchWalletRawHoldings(
     ).catch(() => ({ value: [] as ParsedTokenAccountItem[] })),
   ]);
   return {
-    solBalance: (balRes?.value ?? 0) / 1e9,
+    solBalance: (accRes?.value?.lamports ?? 0) / 1e9,
+    isExecutableAccount: Boolean(accRes?.value?.executable),
     accounts: [...(classicRes?.value || []), ...(tok22Res?.value || [])],
   };
 }

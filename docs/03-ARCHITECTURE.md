@@ -101,7 +101,7 @@ Every invariant below is strictly enforced in `src/domain/*.test.ts`:
 24. **Milionis Break-Even $\sigma^*$ & Carry Identity:** Exact equality holds at $\sigma = \sigma^* \implies \text{AnnualizedLVR}(\sigma^*) \equiv \text{EffectiveRangeFeeAPR}$; short-perp funding carry flips sign cleanly when funding transitions positive -> negative.
 25. **Correlation Symmetry & Cross-DEX Net Arb Bound:** Pearson & Spearman matrices satisfy $\rho_{ii} === 1$, $\rho_{ij} === \rho_{ji}$, $|\rho_{ij}| \le 1$; every Cross-DEX candidate satisfies `0 <= netSpreadBps <= max(0, grossSpreadBps - roundTripFees)`.
 
-### `v10.1`–`v10.2` Integrity, Security & Parity Locks (`31–38`)
+### `v10.1`–`v11.0` Integrity, Security & Parity Locks (`31–42`)
 31. **150-Token Whale Parity & Uncapped Buy & Hold Fidelity:** `buildWalletRiskReport` evaluates 100% of valued SPL accounts (`<= 150`) before computing `buckets`, `hhiIndex`, `portfolioBetaVsSol`, `estimatedExitHaircutUsd`, `residualHoldingsSummary` (`slice(40)`), and `stressPositions`; Scenario 2 runs `SOL -30% + 2x Freeze` guaranteeing `0 <= Severe <= Moderate+Freeze <= Base <= TrueExit <= PaperNAV`. `buy_and_hold` forces `positionFrac = 1.0`, bypasses `poolReserveUsd * 0.1` caps (`sizeUsd = currentNetEquity`), disables `stop_loss`, holds `tradeCount === 1` (`Cohort Strat Gross === Cohort Asset Return`), and marks 3×3 parameter sensitivity explicitly `N/A — Buy & Hold Benchmark`.
 32. **32-Byte Ed25519 Base58 & Spoof Hardening:** `isValidBase58` decodes exact big-endian bytes requiring `leadingZeros + valueBytes === 32` (blocking 24-byte strings); `STABLE_MINTS` includes `EURC` & `USDG`; `isPhantomAirdropMark` enforces `rawValueUsd / poolReserveUsd > 2.5` quarantine on `< $100` daily volume.
 33. **Boudt analytical `mES`, 6 Strategies & 90d Basket Cutoff:** `statistics.ts` prevents `cfModifiedCvar99Pct === cfModifiedVar95Pct` collapse; `engine.ts` adds `rsi_reversion`, `donchian_breakout`, `buy_and_hold` + Next-Bar VWAP proxy; `basket.ts` cuts trailing daily cohorts at `90` days; `validation.ts` attaches genuine `oosRes.tradeCount`.
@@ -111,10 +111,10 @@ Every invariant below is strictly enforced in `src/domain/*.test.ts`:
 
 ---
 
-## 4. API Surface (`v10.2` Additive Endpoints)
+## 4. API Surface (`v11.0` Additive Endpoints)
 
-All `v7.0`–`v10.1` endpoints preserve backward-compatible JSON schemas while adding `v10.2` resilience and shared `lp:report:v1:` `/api/lp` <-> `/api/brief` caching:
-- `GET /api/health`: exposes `{ version: '10.2.0', commitSha, cacheBackend, upstashConfigured }` with positive-only `30s` TTL cache (`no-store` on `503`).
+All `v7.0`–`v10.2` endpoints preserve backward-compatible JSON schemas while adding `v11.0` resilience, pair-ratio LP volatility, `15m`/`4h` backtest horizons, and shared `lp:report:v1:` `/api/lp` <-> `/api/brief` caching:
+- `GET /api/health`: exposes `{ version: '11.0.0', commitSha, cacheBackend, upstashConfigured }` with positive-only `30s` TTL cache (`no-store` on `503`).
 - `GET /.well-known/actions.json` & `GET /actions.json`: CORS-enabled Solana Actions v2 rules.
 - `GET /api/backtest?mode=basket`: appends `{ cohortMeta: { activeCandidateCount, deadCandidateCount, skippedShortHistoryPools } }`.
 - `GET /api/wallet`: appends `drawdownVsExitUsd` and `drawdownVsExitPct` on `stressScenarios`.

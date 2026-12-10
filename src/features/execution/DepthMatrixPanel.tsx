@@ -25,7 +25,7 @@ export function DepthMatrixPanel({
   onSelectRow: (mint: string, poolAddress: string) => void;
 }) {
   return (
-    <div data-tour="execution-matrix" className="rounded-xl border border-tq-border bg-tq-surface p-4">
+    <div data-tour="execution-matrix" className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
@@ -90,27 +90,39 @@ export function DepthMatrixPanel({
                   <td className="py-2 pr-3 text-right text-slate-200">{fmtPrice(r.referencePriceUsd)}</td>
                   <td
                     className={`py-2 pr-3 text-right font-semibold ${
-                      r.singleClipImpactBps <= 15
-                        ? 'text-emerald-400'
-                        : r.singleClipImpactBps <= 75
-                          ? 'text-amber-400'
-                          : 'text-rose-400'
+                      r.singleClipImpactBps === null || r.status === 'UNROUTABLE'
+                        ? 'text-rose-400'
+                        : r.singleClipImpactBps >= 5_000
+                          ? 'text-rose-400'
+                          : r.singleClipImpactBps < 25
+                            ? 'text-emerald-400'
+                            : r.singleClipImpactBps < 75
+                              ? 'text-amber-400'
+                              : 'text-rose-400'
                     }`}
                   >
-                    {fmtNum(r.singleClipImpactBps, 1)} bps
+                    {r.singleClipImpactBps === null || r.status === 'UNROUTABLE'
+                      ? 'UNROUTABLE'
+                      : `${fmtNum(r.singleClipImpactBps, 1)} bps`}
                   </td>
                   <td className="py-2 pr-3 text-right text-cyan-300">
-                    {r.optimalSlices}× ({fmtNum(r.optimalTwapImpactBps, 1)} bps)
+                    {r.optimalTwapImpactBps === null
+                      ? 'UNROUTABLE'
+                      : `${r.optimalSlices}× (${fmtNum(r.optimalTwapImpactBps, 1)} bps)`}
                   </td>
                   <td className="py-2 pr-3 text-right text-emerald-400">
-                    {r.savingsUsd > 0.05 ? fmtUsd(r.savingsUsd) : '$0.00'}
+                    {r.singleClipImpactBps === null
+                      ? '—'
+                      : r.savingsUsd > 0.05
+                        ? fmtUsd(r.savingsUsd)
+                        : '$0.00'}
                   </td>
                   <td className="py-2 pr-3 text-right whitespace-nowrap text-amber-300">
                     {r.almgrenDrift90Usd > 0.05 ? `±${fmtUsd(r.almgrenDrift90Usd)}` : '$0.00'}
                   </td>
                   <td className="py-2 text-right font-sans">
                     <span
-                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                      className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                         r.fillabilityTier === 'INSTITUTIONAL_DEEP'
                           ? 'bg-emerald-500/15 text-emerald-300'
                           : r.fillabilityTier === 'MODERATE_TWAP'
@@ -118,11 +130,15 @@ export function DepthMatrixPanel({
                             : 'bg-rose-500/20 text-rose-300'
                       }`}
                     >
-                      {r.fillabilityTier === 'INSTITUTIONAL_DEEP'
-                        ? `DEEP ${direction.toUpperCase()}`
-                        : r.fillabilityTier === 'MODERATE_TWAP'
-                          ? 'TWAP REQ'
-                          : 'THIN TAIL'}
+                      {r.fillabilityTier === 'UNROUTABLE'
+                        ? 'UNROUTABLE'
+                        : r.fillabilityTier === 'LIQUIDITY_EXHAUSTED'
+                          ? 'LIQUIDITY EXHAUSTED (>50% impact)'
+                          : r.fillabilityTier === 'INSTITUTIONAL_DEEP'
+                            ? `DEEP ${direction.toUpperCase()}`
+                            : r.fillabilityTier === 'MODERATE_TWAP'
+                              ? 'TWAP REQ'
+                              : 'THIN TAIL'}
                     </span>
                   </td>
                 </tr>

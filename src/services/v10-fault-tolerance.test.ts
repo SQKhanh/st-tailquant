@@ -191,7 +191,7 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
 
     const degraded = await getSystemHealthReport();
     expect(degraded.ok).toBe(false);
-    expect(degraded.version).toBe('10.2.0');
+    expect(degraded.version).toBe('11.0.0');
 
     mocks.pingCoinGecko.mockResolvedValueOnce({ ok: true, tier: 'pro', status: 200 });
     const recovered = await getSystemHealthReport();
@@ -217,5 +217,47 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
     expect(second.evaluations[0].effectiveRangeFeeAprPct).toBe(
       first.evaluations[0].effectiveRangeFeeAprPct
     );
+  });
+
+  it('v11.0: requests token pair-ratio OHLCV in LP service, syncs Native+WSOL SOL balance & isExecutableAccount in wallet service', async () => {
+    const canon = makePool(PRESET_POOLS[0].address, { reserveUsd: 14_000_000, volume24hUsd: 25_000_000 });
+    mocks.getTokenPools.mockResolvedValue(wrap([canon]));
+    mocks.getPoolDetails.mockResolvedValue(wrap(canon));
+    mocks.getPoolOhlcv.mockResolvedValue(wrap(makeBars(72)));
+    mocks.getTokenTopHolders.mockResolvedValue(wrap({ top10Pct: 50, top1Pct: 20, holderCount: 50 }));
+    mocks.getDerivativesTickers.mockResolvedValue(wrap([]));
+
+    await runLpService({ mint: SOL_MINT, capital: 15_000, lower: 0.75, upper: 1.3 });
+    expect(mocks.getPoolOhlcv).toHaveBeenCalledWith(
+      PRESET_POOLS[0].address,
+      'hour',
+      1,
+      168,
+      undefined,
+      'token'
+    );
+
+    mocks.fetchWalletRawHoldings.mockResolvedValueOnce({
+      solBalance: 12.5,
+      isExecutableAccount: true,
+      accounts: [
+        {
+          account: {
+            data: { parsed: { info: { mint: SOL_MINT, tokenAmount: { uiAmount: 7.5, decimals: 9 } } } },
+          },
+        },
+      ],
+    });
+    mocks.getWalletAnalystBalances.mockResolvedValueOnce(wrap({ totalValueUsd: 1200, balances: [] }));
+    mocks.getWalletAnalystPnl.mockResolvedValueOnce(wrap(null));
+    mocks.getFreshSolSpotUsd.mockResolvedValueOnce(wrap({ priceUsd: 60 }));
+    mocks.getPoolDetails.mockResolvedValueOnce(wrap(canon));
+    mocks.getBatchSolanaTokenPrices.mockResolvedValueOnce({ [SOL_MINT]: { priceUsd: 60, volume24hUsd: 1_000_000 } });
+    mocks.getTokenMetadataBatch.mockResolvedValueOnce({});
+    mocks.getBatchMintAuthorities.mockResolvedValueOnce({});
+
+    const walletRes = await runWalletAuditService('11111111111111111111111111111111');
+    expect(walletRes.report.solBalance).toBeCloseTo(20.0, 4);
+    expect(walletRes.report.isExecutableAccount).toBe(true);
   });
 });
