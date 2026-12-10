@@ -18,8 +18,7 @@ export async function GET(req: Request) {
           orderUsd: searchParams.get('orderUsd'),
           direction: searchParams.get('direction'),
         },
-        telemetry,
-        req.signal
+        telemetry
       );
       return { body, headers: buildPublicCacheHeaders(30, 180) };
     },

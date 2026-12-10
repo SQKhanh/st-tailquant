@@ -191,11 +191,31 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
 
     const degraded = await getSystemHealthReport();
     expect(degraded.ok).toBe(false);
-    expect(degraded.version).toBe('10.1.0');
+    expect(degraded.version).toBe('10.2.0');
 
     mocks.pingCoinGecko.mockResolvedValueOnce({ ok: true, tier: 'pro', status: 200 });
     const recovered = await getSystemHealthReport();
     expect(recovered.ok).toBe(true);
     expect(recovered.cached).toBe(false);
+  });
+
+  it('v10.2: shares unified lp:report:v1 TTL cache between /api/lp and /api/brief', async () => {
+    const canon = makePool(PRESET_POOLS[0].address, { reserveUsd: 14_000_000, volume24hUsd: 25_000_000 });
+    mocks.getTokenPools.mockResolvedValue(wrap([canon]));
+    mocks.getPoolDetails.mockResolvedValue(wrap(canon));
+    mocks.getPoolOhlcv.mockResolvedValue(wrap(makeBars(72)));
+    mocks.getTokenTopHolders.mockResolvedValue(wrap({ top10Pct: 59, top1Pct: 30, holderCount: 100 }));
+    mocks.getDerivativesTickers.mockResolvedValue(wrap([]));
+
+    const first = await runLpService({ mint: SOL_MINT, capital: 10_000, lower: 0.8, upper: 1.25 });
+    const callsAfterFirst = mocks.getPoolOhlcv.mock.calls.length;
+    const second = await runLpService({ mint: SOL_MINT, capital: 10_000, lower: 0.8, upper: 1.25 });
+    const callsAfterSecond = mocks.getPoolOhlcv.mock.calls.length;
+
+    expect(second.cached).toBe(true);
+    expect(callsAfterSecond).toBe(callsAfterFirst);
+    expect(second.evaluations[0].effectiveRangeFeeAprPct).toBe(
+      first.evaluations[0].effectiveRangeFeeAprPct
+    );
   });
 });

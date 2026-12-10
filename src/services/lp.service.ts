@@ -1,3 +1,4 @@
+import { withTtlCache } from '@/adapters/cache';
 import {
   getDerivativesTickers,
   getPoolDetails,
@@ -252,51 +253,58 @@ export async function runLpService(
   }
 
   const targetMint = rawMint || PRESET_POOLS[0].baseMint;
-  const canonicalPoolAddr = PRESET_TOKENS.find((t) => t.mint === targetMint)?.defaultPool;
-  const [poolsRes, canonicalPoolRes] = await Promise.all([
-    getTokenPools(targetMint, signal),
-    canonicalPoolAddr ? getPoolDetails(canonicalPoolAddr, signal).catch(() => null) : Promise.resolve(null),
-  ]);
-  telemetry?.recordCacheState(poolsRes);
-
-  const combinedRaw = canonicalPoolRes?.data
-    ? [canonicalPoolRes.data, ...poolsRes.data.filter((p) => p.address !== canonicalPoolRes.data.address)]
-    : poolsRes.data;
-  const validPools = selectCanonicalPoolsForMint(targetMint, combinedRaw, 8);
-  if (validPools.length === 0) {
-    throw new ServiceHttpError(404, 'No active clean liquidity pools found for this Solana mint');
-  }
-
-  let chosenLead = validPools[0];
-  let ohlcvRes = await getPoolOhlcv(chosenLead.address, 'hour', 1, 168, signal);
-  if (ohlcvRes.data.length < 24 && validPools.length > 1) {
-    for (const candidate of validPools.slice(1, 3)) {
-      const nextOhlcv = await getPoolOhlcv(candidate.address, 'hour', 1, 168, signal).catch(() => null);
-      if (nextOhlcv && nextOhlcv.data.length >= 24) {
-        chosenLead = candidate;
-        ohlcvRes = nextOhlcv;
-        break;
+  const cacheKey = `lp:report:v1:${targetMint}:${lowerRatio.toFixed(4)}:${upperRatio.toFixed(4)}:${capitalUsd}:${horizonDays}`;
+  const cachedPayload = await withTtlCache(cacheKey, 30_000, async () => {
+    const canonicalPoolAddr = PRESET_TOKENS.find((t) => t.mint === targetMint)?.defaultPool;
+    const [poolsRes, canonicalPoolRes] = await Promise.all([
+      getTokenPools(targetMint),
+      canonicalPoolAddr ? getPoolDetails(canonicalPoolAddr).catch(() => null) : Promise.resolve(null),
+    ]);
+    const combinedRaw = canonicalPoolRes?.data
+      ? [canonicalPoolRes.data, ...poolsRes.data.filter((p) => p.address !== canonicalPoolRes.data.address)]
+      : poolsRes.data;
+    const validPools = selectCanonicalPoolsForMint(targetMint, combinedRaw, 8);
+    if (validPools.length === 0) {
+      throw new ServiceHttpError(404, 'No active clean liquidity pools found for this Solana mint');
+    }
+    let chosenLead = validPools[0];
+    let ohlcvRes = await getPoolOhlcv(chosenLead.address, 'hour', 1, 168);
+    if (ohlcvRes.data.length < 24 && validPools.length > 1) {
+      for (const candidate of validPools.slice(1, 3)) {
+        const nextOhlcv = await getPoolOhlcv(candidate.address, 'hour', 1, 168).catch(() => null);
+        if (nextOhlcv && nextOhlcv.data.length >= 24) {
+          chosenLead = candidate;
+          ohlcvRes = nextOhlcv;
+          break;
+        }
       }
     }
-  }
-  const orderedPools = [chosenLead, ...validPools.filter((p) => p.address !== chosenLead.address)];
-  const holdersRes = await getTokenTopHolders(targetMint).catch(() => null);
-  telemetry?.recordCacheState(ohlcvRes);
-
-  return finalizeLpPayload({
-    mint: targetMint,
-    poolAddress: chosenLead.address,
-    pools: orderedPools,
-    leadPool: chosenLead,
-    ohlcvBars: ohlcvRes.data,
-    holders: holdersRes?.data ?? null,
-    capitalUsd,
-    horizonDays,
-    lowerRatio,
-    upperRatio,
-    cached: poolsRes.cached && ohlcvRes.cached,
-    stale: poolsRes.stale || ohlcvRes.stale,
-    fetchedAt: Math.min(poolsRes.fetchedAt, ohlcvRes.fetchedAt),
-    ageSeconds: Math.max(poolsRes.ageSeconds, ohlcvRes.ageSeconds),
+    const orderedPools = [chosenLead, ...validPools.filter((p) => p.address !== chosenLead.address)];
+    const holdersRes = await getTokenTopHolders(targetMint).catch(() => null);
+    return finalizeLpPayload({
+      mint: targetMint,
+      poolAddress: chosenLead.address,
+      pools: orderedPools,
+      leadPool: chosenLead,
+      ohlcvBars: ohlcvRes.data,
+      holders: holdersRes?.data ?? null,
+      capitalUsd,
+      horizonDays,
+      lowerRatio,
+      upperRatio,
+      cached: poolsRes.cached && ohlcvRes.cached,
+      stale: poolsRes.stale || ohlcvRes.stale,
+      fetchedAt: Math.min(poolsRes.fetchedAt, ohlcvRes.fetchedAt),
+      ageSeconds: Math.max(poolsRes.ageSeconds, ohlcvRes.ageSeconds),
+    });
   });
+
+  telemetry?.recordCacheState(cachedPayload);
+  return {
+    ...cachedPayload.data,
+    cached: cachedPayload.cached || cachedPayload.data.cached,
+    stale: cachedPayload.stale || cachedPayload.data.stale,
+    fetchedAt: cachedPayload.fetchedAt,
+    ageSeconds: cachedPayload.ageSeconds,
+  };
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useSyncExternalStore } from 'react';
-import { Sun } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { getThemeControlAttrs, type ThemeMode } from '@/domain/shared/theme';
 
 export type { ThemeMode };
@@ -67,7 +67,11 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
           : 'border-tq-border bg-tq-surface text-tq-ink hover:border-cyan-500/50'
       } ${className}`}
     >
-      <Sun className={`h-3.5 w-3.5 ${attrs.ariaPressed ? 'text-amber-600' : 'text-amber-400'}`} />
+      {attrs.ariaPressed ? (
+        <Moon className="h-3.5 w-3.5 text-cyan-600" />
+      ) : (
+        <Sun className="h-3.5 w-3.5 text-amber-400" />
+      )}
       <span>{attrs.visibleLabel}</span>
     </button>
   );

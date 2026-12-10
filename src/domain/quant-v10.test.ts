@@ -444,4 +444,46 @@ describe('TailQuant v10.0 Quantitative, Stress & Security Invariants', () => {
     expect(fmtNegPct(-0.002, 2)).toBe('0.00%');
     expect(fmtNegPct(-0.04, 1)).toBe('0.0%');
   });
+
+  it('v10.2: uncapped Buy & Hold full-capital benchmark matches dead-pool -100% return and marks Sensitivity N/A', () => {
+    const start = 1_780_000_000;
+    const deadBars: OhlcvBar[] = [1.0, 0.4, 0.05, 0.000001].map((close, idx, arr) => ({
+      timestamp: start + idx * 3600,
+      open: idx === 0 ? 1.0 : arr[idx - 1],
+      high: Math.max(close, idx === 0 ? 1.0 : arr[idx - 1]),
+      low: Math.min(close, idx === 0 ? 1.0 : arr[idx - 1]),
+      close,
+      volume: 100,
+    }));
+
+    const deadBuyHold = runBacktest('0xy-dead-pool', '0xy/USDC', deadBars, {
+      strategy: 'buy_and_hold',
+      capitalUsd: 1_000,
+      positionPct: 50,
+      feeBps: 25,
+      stopLossPct: 8,
+      poolReserveUsd: 7.74,
+      executionTiming: 'close',
+    });
+
+    expect(deadBuyHold.tradeCount).toBe(1);
+    expect(deadBuyHold.trades[0].sizeUsd).toBe(1_000);
+    expect(deadBuyHold.grossReturnPct).toBeCloseTo(deadBuyHold.underlyingReturnPct, 4);
+    expect(deadBuyHold.grossReturnPct).toBeCloseTo(-100, 3);
+
+    const gridNa = runParameterSensitivityGrid('sol-pool', 'SOL/USDC', makeSeries(60), {
+      strategy: 'buy_and_hold',
+      capitalUsd: 10_000,
+      positionPct: 50,
+      feeBps: 25,
+      stopLossPct: 8,
+      poolReserveUsd: 500_000,
+      executionTiming: 'close',
+    });
+
+    expect(gridNa.notApplicable).toBe(true);
+    expect(gridNa.cells).toHaveLength(0);
+    expect(gridNa.fragilityStatus).toBe('N_A');
+    expect(gridNa.notApplicableReason).toContain('Buy & Hold Benchmark');
+  });
 });

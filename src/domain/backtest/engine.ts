@@ -146,7 +146,9 @@ export function runBacktest(
 
   const createOpenTrade = (idx: number, fillPrice: number) => {
     const currentNetEquity = Math.max(10, initialCapital + realizedNetPnl);
-    const sizeUsd = Math.min(currentNetEquity * positionFrac, Math.max(50, params.poolReserveUsd * 0.1));
+    const sizeUsd = isBuyAndHold
+      ? currentNetEquity
+      : Math.min(currentNetEquity * positionFrac, Math.max(50, params.poolReserveUsd * 0.1));
     const entrySlipBps = computeDynamicSlippageBps(
       sizeUsd,
       params.poolReserveUsd,

@@ -69,6 +69,15 @@
 
 | Item | Root Fix Delivered | Verification Gate |
 |---|---|---|
-| **Buy & Hold + LP Carry Reactivity + Default Parity** | Forced `100%` allocation + zero stop-loss (`tradeCount === 1`) for `buy_and_hold`; unified `DEFAULT_LP_RANGE = [-20%, +25%]` between Tab 2 & `/brief`; live client `useMemo` `computeHedgedCarrySummary` updating `σ*` & Delta-Hedged APR instantaneously (including `0%` out-of-range fee carry). | ✅ `quant-v10.test.ts` (`72/72`) + Playwright live Tab 2 toggle & `/api/brief` parity |
+| **Buy & Hold + LP Carry Reactivity + Default Parity** | Forced `100%` allocation + zero stop-loss (`tradeCount === 1`) for `buy_and_hold`; unified `DEFAULT_LP_RANGE = [-20%, +25%]` between Tab 2 & `/brief`; live client `useMemo` `computeHedgedCarrySummary` updating `σ*` & Delta-Hedged APR instantaneously (including `0%` out-of-range fee carry). | ✅ `quant-v10.test.ts` + Playwright live Tab 2 toggle & `/api/brief` parity |
 | **Strict CSP (`nonce`+`sha256`), Protected Rate Limit & Health `503` Fix** | Added `src/middleware.ts` + `src/domain/shared/csp.ts` removing `'unsafe-inline'` from `script-src`; route-namespaced `MemoryRateLimiter` protecting blocked IPs under 2,050-IP floods + `X-RateLimit-Reset`; `{ shouldCache: r => r.ok }` & `no-store` on `/api/health` (`TQ-V10-01`). | ✅ `cache.test.ts`, `v10-fault-tolerance.test.ts`, `routes-v10.test.ts`, `red_team_api.mjs` |
 | **Race Cancellations, `-$0.00` Ban, `44px` Sliders & Tab 1 State** | `AbortController` + monotonic sequence ID on `handleSearch` & `BlinkQuoteSimulator`; `fmtNegUsd`/`fmtNegPct` eliminating `-$0.00`/`-0.0%`; `h-11 min-h-[44px]` mobile range sliders; preserved mounted Tab 1 state while keeping `/api/correlation` strictly lazy. | ✅ Playwright Mobile `390×844` + Desktop Dark/Light (`0` CSP violations, `0` controls `<44px`) |
+
+---
+
+## `TailQuant v10.2` — Benchmark Parity, Shared LP Cache & UX Polish (`93.5 -> >= 96/100`)
+
+| Item | Root Fix Delivered | Verification Gate |
+|---|---|---|
+| **`[MAJOR #1]` Uncapped Buy & Hold + N/A Sensitivity** | Bypassed `poolReserveUsd * 0.1` cap in `createOpenTrade` when `isBuyAndHold === true` so `Cohort Strat Gross === Cohort Asset Return` down to `0.01pp` even on `$7.74` TVL dead pools; marked Single Pool `buy_and_hold` 3×3 Sensitivity explicitly `N/A · BENCHMARK` instead of 9 identical cells. | ✅ `quant-v10.test.ts` (`74/74`) + Live Cohort B&H & Playwright `N/A` card |
+| **`[MINOR #1..3]` Shared `lp:report:v1`, ThemeLabel & Search Cancel** | Wrapped `runLpService` (`targetMint`) in `withTtlCache` (`lp:report:v1:...`, `30s` TTL) guaranteeing bit-identical `/api/lp` & `/api/brief`; updated `ThemeToggle` visible label to target theme (`Light`/`Dark`); unlocked `CohortControls` Load button for live `AbortController` mid-flight cancellation. | ✅ `v10-fault-tolerance.test.ts`, `quant-v9.test.ts`, `npm run check:arch`, `red_team_api.mjs`, `browser_audit.mjs` |

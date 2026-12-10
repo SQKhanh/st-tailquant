@@ -138,13 +138,15 @@ export interface SensitivityCell {
 
 export interface ParameterSensitivitySummary {
   strategy: BacktestStrategyId;
+  notApplicable?: boolean;
+  notApplicableReason?: string;
   gridAxisLabel: string;
   cells: SensitivityCell[];
   positiveOosCount: number;
   medianOosReturnPct: number;
   medianOosSharpe: number;
   stabilityScorePct: number;
-  fragilityStatus: 'ROBUST' | 'MODERATE' | 'FRAGILE' | 'UNPROFITABLE';
+  fragilityStatus: 'ROBUST' | 'MODERATE' | 'FRAGILE' | 'UNPROFITABLE' | 'N_A';
 }
 
 export interface BasketPoolRun {

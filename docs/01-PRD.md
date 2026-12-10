@@ -1,7 +1,7 @@
-# 01 — Product Requirements Document (`TailQuant v10.1`)
+# 01 — Product Requirements Document (`TailQuant v10.2`)
 
-> **Document Status:** Final Judge #5 & Red-Team #3 Remediation Spec (`v10.0 -> v10.1`)  
-> **Target Bar:** Eliminate all remaining Judge #5 (`81.0/100 -> >= 95/100`) & Red-Team #3 findings: 100%-allocated unstopped `Buy & Hold`, live reactive client `computeHedgedCarrySummary` (0% out-of-range fees), single `DEFAULT_LP_RANGE` parity between Tab 2 & `/brief`, Strict Nonce + SHA-256 CSP (`0` `'unsafe-inline'` in `script-src`), route-namespaced protected `MemoryRateLimiter` + `X-RateLimit-Reset`, zero negative `503` cache on `/api/health`, search/Blink `AbortController` race fixes, `0` `-$0.00` displays, `44px` mobile range sliders, and Tab 1 state preservation across tab navigation.
+> **Document Status:** Final Red-Team #4 Benchmark Parity, Cache & UX Closure (`v10.1 -> v10.2`)  
+> **Target Bar:** Eliminate all remaining `[MAJOR #1]` + `[MINOR #1..3]` findings: uncapped 100%-capital `Buy & Hold` tracking even on dead `$7.74` TVL pools (`Cohort Strat Gross === Cohort Asset Return` + explicit `N/A — Buy & Hold Benchmark` sensitivity card), shared `lp:report:v1:` cache aligning `/api/lp` & `/api/brief` 100%, `ThemeToggle` target-mode label (`"Light"` / `"Dark"`), and `AbortController`-cancellable non-blocking pool search (`v10.1` security/parity preserved).
 > **Root Lens:** *"The numbers must be right and the risk visible. You don't need to show profits. Are the numbers right, and is the risk handled?"*
 
 ---

@@ -1,6 +1,6 @@
-# 02 — Quantitative Theory, `v10.1` Econometric Frontier & Monotonic Stress Bounds
+# 02 — Quantitative Theory, `v10.2` Econometric Frontier & Monotonic Stress Bounds
 
-> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v10.1`**, explicitly locking 100%-allocated Buy & Hold benchmark faithfulness, Boudt 2008 analytical Edgeworth `mES`, active-pool CLMM concentration dilution & live client Milionis `σ*` carry, monotonic wallet stress across 150 accounts, and Next-Bar VWAP execution fills.
+> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v10.2`**, explicitly locking uncapped 100%-allocated Buy & Hold benchmark faithfulness across all pool reserve sizes, Boudt 2008 analytical Edgeworth `mES`, active-pool CLMM concentration dilution & live client Milionis `σ*` carry, monotonic wallet stress across 150 accounts, and Next-Bar VWAP execution fills.
 
 ---
 

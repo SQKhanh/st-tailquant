@@ -174,6 +174,21 @@ export function runParameterSensitivityGrid(
   rawBars: OhlcvBar[],
   params: BacktestParams
 ): ParameterSensitivitySummary {
+  if (params.strategy === 'buy_and_hold') {
+    const reason = 'N/A — Buy & Hold Benchmark does not use Stop-Loss or Position-Sizing parameters';
+    return {
+      strategy: 'buy_and_hold',
+      notApplicable: true,
+      notApplicableReason: reason,
+      gridAxisLabel: reason,
+      cells: [],
+      positiveOosCount: 0,
+      medianOosReturnPct: 0,
+      medianOosSharpe: 0,
+      stabilityScorePct: 0,
+      fragilityStatus: 'N_A',
+    };
+  }
   const bars = sortAndCleanOhlcv(rawBars);
   const splitIdx = bars.length >= 30 ? Math.floor(bars.length * 0.6) : 0;
   const oosBars = bars.slice(splitIdx);

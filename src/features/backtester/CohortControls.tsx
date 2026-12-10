@@ -130,7 +130,6 @@ export function CohortControls(p: CohortControlsProps) {
             />
             <button
               type="submit"
-              disabled={p.searching}
               className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-elevated px-3 py-1.5 text-xs text-cyan-300 hover:border-cyan-500/50 sm:min-h-0"
             >
               <Search className="h-3.5 w-3.5" />

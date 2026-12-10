@@ -129,8 +129,7 @@ async function fetchBenchmarkAsset(
 
 export async function runExecutionMatrixService(
   input: MatrixQueryInput,
-  telemetry?: TelemetryContext,
-  signal?: AbortSignal
+  telemetry?: TelemetryContext
 ): Promise<MatrixServiceResult> {
   const rawSize = input.sizeUsd ?? input.orderUsd;
   if (rawSize !== undefined && rawSize !== null && rawSize !== '') {
@@ -173,7 +172,6 @@ export async function runExecutionMatrixService(
       const wave2 = await Promise.all(
         targets.slice(3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd))
       );
-      if (signal?.aborted) throw new Error('Request aborted by client');
       return buildExecutionDepthMatrix([...wave1, ...wave2], orderUsd, direction);
     }
   );

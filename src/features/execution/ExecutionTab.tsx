@@ -164,13 +164,23 @@ export function ExecutionTab({
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       void loadExecution(ctrl.signal);
+    }, 60);
+    return () => {
+      ctrl.abort();
+      clearTimeout(t);
+    };
+  }, [loadExecution]);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
       void loadMatrix(ctrl.signal);
     }, 60);
     return () => {
       ctrl.abort();
       clearTimeout(t);
     };
-  }, [loadExecution, loadMatrix]);
+  }, [loadMatrix]);
 
   const tierMax = data?.curve?.find((p) => p.orderUsd === orderUsd) || data?.curve?.[data.curve.length - 1];
 

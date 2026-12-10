@@ -180,7 +180,7 @@ describe('TailQuant v9.1 Audit Remediation Invariants (26–30)', () => {
 
     const lightState = getThemeControlAttrs('light');
     expect(lightState.ariaPressed).toBe(true);
-    expect(lightState.visibleLabel).toBe('Light');
+    expect(lightState.visibleLabel).toBe('Dark');
     expect(lightState.nextTheme).toBe('dark');
   });
 
