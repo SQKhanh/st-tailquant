@@ -88,9 +88,10 @@ export function BacktesterTab({
         loading={s.loading}
         onSearch={() => void s.handleSearch()}
         onAddCustomPool={s.addCustomCohortPool}
-        onRun={() => void s.runFetch()}
+        onRun={() => void s.runFetch(undefined, true)}
         onExportCsv={s.handleExportCsv}
         onExportJson={s.handleExportJson}
+        onExportBundle={s.handleExportBundle}
         isActive={isActive}
         permalinkState={{
           tab: 'backtester',

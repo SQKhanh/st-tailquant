@@ -1,6 +1,6 @@
 import {
   getBatchSolanaTokenPrices,
-  getDerivativesTickers,
+  getExpandedPerpDerivativesTickers,
   getFreshSolSpotUsd,
   getPoolDetails,
   getPoolOhlcv,
@@ -136,7 +136,11 @@ export async function runExecutionService(
         () => ({} as Record<string, { priceUsd: number }>)
       ),
       getFreshSolSpotUsd().catch(() => null),
-      includeDerivatives ? getDerivativesTickers().catch(() => null) : Promise.resolve(null),
+      includeDerivatives
+        ? getExpandedPerpDerivativesTickers(signal)
+            .then((data) => ({ data }))
+            .catch(() => null)
+        : Promise.resolve(null),
       includeRwa ? getTokenizedStocksBoard().catch(() => null) : Promise.resolve(null),
     ]);
 

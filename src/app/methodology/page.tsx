@@ -87,7 +87,7 @@ export default function MethodologyPage() {
             <BookOpen className="h-6 w-6 shrink-0 text-cyan-400" />
             <div className="min-w-0">
               <h1 className="break-words text-lg font-bold text-white sm:text-xl">
-                TailQuant v12.0 — Mathematical Methodology &amp; Verification
+                TailQuant v12.1 — Mathematical Methodology &amp; Verification
               </h1>
               <p className="text-xs text-slate-400">
                 Full formula transparency, non-custodial security controls &amp; explicit model boundaries
@@ -183,7 +183,7 @@ export default function MethodologyPage() {
               <BrandAttribution showDisclaimer={true} />
             </div>
             <p className="break-words font-mono-num text-[11px] text-slate-400">
-              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (87 Vitest specs across 14 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
+              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (92 Vitest specs across 15 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
             </p>
           </section>
         </div>

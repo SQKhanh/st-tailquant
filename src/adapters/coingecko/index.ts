@@ -18,6 +18,7 @@ export {
   getTokenizedStocksBoard,
   getTokenTopHolders,
   getDerivativesTickers,
+  getExpandedPerpDerivativesTickers,
   getFreshSolSpotUsd,
 } from './tokens-rwa';
 export {

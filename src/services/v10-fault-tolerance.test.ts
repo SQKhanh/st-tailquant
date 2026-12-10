@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   getTokenPools: vi.fn(),
   getTokenTopHolders: vi.fn(),
   getDerivativesTickers: vi.fn(),
+  getExpandedPerpDerivativesTickers: vi.fn(),
   getTokenOhlcv: vi.fn(),
   getWalletSolanaTrades: vi.fn(),
   auditJupiterSlippageCurve: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock('@/adapters/coingecko', () => ({
   getTokenPools: mocks.getTokenPools,
   getTokenTopHolders: mocks.getTokenTopHolders,
   getDerivativesTickers: mocks.getDerivativesTickers,
+  getExpandedPerpDerivativesTickers: mocks.getExpandedPerpDerivativesTickers,
   getTokenOhlcv: mocks.getTokenOhlcv,
   getWalletSolanaTrades: mocks.getWalletSolanaTrades,
   pingCoinGecko: mocks.pingCoinGecko,
@@ -61,6 +63,7 @@ vi.mock('@/adapters/jupiter', () => ({
 }));
 
 import { buildBlinkPostPayload, resolvePublicActionOrigin } from './blink.service';
+import { runCashAndCarryService } from './carry.service';
 import { runCorrelationService } from './correlation.service';
 import { getSystemHealthReport } from './health.service';
 import { runLpService, selectCanonicalPoolsForMint } from './lp.service';
@@ -68,6 +71,7 @@ import { resolveMatrixPoolDepth, runExecutionMatrixService } from './matrix.serv
 import { ServiceHttpError } from './telemetry';
 import { runWalletAuditService } from './wallet-audit.service';
 import { runWalletForensicsService } from './wallet-forensics.service';
+import { runWalletRollupService } from './wallet-rollup.service';
 
 function wrap<T>(data: T) {
   return { data, cached: false, stale: false, fetchedAt: Date.now(), ageSeconds: 0 };
@@ -199,7 +203,7 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
 
     const degraded = await getSystemHealthReport();
     expect(degraded.ok).toBe(false);
-    expect(degraded.version).toBe('12.0.0');
+    expect(degraded.version).toBe('12.1.0');
 
     mocks.pingCoinGecko.mockResolvedValueOnce({ ok: true, tier: 'pro', status: 200 });
     const recovered = await getSystemHealthReport();
@@ -337,4 +341,71 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
     expect(slowRes.report.hasNoSwaps).toBe(false);
     expect(slowRes.report.totalRealizedVolumeUsd).toBe(1000);
   }, 15_000);
+
+  it('v12.1: runCashAndCarryService & runWalletRollupService enforce input bounds, UNROUTABLE quarantine & mint-level dedup', async () => {
+    await expect(runCashAndCarryService({ sizeUsd: 50 })).rejects.toThrow(ServiceHttpError);
+    await expect(runWalletRollupService(['invalid-addr'])).rejects.toThrow(ServiceHttpError);
+
+    mocks.getBatchSolanaTokenPrices.mockResolvedValueOnce({
+      [SOL_MINT]: { priceUsd: 60 },
+      cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij: { priceUsd: 48000 },
+    });
+    mocks.getFreshSolSpotUsd.mockResolvedValueOnce(wrap({ priceUsd: 60, source: 'cg', updatedAtMs: Date.now() }));
+    mocks.getExpandedPerpDerivativesTickers.mockResolvedValueOnce([
+      {
+        market: 'Binance (Futures)',
+        symbol: 'SOLUSDT',
+        contract_type: 'perpetual',
+        price: '60',
+        index: 60,
+        funding_rate: 0.02, // +21.9% ann
+        open_interest: 150_000_000,
+      },
+      {
+        market: 'Binance (Futures)',
+        symbol: 'BTCUSDT',
+        contract_type: 'perpetual',
+        price: '48000',
+        index: 48000,
+        funding_rate: -0.004,
+        open_interest: 500_000_000,
+      },
+    ]);
+    mocks.fetchJupiterQuote.mockImplementation(async (inMint: string, outMint: string) => {
+      if (inMint === SOL_MINT || outMint === SOL_MINT) {
+        return inMint === USDC_MINT
+          ? { outAmount: String(Math.round((25_000 / 60.05) * 1e9)), routePlan: [{ swapInfo: { label: 'Orca' } }] }
+          : { outAmount: String(Math.round(24_970 * 1e6)), routePlan: [{ swapInfo: { label: 'Orca' } }] };
+      }
+      throw new Error('Route exhausted');
+    });
+
+    const carryRes = await runCashAndCarryService({ sizeUsd: 25_000, perpTakerBps: 10 });
+    expect(carryRes.scan.bestCarrySymbol).toBe('SOL');
+    const solRow = carryRes.scan.rows.find((r) => r.symbol === 'SOL');
+    expect(solRow?.status).toBe('POSITIVE_CARRY');
+    expect(solRow?.breakEvenHoldingDays).toBeGreaterThan(0);
+    const btcRow = carryRes.scan.rows.find((r) => r.symbol === 'cbBTC');
+    expect(btcRow?.status).toBe('UNROUTABLE');
+
+    // Wallet rollup dedups identical addresses & rejects past 3
+    mocks.fetchWalletRawHoldings.mockResolvedValue({
+      solBalance: 10,
+      isExecutableAccount: false,
+      accounts: [],
+    });
+    mocks.getWalletAnalystBalances.mockResolvedValue(wrap({ totalValueUsd: 0, balances: [] }));
+    mocks.getFreshSolSpotUsd.mockResolvedValue(wrap({ priceUsd: 60, source: 'cg', updatedAtMs: Date.now() }));
+    mocks.getBatchSolanaTokenPrices.mockResolvedValue({ [SOL_MINT]: { priceUsd: 60 } });
+    mocks.getTokenMetadataBatch.mockResolvedValue({});
+    mocks.getBatchMintAuthorities.mockResolvedValue({});
+    mocks.getWalletAnalystPnl.mockResolvedValue(wrap({ totalRealizedPnlUsd: 0, totalUnrealizedPnlUsd: 0, totalTokensTraded: 0, tokenStats: [] }));
+
+    const wA = 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg';
+    const wB = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4';
+    const rollup = await runWalletRollupService([wA, wA, wB]);
+    expect(rollup.walletCount).toBe(2);
+    expect(rollup.consolidatedReport.solBalance).toBeCloseTo(20, 4);
+    expect(rollup.consolidatedReport.totalValueUsd).toBeCloseTo(1200, 1);
+  });
 });

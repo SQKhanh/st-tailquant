@@ -1,4 +1,4 @@
-# 05 — Operations Runbook, CoinGecko Quota Budget & Scaling (`TailQuant v12.0`)
+# 05 — Operations Runbook, CoinGecko Quota Budget & Scaling (`TailQuant v12.1`)
 
 > **Scope:** Operational engineering manual covering local verification, CoinGecko Analyst API credit economics under `v8.0` upgrades, structured telemetry contracts, production failure playbooks, and multi-tier infrastructure evolution.
 
@@ -28,7 +28,7 @@ npm run start
 ### Mandatory Pre-Release Checklist (All Must Pass 100%)
 1. `npm run check:arch`: `eslint` (`max-lines <= 300`, `0` `eslint-disable`), `depcruise src` (`0` violations), `tsc --noEmit` (`0` errors), `vitest run` (`100%` specs pass across all suites).
 2. `npm run build` (`0` errors, all dynamic API routes + static routes + `/.well-known/actions.json` + `/opengraph-image` compiled cleanly).
-3. Live API security & `v11.0` payload check on `http://localhost:3002`: verify `/api/health` includes `{ version: '11.0.0', commitSha, cacheBackend }`, Strict Nonce + SHA-256 `Content-Security-Policy` (no `'unsafe-inline'` in `script-src`) + `X-RateLimit-*` + dynamic `X-RateLimit-Reset` + `Retry-After` headers present, unleveraged spot stays `>= -100%` with `sensitivity.notApplicable === true` on B&H and `0`-trade `dsrVerdict === 'N_A'`, `$5M` `NVDAx` is `UNROUTABLE` & excluded from `bestSymbol`/`worstSymbol`, `JitoSOL/SOL` uses pair-ratio `currency=token` vol `< 15%`, OOR LP zeroes LVR/IL/fees, Tab 2 `/api/lp` & `/api/brief` match bit-for-bit via shared `lp:report:v1:` cache, `503` health responses omit cache, and `/api/correlation` stays lazy-loaded.
+3. Live API security & `v12.1` payload check on `http://localhost:3002`: verify `/api/health` includes `{ version: '12.1.0', commitSha, cacheBackend }`, Strict Nonce + SHA-256 `Content-Security-Policy` + `X-RateLimit-*`, `/api/execution/carry` resolves live Cash-and-Carry rows under `<= 8.8s`, `/api/wallet/rollup` merges `1–3` wallets before HHI under `<= 8.8s`, and `$5M` `NVDAx` remains `UNROUTABLE` & quarantined from matrix dispersion.
 4. Playwright Chromium audit across **BOTH Dark & Light Themes** at Desktop `1440×900`, Tablet `768×1024`, Mobile `390×844` and `320×568`: `consoleErrors === 0`, `pageErrors === 0`, `unexpectedResponses === 0`, `failedRequests === 0`, `scrollWidth <= viewportWidth`, zero controls `< 44px` on `320px`/`390px`/`768px`, and zero-flash `ThemeToggle` hydration.
 5. Secret scan: verify `.gitignore` blocks `.env*` & `*keypair*.json` (`git ls-files "*.env*"` shows only `.env.example`; `0` real `CG-*` keys anywhere in repo history).
 
@@ -49,7 +49,9 @@ npm run start
 | `GET /api/execution/matrix` | `12` (+ `25` staggered Jupiter) | `45s` + `s-maxage=30, swr=120` | **`+0`** |
 | **`GET /api/correlation` (`NEW v8.0`)** | `<= 7` (`30d/90d` daily pool OHLCV for SOL, JUP, BONK, WIF, NVDAx, TSLAx, GOOGLx) | **`180s`–`300s` + `s-maxage=60, swr=240`** | **`<= +7`** only on initial cold hit (and reuses `SOL`/`NVDAx`/`JUP`/`BONK`/`WIF` pool OHLCV already warmed by wallet/execution!) |
 | `GET /api/wallet` | `6–10` | `45s–60s` | **`+0`** |
-| `GET /api/wallet/forensics` (`NEW v12.0`) | `1` trades + `1` `/pools/multi` + `<= 6` OHLCV | `45s` `tq:` Upstash cache (`<= 8.8s` AbortSignal) | Realized shortfall audit without bloating `/api/wallet` NAV scan |
+| `GET /api/wallet/forensics` (`v12.0`) | `1` trades + `1` `/pools/multi` + `<= 6` OHLCV | `45s` `tq:` Upstash cache (`<= 8.8s` AbortSignal) | Realized shortfall audit without bloating `/api/wallet` NAV scan |
+| `GET /api/execution/carry` (`NEW v12.1`) | `1` `/tokens/multi` + `<= 4` perp exchange/global feeds (shared 60s cache) | `45s` `tq:` Upstash cache + `s-maxage=30, swr=120` | Spot+Perp carry arbitrage scanner (`<= 8.8s` AbortSignal) |
+| `GET / POST /api/wallet/rollup` (`NEW v12.1`) | `1–3` parallel `runWalletAuditService` calls | Reuses `wallet:v7:*` cache + `no-store` | Multi-wallet DAO treasury rollup (`<= 8.8s` AbortSignal) |
 | `GET /api/brief` (Unified BFF) | Shares cache cleanly (`~22` cold max total) | `30s` + `s-maxage=30, swr=120` | Reuses overlapping pool/OHLCV/derivatives promises in-flight (`single-flight` deduplication). |
 
 ### Scaling Budget Forecast (`100 / 1,000 / 10,000 DAU`)

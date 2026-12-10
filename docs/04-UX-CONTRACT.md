@@ -1,23 +1,25 @@
-# 04 — Institutional Terminal UX Contract & Dual-Theme Spec (`TailQuant v12.0`)
+# 04 — Institutional Terminal UX Contract & Dual-Theme Spec (`TailQuant v12.1`)
 
 > **Design North Star:** Bloomberg Dark Terminal (Night / Execution Desk, **strict default on first load regardless of OS light mode**) paired with Institutional Research Paper Light Mode — **WCAG 2.1 AA contrast, `<= 115px` Mobile Header with `>= 44px` tap targets everywhere, official SVG Combination Marks (`public/brand/*.svg`), zero silent input clamping, pre-connect `Sign & Send` CTA, and 60s Cross-Desk Handoffs.**
 
 ---
 
-## 1. Information Architecture (`IA v12.0`)
+## 1. Information Architecture (`IA v12.1`)
 
 ```text
-TailQuant Shell (Header: Brand + v12.0 + Compact Status + ThemeToggle + /brief + /methodology · 48/48 6-Viewport Clean)
-├── [Tab 1] DEX Backtester       -> Strategy/Cohort + Permalink Copy + Carry-Forward Timeline + <footer> Gap Proof + DSR/CF-VaR
-├── [Tab 2] LP Planner           -> Strict >= $100 Guard + Permalink Copy + Empirical Path Replay & Range-Width Frontier + CPMM/CLMM Shock
-├── [Tab 3] Execution Auditor    -> 5-Asset Depth Matrix + Permalink Copy + Multi-DEX Dislocation + Lazy RWA Correlation + Net Arb
-├── [Tab 4] Wallet Risk & Blink  -> Connect Wallet + Realized Execution Forensics Sub-Panel + Permalink Copy + Monotonic Stress + Blink Sign/Send
+TailQuant Shell (Header: Brand + v12.1 + Freshness/Auto-Refresh(30s) + ShortcutBadge(?) + ThemeToggle + /brief + /methodology · 48/48 6-Viewport Clean)
+├── [Tab 1] DEX Backtester       -> Strategy/Cohort + Saved Presets + Permalink + Unified Audit Bundle JSON + DSR/CF-VaR
+├── [Tab 2] LP Planner           -> Strict >= $100 Guard + Permalink + Empirical Path Replay & Range-Width Frontier + CPMM/CLMM Shock
+├── [Tab 3] Execution Auditor    -> 5-Asset Depth Matrix + Cash-and-Carry Net Yield Scanner + Multi-DEX Dislocation + Lazy RWA Correlation
+├── [Tab 4] Wallet Risk & Blink  -> 1–3 Wallet Treasury Rollup + Custom Stress Sliders + Realized Execution Forensics + Saved Presets + Blink
 ├── /brief                       -> Unified /api/brief Memo + Direct Deep-Link Handoffs (`/?tab=...`)
 └── /methodology                 -> Equations, Risk Boundaries & Unit Spec Verification
 ```
 
-### Header, Tap Target (`WCAG 2.5.5`) & Official SVG Brand Spec (`v9.1`)
-- **Multi-Viewport Layout (`320×568` to `1440×900`):** Full untruncated `TailQuant` brand wordmark + `v12.0` badge + `Copy Permalink` on Desks 1–4; **`48/48`** checks (`6` viewports × `Dark/Light` × `4` tabs) keep every header action `right <= vw`, `scrollWidth === vw`, `overflow-x-clip`, and `>= 44px` touch targets on `320px`/`390px`/`768px`.
+### Header, Tap Target (`WCAG 2.5.5`), Keyboard Shortcuts & Official SVG Brand Spec (`v12.1`)
+- **Multi-Viewport Layout (`320×568` to `1440×900`):** Full untruncated `TailQuant` brand wordmark + `v12.1` badge + `Copy Permalink` on Desks 1–4 + `JSON Audit Bundle` export + `?` Shortcut Help trigger; **`48/48`** checks (`6` viewports × `Dark/Light` × `4` tabs) keep every header action `right <= vw`, `scrollWidth === vw`, `overflow-x-clip`, and `>= 44px` touch targets on `320px`/`390px`/`768px`.
+- **Keyboard Shortcuts (`TailQuantTerminal.tsx`):** `1–4` switch Desks, `/` focuses the active Desk's primary search/mint/wallet input, `R` triggers active Desk live refresh, `E` exports CSV/JSON Audit Bundle, and `?` toggles the compact shortcut legend. Listener strictly ignores events when focus is inside `<input>`, `<textarea>`, `<select>`, `[contenteditable]`, or when `ctrlKey` / `altKey` / `metaKey` is held.
+- **Opt-In Auto-Refresh & Freshness Clock:** Default `OFF` `Auto-Refresh (30s)` pill pauses safely when `document.hidden` is true and ticks cleanly (`Synced Xs ago`) on Desk refreshes.
 - **Tap Targets (`< sm`):** Every interactive button, `<Link>`, `<select>`, range slider `<input type="range">`, `?` tooltip trigger, and link across Tabs 1–4, `/brief`, and `/methodology` enforces `min-h-[44px]` (`h-11` on sliders, `min-w-[44px]` on icon controls) on mobile (`sm:min-h-0` desktop).
 - **Theme Toggle Consistency:** Single `ThemeToggle` pill displays target theme (`"Light"` in Dark Void mode, `"Dark"` in Light Paper mode) with static `aria-label="Toggle Light Paper theme"` and `aria-pressed={theme === 'light'}` (`false` in Dark Void default, `true` in Light Paper), instant `0ms` paint without transition wash.
 - **Official Brand Attribution (`BrandAttribution.tsx`):** Loads all 4 official SVGs in `public/brand/{coingecko-api,geckoterminal}-{dark,light}.svg` via eager Next `<Image unoptimized>` + CSS theme selectors with clickable links to `https://www.coingecko.com/en/api` & `https://www.geckoterminal.com`.

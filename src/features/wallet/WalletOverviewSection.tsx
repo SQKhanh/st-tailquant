@@ -6,6 +6,7 @@ import { MetricCard } from '@/components/ui/MetricCard';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
 import type { WalletRiskReport, WalletStressScenario } from '@/domain/portfolio/types';
 import { fmtUsd } from '@/domain/shared/format';
+import { CustomStressPanel } from './CustomStressPanel';
 
 export function WalletOverviewSection({
   report,
@@ -185,6 +186,8 @@ export function WalletOverviewSection({
           </div>
         </div>
       )}
+
+      <CustomStressPanel report={report} />
     </div>
   );
 }

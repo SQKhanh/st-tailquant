@@ -7,6 +7,7 @@ import { fmtUsd } from '@/domain/shared/format';
 import { PRESET_POOLS } from '@/domain/shared/presets';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import { PermalinkButton } from '@/components/ui/PermalinkButton';
+import { SavedPresetsBar } from '@/components/ui/SavedPresetsBar';
 import type { SolanaPoolSummary } from '@/domain/shared/types';
 import { BacktestParamGrid } from './BacktestParamGrid';
 
@@ -43,6 +44,7 @@ interface CohortControlsProps {
   onRun: () => void;
   onExportCsv: () => void;
   onExportJson: () => void;
+  onExportBundle?: () => void;
   permalinkState?: TailQuantPermalinkState;
   isActive?: boolean;
 }
@@ -93,6 +95,16 @@ export function CohortControls(p: CohortControlsProps) {
             <Download className="h-3.5 w-3.5 text-emerald-400" />
             Export JSON
           </button>
+          {p.onExportBundle && (
+            <button
+              type="button"
+              onClick={p.onExportBundle}
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-300 hover:border-emerald-500/50 lg:min-h-0"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              Export Bundle
+            </button>
+          )}
           {p.permalinkState && <PermalinkButton state={p.permalinkState} syncUrl={Boolean(p.isActive)} />}
         </div>
       </div>
@@ -130,6 +142,7 @@ export function CohortControls(p: CohortControlsProps) {
             className="flex gap-1.5"
           >
             <input
+              data-tq-focus-desk="backtester"
               type="text"
               value={p.searchQuery}
               onChange={(e) => p.setSearchQuery(e.target.value)}
@@ -172,6 +185,7 @@ export function CohortControls(p: CohortControlsProps) {
           className="flex flex-wrap items-center gap-2"
         >
           <input
+            data-tq-focus-desk="backtester"
             type="text"
             value={p.customInput}
             onChange={(e) => p.setCustomInput(e.target.value)}
@@ -212,6 +226,17 @@ export function CohortControls(p: CohortControlsProps) {
         setStressMultiplier={p.setStressMultiplier}
         loading={p.loading}
         onRun={p.onRun}
+      />
+
+      <SavedPresetsBar
+        kind="pool"
+        currentValue={p.poolAddress}
+        defaultLabel={PRESET_POOLS.find((x) => x.address === p.poolAddress)?.pair}
+        onSelectValue={(val) => {
+          p.setMode('single');
+          p.setPoolAddress(val);
+          p.setSearchQuery(val);
+        }}
       />
     </div>
   );

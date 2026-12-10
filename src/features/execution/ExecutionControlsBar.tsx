@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ArrowLeftRight, RefreshCw } from 'lucide-react';
+import { ArrowLeftRight, Download, RefreshCw } from 'lucide-react';
 import { PermalinkButton } from '@/components/ui/PermalinkButton';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import { PRESET_TOKENS } from '@/domain/shared/presets';
@@ -25,6 +25,7 @@ interface ExecutionControlsBarProps {
   onToggleDirection: () => void;
   loading: boolean;
   onRefresh: () => void;
+  onExportBundle?: () => void;
   permalinkState?: TailQuantPermalinkState;
   isActive?: boolean;
 }
@@ -46,6 +47,7 @@ export function ExecutionControlsBar({
   onToggleDirection,
   loading,
   onRefresh,
+  onExportBundle,
   permalinkState,
   isActive,
 }: ExecutionControlsBarProps) {
@@ -92,6 +94,7 @@ export function ExecutionControlsBar({
             className="flex items-center gap-1"
           >
             <input
+              data-tq-focus-desk="execution"
               type="text"
               value={customMint}
               onChange={(e) => setCustomMint(e.target.value)}
@@ -157,6 +160,16 @@ export function ExecutionControlsBar({
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Audit
           </button>
+          {onExportBundle && (
+            <button
+              type="button"
+              onClick={onExportBundle}
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50 lg:min-h-0"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              Export Bundle
+            </button>
+          )}
           {permalinkState && <PermalinkButton state={permalinkState} syncUrl={Boolean(isActive)} />}
         </div>
       </div>

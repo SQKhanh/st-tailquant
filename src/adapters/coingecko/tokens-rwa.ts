@@ -183,11 +183,82 @@ export async function getTokenTopHolders(mint: string) {
   });
 }
 
-export async function getDerivativesTickers() {
+export async function getDerivativesTickers(signal?: AbortSignal) {
   return withTtlCache('derivatives:tickers:v1', 60_000, async () => {
-    const rows = await cgFetch<RawDerivativeTicker[]>('/derivatives');
+    const rows = await cgFetch<RawDerivativeTicker[]>('/derivatives', signal);
     return Array.isArray(rows) ? rows : [];
   });
+}
+
+interface RawExchangeDerivativePayload {
+  name?: string;
+  tickers?: Array<{
+    symbol?: string;
+    contract_type?: string;
+    last?: number;
+    index?: number;
+    index_basis_percentage?: number;
+    funding_rate?: number;
+    open_interest_usd?: number;
+    converted_last?: { usd?: string | number };
+    converted_volume?: { usd?: string | number };
+  }>;
+}
+
+const EXPANDED_PERP_EXCHANGES = [
+  { id: 'binance_futures', label: 'Binance (Futures)' },
+  { id: 'bybit', label: 'Bybit (Futures)' },
+  { id: 'okex_swap', label: 'OKX (Futures)' },
+] as const;
+
+export async function getExpandedPerpDerivativesTickers(
+  signal?: AbortSignal
+): Promise<RawDerivativeTicker[]> {
+  const res = await withTtlCache('derivatives:tickers:expanded:v1', 60_000, async () => {
+    const [globalRes, ...exResults] = await Promise.allSettled([
+      getDerivativesTickers(signal),
+      ...EXPANDED_PERP_EXCHANGES.map((ex) =>
+        cgFetch<RawExchangeDerivativePayload>(
+          `/derivatives/exchanges/${ex.id}?include_tickers=unexpired`,
+          signal
+        ).then((payload) => ({ label: payload.name || ex.label, payload }))
+      ),
+    ]);
+
+    const merged: RawDerivativeTicker[] = [];
+    const seen = new Set<string>();
+    const pushTicker = (row: RawDerivativeTicker) => {
+      if (row.contract_type !== 'perpetual' || !row.symbol) return;
+      const key = `${row.market.toLowerCase()}:${row.symbol.toUpperCase()}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      merged.push(row);
+    };
+
+    if (globalRes.status === 'fulfilled') {
+      for (const t of globalRes.value.data) pushTicker(t);
+    }
+    for (const exRes of exResults) {
+      if (exRes.status !== 'fulfilled') continue;
+      const { label, payload } = exRes.value;
+      for (const t of payload.tickers || []) {
+        if (!t.symbol || t.contract_type !== 'perpetual') continue;
+        pushTicker({
+          market: label,
+          symbol: t.symbol,
+          price: String(t.converted_last?.usd ?? t.last ?? 0),
+          index: Number(t.index ?? 0),
+          basis: Number(t.index_basis_percentage ?? 0),
+          funding_rate: Number(t.funding_rate ?? 0),
+          open_interest: Number(t.open_interest_usd ?? 0),
+          volume_24h: Number(t.converted_volume?.usd ?? 0),
+          contract_type: 'perpetual',
+        });
+      }
+    }
+    return merged;
+  });
+  return res.data;
 }
 
 export async function getFreshSolSpotUsd() {

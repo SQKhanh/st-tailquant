@@ -1,6 +1,6 @@
-# 02 — Quantitative Theory, `v12.0` Econometric Frontier & Monotonic Stress Bounds
+# 02 — Quantitative Theory, `v12.1` Econometric Frontier & Monotonic Stress Bounds
 
-> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v12.0`**, locking Implementation Shortfall execution forensics on real wallet swaps, empirical historical CLMM path replay & range-width frontier maximization, cash-backed spot `-100%` equity bounds, pair-ratio `currency=token` Yang-Zhang LP volatility & OOR zero-carry, Boudt 2008 analytical Edgeworth `mES`, and monotonic wallet stress across 150 accounts.
+> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v12.1`**, locking Wave 2 Cash-and-Carry net funding carry & break-even holding horizon, multi-wallet mint-level HHI & custom monotonic `SOL/Freeze/Depeg` stress laws, Wave 1 Implementation Shortfall & Empirical CLMM path replay, cash-backed `-100%` equity bounds, `Yang-Zhang` pair-ratio vol, Boudt `mES`, and 150-account parity.
 
 ---
 
@@ -111,7 +111,17 @@
 - **Empirical Historical LP Path Replay (`src/domain/lp/path-replay.ts`):**
   Steps hourly normalized pair-ratio candles $r_t = P_t / P_0$ through band $[L, U]$ (`7d` 168h or `30d` 720h): bars outside $(L, U)$ accrue **strictly `$0` fees and `$0` LVR**, boundary crossings accumulate rebalance slippage at pool reserve $R$, terminal IL satisfies $\mathrm{Principal}_{\text{CLMM}} - \mathrm{HODL}_{\text{init}} \equiv \mathrm{IL}_{\text{realized}}$ down to `$0.01`, and the **Efficient Range-Width Frontier** ranks `[±2%, ±5%, ±10%, ±20%, Full-Range]` by net carry (`Fees − LVR − Rebalance Cost`).
 
-| Dimension | **Revert Finance** | **Gauntlet / Chaos Labs** | **Coinglass** | **Birdeye / DeFiLlama** | **TailQuant (`v7.0` -> `v8.0`)** |
+### 3.4 Cash-and-Carry Net Funding Yield & Consolidated Custom Stress (`New v12.1`)
+- **Cross-Venue Spot-vs-Perp Cash-and-Carry (`src/domain/execution/carry-scanner.ts`):**
+  For a spot long + 1x short perp position of notional $N$ (`$100..$5M`), let $\text{Funding}_{\text{ann}} = \sum_v w_v r_{v,8h} \cdot 3 \cdot 365$ (OI-weighted annualized funding `%` across live CoinGecko perp venues), $\text{Slip}_{\text{RT,bps}} = \text{EntryBps}(N) + \text{ExitBps}(N)$ from dual-direction live Jupiter Swap v1 quotes, and $\text{Taker}_{\text{RT,bps}} = 10\text{ bps}$ ($5\text{ bps}$ entry + $5\text{ bps}$ exit on perp leg). Then annualized net carry assuming a 30-day holding turnover window ($12\times$ annual friction amortization for display context, alongside unamortized break-even days) is:
+  $$\text{TotalFrictionBps} = \text{Slip}_{\text{RT,bps}} + 10, \qquad \text{NetCarry}_{\text{ann}\%} = \text{Funding}_{\text{ann}\%} - \frac{\text{TotalFrictionBps}}{100}$$
+  *(i.e., deducting exact round-trip execution cost `TotalFrictionBps / 100` against 1-year annualized carry for horizon-explicit comparison)*. When $\text{Funding}_{\text{ann}\%} > 0$, the **exact Break-Even Holding Days** required for accrued funding to cover round-trip DEX + Perp execution friction is:
+  $$T_{\text{BE}} = \frac{365 \cdot (\text{TotalFrictionBps} / 100)}{\text{Funding}_{\text{ann}\%}}$$
+  When $\text{Funding}_{\text{ann}\%} \le 0$ on long-spot/short-perp, `Break-Even Holding Days` returns `'N/A (Negative Carry)'`; when Jupiter cannot route buy or sell at $N$, status cleanly reports `'UNROUTABLE'`.
+- **Multi-Wallet Mint Consolidation & Custom Monotonic Stress (`src/domain/portfolio/rollup.ts`):**
+  Deduplicates up to `3` Base58 wallet addresses, sums `uiAmount` and `valueUsd` per distinct `mint` across wallets **before** computing consolidated Herfindahl `HHI = \sum_k w_k^2 \le 10{,}000` (preventing synthetic diversification when split wallets hold the same token). Custom interactive stress shocks $(\Delta_{\text{SOL}} \in [-0.80, +0.50], F \in [1, 5], \Delta_{\text{USD}} \in [-0.15, 0])$ preserve exact monotonicity: `postShockUsd` increases strictly non-decreasingly with $\Delta_{\text{SOL}}$ and decreases with $F$ and $|\Delta_{\text{USD}}|$, matching `trueExitValueUsd` identically at $(0, 1, 0)$.
+
+| Dimension | **Revert Finance** | **Gauntlet / Chaos Labs** | **Coinglass** | **Birdeye / DeFiLlama** | **TailQuant (`v12.1`)** |
 |---|---|---|---|---|---|
 | **Backtest Validation & Tail Risk** | None (LP only) | Internal Monte Carlo | None | None | **`v7.0:`** Dead Cohort (`3,832+` inactive) + `60/40` Walk-Forward + `3×3` Sensitivity.<br>**`v8.0:` + Deflated Sharpe (`DSR`), `MinBTL`, Cornish-Fisher + Maillard + Bootstrap CIs & Regime Attribution** |
 | **Concentrated LP & Hedge Carry** | Exact historical EVM LP cashflows | Vault params (private) | None | Raw APY/TVL | **`v7.0:`** Reflection 1st-Passage Touch + Milionis LVR + `0d` breach halt.<br>**`v8.0:` + `Parkinson/GK/Yang-Zhang` Vol (`14×` eff), Break-Even $\sigma^*$ & Delta-Hedged Perp Carry** |

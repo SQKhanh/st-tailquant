@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Calculator } from 'lucide-react';
+import { Calculator, Download } from 'lucide-react';
 import { PermalinkButton } from '@/components/ui/PermalinkButton';
 import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
@@ -22,6 +22,7 @@ export function LpControlsBar({
   setUpperPct,
   loading,
   onRefresh,
+  onExportBundle,
   permalinkState,
   isActive,
 }: {
@@ -37,6 +38,7 @@ export function LpControlsBar({
   setUpperPct: (n: number) => void;
   loading: boolean;
   onRefresh: () => void;
+  onExportBundle?: () => void;
   permalinkState?: TailQuantPermalinkState;
   isActive?: boolean;
 }) {
@@ -92,6 +94,7 @@ export function LpControlsBar({
           className="flex w-full gap-1.5 sm:w-auto"
         >
           <input
+            data-tq-focus-desk="lp"
             type="text"
             value={customMint}
             onChange={(e) => setCustomMint(e.target.value)}
@@ -220,11 +223,19 @@ export function LpControlsBar({
             {rp.label}
           </button>
         ))}
-        {permalinkState && (
-          <div className="ml-auto">
-            <PermalinkButton state={permalinkState} syncUrl={Boolean(isActive)} />
-          </div>
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {onExportBundle && (
+            <button
+              type="button"
+              onClick={onExportBundle}
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[11px] text-slate-200 hover:border-emerald-500/50 lg:min-h-0"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              Export Bundle
+            </button>
+          )}
+          {permalinkState && <PermalinkButton state={permalinkState} syncUrl={Boolean(isActive)} />}
+        </div>
       </div>
     </div>
   );

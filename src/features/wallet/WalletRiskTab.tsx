@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link2, Unplug, Wallet } from 'lucide-react';
+import { Download, Link2, Unplug, Wallet } from 'lucide-react';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { PermalinkButton } from '@/components/ui/PermalinkButton';
+import { SavedPresetsBar } from '@/components/ui/SavedPresetsBar';
+import type { MultiWalletRollupResult } from '@/domain/portfolio/rollup';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import type {
   WalletHistoricalPnlSummary,
@@ -13,11 +15,17 @@ import type {
 import { PRESET_WALLETS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import {
+  downloadDeskAuditBundle,
+  notifyDeskSynced,
+  useDeskCommandListener,
+} from '@/features/shared/deskCommands';
+import {
   readClientTabCache,
   safeFetchJson,
   writeClientTabCache,
 } from '@/features/shared/fetchClient';
 import { BlinkQuoteSimulator } from './BlinkQuoteSimulator';
+import { MultiWalletRollupPanel } from './MultiWalletRollupPanel';
 import { connectBrowserSolanaWallet, type ConnectedBrowserWallet } from './solanaWallet';
 import { WalletExecutionForensicsPanel } from './WalletExecutionForensicsPanel';
 import { WalletHoldingsSection } from './WalletHoldingsSection';
@@ -55,6 +63,7 @@ export function WalletRiskTab({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<WalletApiResponse | null>(null);
+  const [rollupData, setRollupData] = useState<MultiWalletRollupResult | null>(null);
 
   const handleConnectWallet = async () => {
     setConnecting(true);
@@ -72,16 +81,19 @@ export function WalletRiskTab({
   };
 
   const scanWallet = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, bypassCache = false) => {
       setLoading(true);
       setError(null);
       try {
         const cacheKey = `wallet:${address}`;
-        const cached = readClientTabCache<WalletApiResponse>(cacheKey);
-        if (cached) {
-          setData(cached);
-          setLoading(false);
-          return;
+        if (!bypassCache) {
+          const cached = readClientTabCache<WalletApiResponse>(cacheKey);
+          if (cached) {
+            setData(cached);
+            notifyDeskSynced();
+            setLoading(false);
+            return;
+          }
         }
         const json = await safeFetchJson<WalletApiResponse>(
           `/api/wallet?address=${encodeURIComponent(address)}`,
@@ -89,6 +101,7 @@ export function WalletRiskTab({
         );
         writeClientTabCache(cacheKey, json);
         setData(json);
+        notifyDeskSynced();
       } catch (e) {
         if (!signal?.aborted) {
           setData(null);
@@ -100,6 +113,21 @@ export function WalletRiskTab({
     },
     [address]
   );
+
+  const exportWalletBundle = useCallback(() => {
+    downloadDeskAuditBundle({
+      desk: 'wallet',
+      filenameSlug: address.slice(0, 8),
+      permalinkState: { tab: 'wallet', address },
+      inputs: { address, rollupAddresses: rollupData?.addresses ?? null },
+      outputs: { singleWallet: data, multiWalletRollup: rollupData },
+    });
+  }, [address, data, rollupData]);
+
+  useDeskCommandListener('wallet', {
+    onRefresh: () => void scanWallet(undefined, true),
+    onExport: exportWalletBundle,
+  });
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -151,15 +179,16 @@ export function WalletRiskTab({
               setInputWarning(null);
               setAddress(inputAddr.trim());
             }}
-            className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-nowrap sm:items-center"
+            className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-full sm:flex-wrap sm:items-center lg:w-auto lg:flex-nowrap"
           >
             <input
+              data-tq-focus-desk="wallet"
               type="text"
               value={inputAddr}
               onChange={(e) => setInputAddr(e.target.value)}
               placeholder="Paste Solana wallet..."
               aria-label="Solana wallet address"
-              className="col-span-2 min-h-[44px] w-full min-w-0 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500 sm:w-64 sm:flex-1 lg:min-h-0"
+              className="col-span-2 min-h-[44px] w-full min-w-0 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500 sm:min-w-[260px] sm:flex-1 lg:min-h-0 lg:w-64 lg:flex-initial"
             />
             <button
               type="submit"
@@ -192,9 +221,28 @@ export function WalletRiskTab({
                 {connecting ? 'Connecting...' : 'Connect Wallet'}
               </button>
             )}
+            <button
+              type="button"
+              onClick={exportWalletBundle}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50 sm:w-auto lg:min-h-0"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              Export Bundle
+            </button>
             <PermalinkButton state={{ tab: 'wallet', address }} syncUrl={Boolean(isActive)} />
           </form>
         </div>
+
+        <SavedPresetsBar
+          kind="wallet"
+          currentValue={address}
+          defaultLabel={PRESET_WALLETS.find((w) => w.address === address)?.label}
+          onSelectValue={(val) => {
+            setInputWarning(null);
+            setAddress(val);
+            setInputAddr(val);
+          }}
+        />
 
         {inputWarning && (
           <div role="alert" className="rounded border border-rose-500/50 bg-rose-500/15 px-3 py-2 text-[11px] font-medium text-rose-300">
@@ -216,6 +264,7 @@ export function WalletRiskTab({
         </>
       )}
 
+      <MultiWalletRollupPanel primaryAddress={address} onRollupLoaded={setRollupData} />
       <WalletExecutionForensicsPanel address={address} />
       <BlinkQuoteSimulator walletAddress={address} connectedWallet={connectedWallet} />
     </div>

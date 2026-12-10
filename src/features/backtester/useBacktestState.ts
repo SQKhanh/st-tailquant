@@ -1,49 +1,25 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  RegimeAttributionRow,
-  StrategyValidationStatistics,
-} from '@/domain/backtest/statistics';
-import type {
-  BacktestResult,
-  BacktestStrategyId,
-  BasketBacktestResult,
-  ParameterSensitivitySummary,
-  StrategyBenchmarkRow,
-  WalkForwardValidationReport,
-} from '@/domain/backtest/types';
-import {
-  buildBacktestTradesCsv,
-  buildCohortSummaryCsv,
-} from '@/domain/export/serializers';
+import type { BacktestStrategyId } from '@/domain/backtest/types';
 import { PRESET_POOLS } from '@/domain/shared/presets';
 import { classifyPoolSearchQuery, isValidBase58 } from '@/domain/shared/security';
 import type { SolanaPoolSummary } from '@/domain/shared/types';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
+import { notifyDeskSynced, useDeskCommandListener } from '@/features/shared/deskCommands';
 import {
   readClientTabCache,
   safeFetchJson,
   writeClientTabCache,
 } from '@/features/shared/fetchClient';
+import {
+  exportBacktestBundleFile,
+  exportBacktestCsvFile,
+  exportBacktestJsonFile,
+  type BacktestApiResponse,
+} from './backtestExport';
 
-export interface BacktestApiResponse {
-  mode: 'single' | 'basket';
-  pool?: SolanaPoolSummary;
-  timeframe: string;
-  result?: BacktestResult;
-  benchmarks?: StrategyBenchmarkRow[];
-  walkForward?: WalkForwardValidationReport;
-  sensitivity?: ParameterSensitivitySummary;
-  statistics?: StrategyValidationStatistics;
-  regimes?: RegimeAttributionRow[];
-  basket?: BasketBacktestResult;
-  customPoolsRejected?: string[];
-  cached?: boolean;
-  stale?: boolean;
-  ageSeconds?: number;
-  error?: string;
-}
+export type { BacktestApiResponse };
 
 export function useBacktestState(
   selectedPoolOverride?: string | null,
@@ -87,7 +63,7 @@ export function useBacktestState(
   const [data, setData] = useState<BacktestApiResponse | null>(null);
 
   const runFetch = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, bypassCache = false) => {
       setLoading(true);
       setError(null);
       try {
@@ -117,15 +93,19 @@ export function useBacktestState(
 
         const queryStr = params.toString();
         const cacheKey = `backtest:${queryStr}`;
-        const cached = readClientTabCache<BacktestApiResponse>(cacheKey);
-        if (cached) {
-          setData(cached);
-          setLoading(false);
-          return;
+        if (!bypassCache) {
+          const cached = readClientTabCache<BacktestApiResponse>(cacheKey);
+          if (cached) {
+            setData(cached);
+            notifyDeskSynced();
+            setLoading(false);
+            return;
+          }
         }
         const json = await safeFetchJson<BacktestApiResponse>(`/api/backtest?${queryStr}`, { signal });
         writeClientTabCache(cacheKey, json);
         setData(json);
+        notifyDeskSynced();
       } catch (err) {
         if (signal?.aborted) return;
         setData(null);
@@ -222,51 +202,29 @@ export function useBacktestState(
     setCustomNote(null);
   };
 
-  const downloadFile = (content: string, filename: string, mime: string) => {
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const handleExportCsv = () => exportBacktestCsvFile(mode, strategy, data);
+  const handleExportJson = () => exportBacktestJsonFile(mode, strategy, data);
+  const handleExportBundle = useCallback(
+    () =>
+      exportBacktestBundleFile({
+        mode,
+        poolAddress,
+        strategy,
+        timeframe,
+        executionTiming,
+        capital,
+        feeBps,
+        stopLossPct,
+        stressMultiplier,
+        data,
+      }),
+    [mode, poolAddress, strategy, timeframe, executionTiming, capital, feeBps, stopLossPct, stressMultiplier, data]
+  );
 
-  const handleExportCsv = () => {
-    if (mode === 'basket' && data?.basket) {
-      downloadFile(
-        buildCohortSummaryCsv(data.basket, strategy, data.timeframe),
-        `tailquant-cohort-${strategy}.csv`,
-        'text/csv'
-      );
-      return;
-    }
-    if (data?.result) {
-      downloadFile(
-        buildBacktestTradesCsv(data.result.trades),
-        `tailquant-${data.result.strategy}-${data.result.poolAddress.slice(0, 6)}.csv`,
-        'text/csv'
-      );
-    }
-  };
-
-  const handleExportJson = () => {
-    if (mode === 'single' && data?.result) {
-      downloadFile(
-        JSON.stringify(data.result, null, 2),
-        `tailquant-${data.result.strategy}-${data.result.poolAddress.slice(0, 6)}.json`,
-        'application/json'
-      );
-      return;
-    }
-    if (mode === 'basket' && data?.basket) {
-      downloadFile(
-        JSON.stringify(data.basket, null, 2),
-        `tailquant-cohort-${strategy}.json`,
-        'application/json'
-      );
-    }
-  };
+  useDeskCommandListener('backtester', {
+    onRefresh: () => void runFetch(undefined, true),
+    onExport: handleExportBundle,
+  });
 
   return {
     mode,
@@ -306,5 +264,6 @@ export function useBacktestState(
     addCustomCohortPool,
     handleExportCsv,
     handleExportJson,
+    handleExportBundle,
   };
 }

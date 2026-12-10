@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   TerminalHeader,
   type TerminalHealthStatus,
@@ -12,18 +12,26 @@ import {
   type DeskTabId,
 } from '@/components/ui/GuidedWalkthroughBanner';
 import { QuantTooltipGroup } from '@/components/ui/QuantTooltip';
+import { ShortcutHelpModal } from '@/components/ui/ShortcutHelpModal';
+import { TerminalCommandStrip } from '@/components/ui/TerminalCommandStrip';
 import {
   parsePermalinkSearchParams,
   type TailQuantPermalinkState,
 } from '@/domain/shared/permalink';
-import { safeFetchJson } from '@/features/shared/fetchClient';
 import { BacktesterTab } from '@/features/backtester/BacktesterTab';
 import { ExecutionTab } from '@/features/execution/ExecutionTab';
 import { LpPlannerTab } from '@/features/lp/LpPlannerTab';
+import {
+  dispatchDeskCommand,
+  setClientTelemetryMeta,
+  useDeskSyncListener,
+} from '@/features/shared/deskCommands';
+import { safeFetchJson } from '@/features/shared/fetchClient';
 import { WalletRiskTab } from '@/features/wallet/WalletRiskTab';
 
 export function TailQuantTerminal() {
   const [activeTab, setActiveTab] = useState<DeskTabId>('backtester');
+  const activeTabRef = useRef<DeskTabId>('backtester');
   const [visitedTabs, setVisitedTabs] = useState<Record<DeskTabId, boolean>>({
     backtester: true,
     lp: false,
@@ -45,11 +53,21 @@ export function TailQuantTerminal() {
   const [urlHydrated, setUrlHydrated] = useState(false);
   const [health, setHealth] = useState<TerminalHealthStatus | null>(null);
   const [tourStepIdx, setTourStepIdx] = useState<number | null>(null);
+  const [autoRefreshEnabled, setAutoRefreshEnabled] = useState(false);
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+  const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number>(() => Date.now());
 
   const selectTab = (tab: DeskTabId) => {
+    activeTabRef.current = tab;
     setActiveTab(tab);
     setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
   };
+
+  useDeskSyncListener((ts) => setLastSyncedAtMs(ts));
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -71,10 +89,7 @@ export function TailQuantTerminal() {
           direction: parsed.dir ?? null,
         });
       }
-      if (parsed.tab) {
-        setActiveTab(parsed.tab);
-        setVisitedTabs((prev) => ({ ...prev, [parsed.tab!]: true }));
-      }
+      if (parsed.tab) selectTab(parsed.tab);
       setUrlHydrated(true);
     }, 0);
     return () => clearTimeout(t);
@@ -86,6 +101,10 @@ export function TailQuantTerminal() {
       try {
         const json = await safeFetchJson<TerminalHealthStatus>('/api/health');
         setHealth(json);
+        setClientTelemetryMeta({
+          commitSha: json.commitSha,
+          solanaSlot: json.services?.solanaRpc?.slot ?? null,
+        });
       } catch {
         // Keep last health reading softly during transient glitches
       }
@@ -100,6 +119,46 @@ export function TailQuantTerminal() {
       clearInterval(id);
       document.removeEventListener('visibilitychange', onVisChange);
     };
+  }, []);
+
+  useEffect(() => {
+    if (!autoRefreshEnabled) return;
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      dispatchDeskCommand(activeTabRef.current, 'refresh');
+    }, 30_000);
+    return () => clearInterval(id);
+  }, [autoRefreshEnabled]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShortcutHelpOpen(false);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = document.activeElement as HTMLElement | null;
+      const tag = el?.tagName?.toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+
+      if (e.key === '1') selectTab('backtester');
+      else if (e.key === '2') selectTab('lp');
+      else if (e.key === '3') selectTab('execution');
+      else if (e.key === '4') selectTab('wallet');
+      else if (e.key === '/') {
+        e.preventDefault();
+        dispatchDeskCommand(activeTabRef.current, 'focus');
+      } else if (e.key === 'r' || e.key === 'R') {
+        dispatchDeskCommand(activeTabRef.current, 'refresh');
+      } else if (e.key === 'e' || e.key === 'E') {
+        dispatchDeskCommand(activeTabRef.current, 'export');
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShortcutHelpOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   const routeToExecution = (
@@ -141,6 +200,15 @@ export function TailQuantTerminal() {
         )}
 
         <main className="mx-auto w-full min-w-0 max-w-[1440px] overflow-x-clip px-3 py-4 sm:px-4 sm:py-5">
+          <TerminalCommandStrip
+            activeTab={activeTab}
+            lastSyncedAtMs={lastSyncedAtMs}
+            autoRefreshEnabled={autoRefreshEnabled}
+            onToggleAutoRefresh={() => setAutoRefreshEnabled((v) => !v)}
+            onRefreshActiveDesk={() => dispatchDeskCommand(activeTab, 'refresh')}
+            onOpenShortcuts={() => setShortcutHelpOpen(true)}
+          />
+
           <div className={activeTab === 'backtester' ? 'min-w-0' : 'hidden'}>
             <BacktesterTab
               key={selectedPoolOverride || `bt-${permalinkKey}`}
@@ -199,10 +267,12 @@ export function TailQuantTerminal() {
           )}
         </main>
 
+        <ShortcutHelpModal open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} />
+
         <footer className="border-t border-tq-border/80 bg-tq-surface-alt py-4 text-xs text-tq-muted">
           <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono-num text-[11px] text-tq-ink">
-              TailQuant v12.0 — Institutional Solana DEX Quant &amp; Risk Terminal
+              TailQuant v12.1 — Institutional Solana DEX Quant &amp; Risk Terminal
             </span>
             <BrandAttribution />
           </div>

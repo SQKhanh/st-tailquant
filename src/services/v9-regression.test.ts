@@ -5,6 +5,7 @@ import type { OhlcvBar, SolanaPoolSummary } from '@/domain/shared/types';
 const mocks = vi.hoisted(() => ({
   getBatchSolanaTokenPrices: vi.fn(),
   getDerivativesTickers: vi.fn(),
+  getExpandedPerpDerivativesTickers: vi.fn(),
   getFreshSolSpotUsd: vi.fn(),
   getPoolDetails: vi.fn(),
   getPoolOhlcv: vi.fn(),
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/adapters/coingecko', () => ({
   getBatchSolanaTokenPrices: mocks.getBatchSolanaTokenPrices,
   getDerivativesTickers: mocks.getDerivativesTickers,
+  getExpandedPerpDerivativesTickers: mocks.getExpandedPerpDerivativesTickers,
   getFreshSolSpotUsd: mocks.getFreshSolSpotUsd,
   getPoolDetails: mocks.getPoolDetails,
   getPoolOhlcv: mocks.getPoolOhlcv,
@@ -144,20 +146,20 @@ describe('Services: TailQuant v9.1 Regression Locks (Basis Guard & Matrix Pool F
     );
     mocks.getPoolTrades.mockResolvedValue(wrap([]));
     mocks.getPoolOhlcv.mockResolvedValue(wrap(makeBars(72)));
-    mocks.getDerivativesTickers.mockResolvedValue(
-      wrap([
-        {
-          market: 'Bitget Futures',
-          symbol: 'SOLUSDT',
-          price: 62.12,
-          index: 62.0,
-          funding_rate: 0.00012,
-          open_interest: 120_000_000,
-          volume_24h: 450_000_000,
-          contract_type: 'perpetual',
-        },
-      ])
-    );
+    const solPerps = [
+      {
+        market: 'Bitget Futures',
+        symbol: 'SOLUSDT',
+        price: 62.12,
+        index: 62.0,
+        funding_rate: 0.00012,
+        open_interest: 120_000_000,
+        volume_24h: 450_000_000,
+        contract_type: 'perpetual',
+      },
+    ];
+    mocks.getDerivativesTickers.mockResolvedValue(wrap(solPerps));
+    mocks.getExpandedPerpDerivativesTickers.mockResolvedValue(solPerps);
     mocks.getFreshSolSpotUsd.mockResolvedValue(
       wrap({ priceUsd: 62.0, source: 'coingecko:/simple/price', updatedAtMs: Date.now() })
     );

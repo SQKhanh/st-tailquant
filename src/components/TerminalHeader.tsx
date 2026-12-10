@@ -18,6 +18,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 export interface TerminalHealthStatus {
   ok: boolean;
   version?: string;
+  commitSha?: string;
   services?: {
     coingecko?: { ok: boolean; tier: string; status: number };
     solanaRpc?: { ok: boolean; slot: number | null };
@@ -76,7 +77,7 @@ export function TerminalHeader({
                 TailQuant
               </span>
               <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
-                v12.0
+                v12.1
               </span>
               <span
                 className={`hidden h-2 w-2 shrink-0 rounded-full min-[360px]:inline-block xl:hidden ${
