@@ -1,16 +1,28 @@
 import type { SolanaPoolSummary } from '../shared/types';
 
-export type BacktestStrategyId = 'ema_breakout' | 'zscore_reversion' | 'volume_regime';
+export type BacktestStrategyId =
+  | 'ema_breakout'
+  | 'rsi_reversion'
+  | 'donchian_breakout'
+  | 'zscore_reversion'
+  | 'volume_regime'
+  | 'buy_and_hold';
 
 export interface StrategyParamOverrides {
   emaFast?: number;
   emaSlow?: number;
+  rsiEntry?: number;
+  rsiExit?: number;
+  donchianEntry?: number;
+  donchianExit?: number;
   zLookback?: number;
   zEntry?: number;
   zExit?: number;
   volLookback?: number;
   volMult?: number;
   volEmaPeriod?: number;
+  stopLossPct?: number;
+  positionPct?: number;
 }
 
 export interface BacktestParams {
@@ -21,6 +33,7 @@ export interface BacktestParams {
   stopLossPct: number; // e.g. 8%
   poolReserveUsd: number;
   timeframeSeconds?: number;
+  maxTimelineDays?: number;
   slippageMultiplier?: number; // 1x normal, 2x thin, 3x panic stress
   executionTiming?: 'close' | 'next_open';
   paramOverrides?: StrategyParamOverrides;

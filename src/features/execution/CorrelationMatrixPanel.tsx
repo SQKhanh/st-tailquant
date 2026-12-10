@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { GitCompareArrows, RefreshCw } from 'lucide-react';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
 import type { CorrelationMatrixResult } from '@/domain/portfolio/correlation';
+import { safeFetchJson } from '@/features/shared/fetchClient';
 
 interface CorrelationApiResponse {
   days: number;
@@ -29,13 +30,16 @@ export function CorrelationMatrixPanel() {
 
   const loadMatrix = useCallback(async (lookback: number, signal?: AbortSignal) => {
     try {
-      const res = await fetch(`/api/correlation?days=${lookback}`, { signal });
-      const json = (await res.json()) as CorrelationApiResponse;
-      if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await safeFetchJson<CorrelationApiResponse>(`/api/correlation?days=${lookback}`, {
+        signal,
+      });
       setData(json);
       setError(null);
     } catch (e) {
-      if (!signal?.aborted) setError(e instanceof Error ? e.message : 'Correlation load failed');
+      if (!signal?.aborted) {
+        setData(null);
+        setError(e instanceof Error ? e.message : 'Correlation load failed');
+      }
     } finally {
       if (!signal?.aborted) setLoading(false);
     }

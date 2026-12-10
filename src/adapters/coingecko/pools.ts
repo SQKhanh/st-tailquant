@@ -4,10 +4,11 @@ import type { OhlcvBar, TradePrint } from '@/domain/shared/types';
 import { withTtlCache } from '../cache';
 import { cgFetch, mapRawPool, type RawPool } from './client';
 
-export async function getPoolDetails(poolAddress: string) {
+export async function getPoolDetails(poolAddress: string, signal?: AbortSignal) {
   return withTtlCache(`pool:${poolAddress}`, 60_000, async () => {
     const res = await cgFetch<{ data: RawPool }>(
-      `/onchain/networks/solana/pools/${poolAddress}?include=base_token,quote_token,dex`
+      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}?include=base_token,quote_token,dex`,
+      signal
     );
     return mapRawPool(res.data);
   });
@@ -17,12 +18,16 @@ export async function getPoolOhlcv(
   poolAddress: string,
   timeframe: 'day' | 'hour' | 'minute' = 'hour',
   aggregate = 1,
-  limit = 168
+  limit = 168,
+  signal?: AbortSignal
 ) {
-  const key = `ohlcv:${poolAddress}:${timeframe}:${aggregate}:${limit}`;
+  const safeAgg = Math.max(1, Math.round(aggregate));
+  const safeLimit = Math.max(1, Math.round(limit));
+  const key = `ohlcv:${poolAddress}:${timeframe}:${safeAgg}:${safeLimit}`;
   return withTtlCache(key, 60_000, async () => {
     const res = await cgFetch<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
-      `/onchain/networks/solana/pools/${poolAddress}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}`
+      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${encodeURIComponent(timeframe)}?aggregate=${safeAgg}&limit=${safeLimit}`,
+      signal
     );
     const list = res.data?.attributes?.ohlcv_list || [];
     const bars: OhlcvBar[] = list.map((row) => ({
@@ -71,17 +76,19 @@ export async function searchSolanaPools(query: string) {
   });
 }
 
-export async function getTokenPools(mint: string) {
+export async function getTokenPools(mint: string, signal?: AbortSignal) {
   return withTtlCache(`tokpools:${mint}`, 60_000, async () => {
     const res = await cgFetch<{ data: RawPool[] }>(
-      `/onchain/networks/solana/tokens/${mint}/pools?sort=h24_volume_usd_liquidity_desc&page=1`
+      `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/pools?sort=h24_volume_usd_liquidity_desc&page=1`,
+      signal
     );
     return (res.data || []).map((p) => mapRawPool(p));
   });
 }
 
-export async function getPoolTrades(poolAddress: string, minUsd = 100) {
-  return withTtlCache(`trades:${poolAddress}:${minUsd}`, 45_000, async () => {
+export async function getPoolTrades(poolAddress: string, minUsd = 100, signal?: AbortSignal) {
+  const safeMinUsd = Math.max(0, Math.round(minUsd));
+  return withTtlCache(`trades:${poolAddress}:${safeMinUsd}`, 45_000, async () => {
     const res = await cgFetch<{
       data: Array<{
         attributes: {
@@ -96,7 +103,8 @@ export async function getPoolTrades(poolAddress: string, minUsd = 100) {
         };
       }>;
     }>(
-      `/onchain/networks/solana/pools/${poolAddress}/trades?trade_volume_in_usd_greater_than=${minUsd}`
+      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/trades?trade_volume_in_usd_greater_than=${safeMinUsd}`,
+      signal
     );
 
     const prints: TradePrint[] = (res.data || []).map((item) => {

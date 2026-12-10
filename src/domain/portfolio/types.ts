@@ -12,6 +12,13 @@ export interface WalletStressScenario {
   thinExitHaircutUsd: number;
 }
 
+export interface WalletStressBasisPosition {
+  valueUsd: number;
+  bucket: WalletHoldingRisk['bucket'];
+  betaVsSol: number;
+  poolReserveUsd: number | null;
+}
+
 export interface WalletHoldingRisk {
   mint: string;
   symbol: string;
@@ -40,9 +47,17 @@ export interface WalletRiskReport {
   unpricedTokenCount: number;
   totalTokenAccounts?: number;
   cgBalancesMerged?: boolean;
+  rpcDegraded?: boolean;
+  isEmptyWallet?: boolean;
   spoofFilteredCount?: number;
   spoofFilteredPhantomUsd?: number;
   spoofFilteredTokens?: Array<{ mint: string; symbol: string; phantomUsd: number }>;
+  residualHoldingsSummary?: {
+    count: number;
+    totalValueUsd: number;
+    estimatedHaircutUsd: number;
+  };
+  stressPositions?: WalletStressBasisPosition[];
   hhiIndex: number; // 0..10000
   portfolioBetaVsSol: number;
   measuredBetaCoveragePct: number;

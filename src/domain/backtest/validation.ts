@@ -80,6 +80,48 @@ function buildLocalGrid(strategy: BacktestParams['strategy']): {
   axisLabel: string;
   points: GridPoint[];
 } {
+  if (strategy === 'rsi_reversion') {
+    const entries = [28, 32, 36];
+    const exits = [62, 68, 74];
+    return {
+      axisLabel: 'RSI Entry (28 / 32 / 36) × RSI Exit (62 / 68 / 74)',
+      points: entries.flatMap((re) =>
+        exits.map((rx) => ({
+          label: `RSI(${re}/${rx})`,
+          isChampion: re === 32 && rx === 68,
+          overrides: { rsiEntry: re, rsiExit: rx },
+        }))
+      ),
+    };
+  }
+  if (strategy === 'donchian_breakout') {
+    const entries = [14, 20, 26];
+    const exits = [7, 10, 14];
+    return {
+      axisLabel: 'Breakout Window (14 / 20 / 26) × Channel Exit (7 / 10 / 14)',
+      points: entries.flatMap((de) =>
+        exits.map((dx) => ({
+          label: `DC(${de}/${dx})`,
+          isChampion: de === 20 && dx === 10,
+          overrides: { donchianEntry: de, donchianExit: dx },
+        }))
+      ),
+    };
+  }
+  if (strategy === 'buy_and_hold') {
+    const stops = [8, 15, 25];
+    const sizes = [50, 75, 100];
+    return {
+      axisLabel: 'Stop Loss (8% / 15% / 25%) × Allocation (50% / 75% / 100%)',
+      points: stops.flatMap((sl) =>
+        sizes.map((pos) => ({
+          label: `SL${sl}%/${pos}%`,
+          isChampion: sl === 8 && pos === 50,
+          overrides: { stopLossPct: sl, positionPct: pos },
+        }))
+      ),
+    };
+  }
   if (strategy === 'zscore_reversion') {
     const entries = [-1.1, -1.35, -1.6];
     const exits = [0.0, 0.25, 0.5];
@@ -148,7 +190,7 @@ export function runParameterSensitivityGrid(
       fullNetReturnPct: fullRes.netReturnPct,
       oosNetReturnPct: oosRes.netReturnPct,
       oosSharpeRatio: oosRes.sharpeRatio,
-      tradeCount: fullRes.tradeCount,
+      tradeCount: oosRes.tradeCount,
     };
   });
 

@@ -11,6 +11,7 @@ export interface DeltaHedgedCarryReport {
   annualizedRebalanceDragPct: number;
   unhedgedCarryAprPct: number;
   shortHedgeRatio: number;
+  hasDirectPerp?: boolean;
   perpVenue: string;
   perpAnnualFundingPct: number;
   fundingCarryAprPct: number;
@@ -18,11 +19,6 @@ export interface DeltaHedgedCarryReport {
   hedgeNote: string;
 }
 
-/**
- * Milionis et al. (2022/2023) Break-Even Volatility sigma*:
- * Annualized LVR = (M * TIR * sigma^2) / 8 = EffectiveFeeAPR
- *   => sigma* = sqrt(8 * EffectiveFeeAPR / max(1, M * TIR))
- */
 export function computeBreakEvenVolatilityPct(params: {
   effectiveRangeFeeAprPct: number;
   clmmEfficiencyMultiplier: number;
@@ -45,13 +41,6 @@ export function computeBreakEvenVolatilityPct(params: {
   };
 }
 
-/**
- * Computes annualized Delta-Hedged LP Carry accounting for LVR, rebalance drag,
- * and signed 0.5x Short Perpetual Funding Carry:
- *   Hedged_Carry = Fee_APR - LVR_APR - Rebal_APR + 0.5 * AnnPerpFundingPct
- * Note: Positive perp funding (+f) pays shorts (subsidizes delta hedge);
- * negative crowded-short funding (-f) deducts funding from short hedger.
- */
 export function computeDeltaHedgedLpCarry(params: {
   effectiveRangeFeeAprPct: number;
   expectedLvrCostHorizonPct: number;
@@ -59,6 +48,8 @@ export function computeDeltaHedgedLpCarry(params: {
   horizonDays: number;
   perpAnnualFundingPct: number;
   perpVenue?: string;
+  hasDirectPerp?: boolean;
+  targetSymbol?: string;
   shortHedgeRatio?: number;
 }): DeltaHedgedCarryReport {
   const scaleYear = 365 / Math.max(1, params.horizonDays);
@@ -67,11 +58,28 @@ export function computeDeltaHedgedLpCarry(params: {
   const unhedgedCarryAprPct =
     params.effectiveRangeFeeAprPct - annualizedLvrPct - annualizedRebalanceDragPct;
 
+  const direct = params.hasDirectPerp ?? true;
+  if (!direct) {
+    const sym = params.targetSymbol || 'token';
+    return {
+      effectiveRangeFeeAprPct: params.effectiveRangeFeeAprPct,
+      annualizedLvrPct,
+      annualizedRebalanceDragPct,
+      unhedgedCarryAprPct,
+      shortHedgeRatio: 0,
+      hasDirectPerp: false,
+      perpVenue: `No Direct ${sym} Perp`,
+      perpAnnualFundingPct: 0,
+      fundingCarryAprPct: 0,
+      deltaHedgedCarryAprPct: unhedgedCarryAprPct,
+      hedgeNote: `No direct perp for ${sym} — unhedged LP carry only (LVR bleed -${annualizedLvrPct.toFixed(1)}% ann).`,
+    };
+  }
+
   const hedgeRatio = Math.min(1, Math.max(0, params.shortHedgeRatio ?? 0.5));
   const fundingCarryAprPct = hedgeRatio * params.perpAnnualFundingPct;
   const deltaHedgedCarryAprPct = unhedgedCarryAprPct + fundingCarryAprPct;
-
-  const perpVenue = params.perpVenue || 'Solana Perp Benchmark';
+  const perpVenue = params.perpVenue || 'Solana Perp Market';
   const hedgeNote =
     params.perpAnnualFundingPct >= 0
       ? `Positive funding (+${params.perpAnnualFundingPct.toFixed(1)}% ann on ${perpVenue}): longs pay 0.5× short hedger (+${fundingCarryAprPct.toFixed(2)}% carry boost).`
@@ -83,6 +91,7 @@ export function computeDeltaHedgedLpCarry(params: {
     annualizedRebalanceDragPct,
     unhedgedCarryAprPct,
     shortHedgeRatio: hedgeRatio,
+    hasDirectPerp: true,
     perpVenue,
     perpAnnualFundingPct: params.perpAnnualFundingPct,
     fundingCarryAprPct,

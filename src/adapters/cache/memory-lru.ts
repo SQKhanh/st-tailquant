@@ -1,5 +1,7 @@
 import type { CacheEntry, CacheStore, RateLimitDecision, RateLimiter } from './types';
 
+const MAX_RATE_LIMIT_BUCKETS = 2_000;
+
 export class MemoryLruCacheStore implements CacheStore {
   private readonly store = new Map<string, CacheEntry<unknown>>();
   private readonly maxKeys: number;
@@ -11,7 +13,6 @@ export class MemoryLruCacheStore implements CacheStore {
   async get<T>(key: string): Promise<CacheEntry<T> | null> {
     const existing = this.store.get(key) as CacheEntry<T> | undefined;
     if (!existing) return null;
-    // Refresh LRU order on read
     this.store.delete(key);
     this.store.set(key, existing);
     return existing;
@@ -36,6 +37,23 @@ export class MemoryLruCacheStore implements CacheStore {
 
 export class MemoryRateLimiter implements RateLimiter {
   private readonly buckets = new Map<string, number[]>();
+  private readonly maxBuckets: number;
+
+  constructor(maxBuckets = MAX_RATE_LIMIT_BUCKETS) {
+    this.maxBuckets = Math.max(20, maxBuckets);
+  }
+
+  private pruneExpiredAndEvict(cutoff: number) {
+    for (const [key, timestamps] of this.buckets.entries()) {
+      const latest = timestamps[timestamps.length - 1] ?? 0;
+      if (latest <= cutoff) this.buckets.delete(key);
+    }
+    while (this.buckets.size >= this.maxBuckets) {
+      const oldestKey = this.buckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.buckets.delete(oldestKey);
+    }
+  }
 
   async check(
     clientKey: string,
@@ -43,11 +61,14 @@ export class MemoryRateLimiter implements RateLimiter {
     windowMs = 60_000
   ): Promise<RateLimitDecision> {
     const nowMs = Date.now();
-    if (this.buckets.size > 2_000) {
-      this.buckets.clear();
-    }
     const cutoff = nowMs - windowMs;
     const existing = (this.buckets.get(clientKey) || []).filter((ts) => ts > cutoff);
+
+    if (!this.buckets.has(clientKey) && this.buckets.size >= this.maxBuckets) {
+      this.pruneExpiredAndEvict(cutoff);
+    }
+
+    this.buckets.delete(clientKey);
     if (existing.length >= maxRequests) {
       const oldest = existing[0] ?? nowMs;
       this.buckets.set(clientKey, existing);
@@ -57,6 +78,7 @@ export class MemoryRateLimiter implements RateLimiter {
         remaining: 0,
       };
     }
+
     existing.push(nowMs);
     this.buckets.set(clientKey, existing);
     return {
@@ -64,5 +86,9 @@ export class MemoryRateLimiter implements RateLimiter {
       retryAfterSeconds: 0,
       remaining: Math.max(0, maxRequests - existing.length),
     };
+  }
+
+  bucketCount(): number {
+    return this.buckets.size;
   }
 }

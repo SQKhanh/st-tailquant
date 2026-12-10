@@ -22,11 +22,11 @@ export function RwaMonitorTable({
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
             <Building2 className="h-3.5 w-3.5 text-cyan-400" />
-            Tokenized Stocks &amp; RWA Liquidity Monitor (Executable Net Arb vs Global Spot)
+            Tokenized Stocks &amp; RWA Liquidity Monitor (Solana DEX vs CoinGecko Global Index Spread)
             <QuantTooltip
-              label="Executable Net Arb Spread vs Illusory Premium"
-              summary="Deducts DEX round-trip pool/slippage fees + priority tx costs from gross Solana vs global RWA spread so weekend gaps are never overstated."
-              formula="Net_Arb = max(0, |Gross_Spread| − RoundTrip_Cost_bps)"
+              label="Solana DEX vs CoinGecko Global Index Spread"
+              summary="Compares Solana on-chain pool pricing against CoinGecko aggregated RWA index spot (non-NYSE direct feed), deducting pool-reserve-adjusted round-trip swap slippage + priority tx costs."
+              formula="Net_Arb = max(0, |Gross_Spread| − Pool_Adjusted_RoundTrip_bps)"
             />
           </h3>
           <span

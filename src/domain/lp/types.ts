@@ -18,6 +18,7 @@ export interface LpPoolEvaluation {
   anomalyReason?: string;
   fullRangeFeeAprPct: number;
   clmmEfficiencyMultiplier: number;
+  activeFeeShareMultiplier?: number;
   timeInRangeProbPct: number;
   effectiveRangeFeeAprPct: number;
   expectedFeeReturnHorizonPct: number;

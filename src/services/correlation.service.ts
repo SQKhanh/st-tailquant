@@ -6,7 +6,7 @@ import {
   type CorrelationMatrixResult,
 } from '@/domain/portfolio/correlation';
 import { DEFAULT_SOLANA_RWA_MINTS, PRESET_TOKENS } from '@/domain/shared/presets';
-import { clampNumber } from '@/domain/shared/security';
+import { clampInt } from '@/domain/shared/security';
 import { ServiceHttpError, type TelemetryContext } from './telemetry';
 
 export interface CorrelationQueryInput {
@@ -104,10 +104,10 @@ export async function runCorrelationService(
     }
   }
 
-  const days = clampNumber(input.days, 14, 180, 60);
+  const days = clampInt(input.days, 14, 180, 60);
   telemetry?.addUpstream('coingecko');
 
-  const cachedRes = await withTtlCache(`correlation:matrix:v1:${days}`, 180_000, () =>
+  const cachedRes = await withTtlCache(`correlation:matrix:v2:${days}`, 180_000, () =>
     buildCorrelationMatrixData(days)
   );
   telemetry?.recordCacheState(cachedRes);

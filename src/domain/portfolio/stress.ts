@@ -15,11 +15,15 @@ export function computeSingleStressScenario(
 ): WalletStressScenario {
   const basePaperUsd = Math.max(0, report.totalValueUsd);
   const baseExitUsd = Math.max(0, report.trueExitValueUsd);
+  const positions =
+    report.stressPositions && report.stressPositions.length > 0
+      ? report.stressPositions
+      : report.holdings;
 
   let rawPostShockUsd = 0;
   let thinExitHaircutUsd = 0;
 
-  for (const h of report.holdings) {
+  for (const h of positions) {
     if (h.valueUsd <= 0) continue;
     const rawShock =
       h.bucket === 'STABLE'
@@ -68,15 +72,15 @@ export function computeWalletStressScenarios(report: WalletRiskReport): WalletSt
     },
     {
       id: 'liquidity_freeze',
-      label: 'SOL -25% + 2x Liquidity Freeze',
-      description: 'Beta drawdown combined with 2x DEX pool liquidity contraction (haircut up to 95%)',
-      solShock: -0.25,
+      label: 'SOL -30% + 2x Liquidity Freeze',
+      description: 'Same -30% SOL drawdown combined with 2x DEX pool depth contraction (haircut up to 95%)',
+      solShock: -0.3,
       freezeFactor: 2.0,
     },
     {
       id: 'sol_50',
-      label: 'Severe Tail Stress (SOL -50%)',
-      description: 'Extreme 50% SOL capitulation paired with 2x depth freeze across thin pools',
+      label: 'Severe Tail Stress (SOL -50% + 2x Freeze)',
+      description: 'Extreme 50% SOL capitulation paired with 2x depth freeze across all valued holdings',
       solShock: -0.5,
       freezeFactor: 2.0,
     },

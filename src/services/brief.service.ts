@@ -1,7 +1,7 @@
 import { withTtlCache } from '@/adapters/cache';
 import { pingSolanaRpc } from '@/adapters/solana-rpc';
 import { PRESET_WALLETS, SOL_MINT } from '@/domain/shared/presets';
-import { clampNumber, isValidBase58, sanitizeErrorMessage } from '@/domain/shared/security';
+import { clampInt, isValidBase58, sanitizeErrorMessage } from '@/domain/shared/security';
 import { runBacktestService, type BasketBacktestResponse } from './backtest.service';
 import { runExecutionService, type ExecutionServiceResult } from './execution.service';
 import { runLpService, type LpServiceResult } from './lp.service';
@@ -101,9 +101,22 @@ export async function runExecutiveBriefService(
     throw new ServiceHttpError(400, 'Invalid Solana wallet address for Executive Brief');
   }
 
-  const orderUsd = clampNumber(input.executionOrderUsd, 1_000, 5_000_000, 25_000);
-  const capitalUsd = clampNumber(input.capitalUsd, 100, 10_000_000, 10_000);
-  const cacheKey = `brief:v1:${rawWallet}:${orderUsd}:${capitalUsd}`;
+  if (input.executionOrderUsd !== undefined && input.executionOrderUsd !== null && input.executionOrderUsd !== '') {
+    const o = Number(input.executionOrderUsd);
+    if (!Number.isFinite(o) || o < 100) {
+      throw new ServiceHttpError(400, 'Invalid executionOrderUsd for Executive Brief');
+    }
+  }
+  if (input.capitalUsd !== undefined && input.capitalUsd !== null && input.capitalUsd !== '') {
+    const c = Number(input.capitalUsd);
+    if (!Number.isFinite(c) || c < 100) {
+      throw new ServiceHttpError(400, 'Invalid capitalUsd for Executive Brief');
+    }
+  }
+
+  const orderUsd = clampInt(input.executionOrderUsd, 1_000, 5_000_000, 25_000);
+  const capitalUsd = clampInt(input.capitalUsd, 100, 10_000_000, 10_000);
+  const cacheKey = `brief:v2:${rawWallet}:${orderUsd}:${capitalUsd}`;
 
   const cachedRes = await withTtlCache(cacheKey, 30_000, () =>
     buildExecutiveBriefData({ walletAddress: rawWallet, orderUsd, capitalUsd }, telemetry)

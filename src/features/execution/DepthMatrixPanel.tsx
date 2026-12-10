@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Layers } from 'lucide-react';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
 import type { ExecutionDepthMatrixResult } from '@/domain/execution/types';
 import { fmtNum, fmtPrice, fmtUsd } from '@/domain/shared/format';
@@ -11,12 +12,16 @@ export function DepthMatrixPanel({
   direction,
   activeMint,
   loading,
+  error,
+  onRetry,
   onSelectRow,
 }: {
   matrix: ExecutionDepthMatrixResult | null;
   direction: 'buy' | 'sell';
   activeMint: string;
   loading: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onSelectRow: (mint: string, poolAddress: string) => void;
 }) {
   return (
@@ -45,6 +50,8 @@ export function DepthMatrixPanel({
         <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-4 font-mono-num text-xs text-slate-400">
           Querying live Jupiter Swap v1 depth curves &amp; CoinGecko 1h OHLCV across 5 Solana markets...
         </div>
+      ) : error ? (
+        <ErrorBanner message={error} onRetry={onRetry} />
       ) : matrix && matrix.rows.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">

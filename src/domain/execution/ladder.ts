@@ -20,7 +20,7 @@ export function buildExitLadder(
     direction?: 'buy' | 'sell';
   }
 ): { rows: ExitLadderRow[]; pacing: ExecutionPacingSummary } {
-  const valid = tiers.filter((t) => !t.error && t.orderUsd > 0);
+  const valid = tiers.filter((t) => !t.error && !t.unroutable && t.slippageBps !== null && t.orderUsd > 0);
   const emptyPacing: ExecutionPacingSummary = {
     avgDailyVolumeUsd: marketContext?.poolVolume24hUsd ?? 0,
     avgHourlyVolumeUsd: (marketContext?.poolVolume24hUsd ?? 0) / 24,
@@ -53,8 +53,8 @@ export function buildExitLadder(
 
   const { hourlySigma, dailySigma } = computeRealizedHourlyVol(barsHourly, barsDaily);
   const participationPacing = ([5, 10, 20] as const).map((capPct) => {
-    const boundedHours = Math.min(720, targetOrderUsd / ((capPct / 100) * avgHourlyVolumeUsd));
-    return { capPct, durationHours: boundedHours, durationLabel: formatDurationHours(boundedHours) };
+    const rawHours = targetOrderUsd / ((capPct / 100) * avgHourlyVolumeUsd);
+    return { capPct, durationHours: rawHours, durationLabel: formatDurationHours(rawHours) };
   });
 
   const replayMaxHours = Math.min(48, Math.max(6, Math.round(Math.max(4, participationPacing[1].durationHours))));

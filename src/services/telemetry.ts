@@ -68,17 +68,24 @@ export function buildTelemetryRecord(
   return ctx.toRecord(status, durationMs, error);
 }
 
-export async function enforceRateLimit(
+export async function checkRateLimitWithHeaders(
   req: RequestHeadersLike,
   routePrefix: string,
   maxRequests = 120,
   windowMs = 60_000
-): Promise<NextResponse | null> {
+): Promise<{ blocked: NextResponse | null; rateHeaders: Record<string, string> }> {
   const clientKey = `${routePrefix}:${getClientIpKey(req)}`;
   const decision = await getRateLimiter().check(clientKey, maxRequests, windowMs);
-  if (decision.allowed) return null;
+  const rateHeaders: Record<string, string> = {
+    'X-RateLimit-Limit': String(maxRequests),
+    'X-RateLimit-Remaining': String(Math.max(0, decision.remaining)),
+  };
 
-  return NextResponse.json(
+  if (decision.allowed) {
+    return { blocked: null, rateHeaders };
+  }
+
+  const blocked = NextResponse.json(
     {
       error: `Rate limit exceeded for ${routePrefix}. Retry in ${decision.retryAfterSeconds}s.`,
       retryAfterSeconds: decision.retryAfterSeconds,
@@ -86,11 +93,22 @@ export async function enforceRateLimit(
     {
       status: 429,
       headers: {
-        'Retry-After': String(decision.retryAfterSeconds),
-        'X-RateLimit-Remaining': '0',
+        ...rateHeaders,
+        'Retry-After': String(Math.max(1, decision.retryAfterSeconds)),
       },
     }
   );
+  return { blocked, rateHeaders };
+}
+
+export async function enforceRateLimit(
+  req: RequestHeadersLike,
+  routePrefix: string,
+  maxRequests = 120,
+  windowMs = 60_000
+): Promise<NextResponse | null> {
+  const { blocked } = await checkRateLimitWithHeaders(req, routePrefix, maxRequests, windowMs);
+  return blocked;
 }
 
 export async function withTelemetry<T>(
@@ -99,7 +117,8 @@ export async function withTelemetry<T>(
     body: T;
     status?: number;
     headers?: Record<string, string>;
-  }>
+  }>,
+  extraHeaders?: Record<string, string>
 ): Promise<NextResponse> {
   const startedAt = Date.now();
   const telemetry = new TelemetryContext(route);
@@ -109,16 +128,26 @@ export async function withTelemetry<T>(
     const status = result.status ?? 200;
     const rec = telemetry.toRecord(status, Date.now() - startedAt);
     emitTelemetryLog(rec);
+    const mergedHeaders = { ...(extraHeaders || {}), ...(result.headers || {}) };
     return NextResponse.json(result.body, {
       status,
-      headers: result.headers,
+      headers: Object.keys(mergedHeaders).length > 0 ? mergedHeaders : undefined,
     });
   } catch (err) {
-    const status = err instanceof ServiceHttpError ? err.status : 502;
+    const errStatus =
+      err instanceof ServiceHttpError
+        ? err.status
+        : typeof (err as { status?: unknown })?.status === 'number' &&
+            (err as { status: number }).status === 404
+          ? 404
+          : 502;
     const safeError = sanitizeErrorMessage(err, 'Upstream service error');
-    const rec = telemetry.toRecord(status, Date.now() - startedAt, safeError);
+    const rec = telemetry.toRecord(errStatus, Date.now() - startedAt, safeError);
     emitTelemetryLog(rec);
-    return NextResponse.json({ error: safeError }, { status });
+    return NextResponse.json(
+      { error: safeError },
+      { status: errStatus, headers: extraHeaders }
+    );
   }
 }
 

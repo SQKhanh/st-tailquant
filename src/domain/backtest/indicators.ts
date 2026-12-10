@@ -13,6 +13,32 @@ export function computeEma(values: number[], period: number): number[] {
   return out;
 }
 
+export function computeRsi(values: number[], period = 14): number[] {
+  const n = values.length;
+  const out = new Array<number>(n).fill(50);
+  if (n < 3) return out;
+  const p = Math.max(2, Math.round(period));
+  let avgGain = 0;
+  let avgLoss = 0;
+  for (let i = 1; i < n; i++) {
+    const delta = values[i] - values[i - 1];
+    const gain = delta > 0 ? delta : 0;
+    const loss = delta < 0 ? -delta : 0;
+    if (i <= p) {
+      avgGain += gain / p;
+      avgLoss += loss / p;
+      if (i === p) {
+        out[i] = avgLoss <= 1e-12 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+      }
+    } else {
+      avgGain = (avgGain * (p - 1) + gain) / p;
+      avgLoss = (avgLoss * (p - 1) + loss) / p;
+      out[i] = avgLoss <= 1e-12 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    }
+  }
+  return out;
+}
+
 export function computeRollingStats(
   values: number[],
   lookback: number
@@ -44,13 +70,36 @@ export function computeRollingAvg(values: number[], lookback: number): number[] 
   return out;
 }
 
+function computePriorExtrema(bars: OhlcvBar[], entryPeriod: number, exitPeriod: number) {
+  const n = bars.length;
+  const highMax = new Array<number>(n).fill(Number.POSITIVE_INFINITY);
+  const lowMin = new Array<number>(n).fill(0);
+  const eLb = Math.max(2, Math.round(entryPeriod));
+  const xLb = Math.max(2, Math.round(exitPeriod));
+  for (let i = 1; i < n; i++) {
+    let hi = 0;
+    for (let j = Math.max(0, i - eLb); j < i; j++) hi = Math.max(hi, bars[j].high);
+    highMax[i] = hi > 0 ? hi : bars[i - 1].close;
+
+    let lo = Number.POSITIVE_INFINITY;
+    for (let j = Math.max(0, i - xLb); j < i; j++) lo = Math.min(lo, bars[j].low);
+    lowMin[i] = Number.isFinite(lo) ? lo : bars[i - 1].close;
+  }
+  return { donchianHigh: highMax, donchianLow: lowMin };
+}
+
 export interface StrategyIndicatorSeries {
   emaFast: number[];
   emaSlow: number[];
   volEma: number[];
+  rsi: number[];
+  donchianHigh: number[];
+  donchianLow: number[];
   zMean: number[];
   zStd: number[];
   volAvg: number[];
+  rsiEntry: number;
+  rsiExit: number;
   zEntry: number;
   zExit: number;
   volMult: number;
@@ -62,15 +111,23 @@ export function buildStrategyIndicators(
 ): StrategyIndicatorSeries {
   const closes = bars.map((b) => b.close);
   const volumes = bars.map((b) => b.volume);
+  const stats = computeRollingStats(closes, overrides?.zLookback ?? 20);
+  const donchian = computePriorExtrema(
+    bars,
+    overrides?.donchianEntry ?? 20,
+    overrides?.donchianExit ?? 10
+  );
   return {
     emaFast: computeEma(closes, overrides?.emaFast ?? 9),
     emaSlow: computeEma(closes, overrides?.emaSlow ?? 21),
     volEma: computeEma(closes, overrides?.volEmaPeriod ?? 12),
-    ...(() => {
-      const stats = computeRollingStats(closes, overrides?.zLookback ?? 20);
-      return { zMean: stats.mean, zStd: stats.std };
-    })(),
+    rsi: computeRsi(closes, 14),
+    ...donchian,
+    zMean: stats.mean,
+    zStd: stats.std,
     volAvg: computeRollingAvg(volumes, overrides?.volLookback ?? 20),
+    rsiEntry: overrides?.rsiEntry ?? 32,
+    rsiExit: overrides?.rsiExit ?? 68,
     zEntry: overrides?.zEntry ?? -1.35,
     zExit: overrides?.zExit ?? 0.25,
     volMult: overrides?.volMult ?? 1.5,
@@ -83,23 +140,35 @@ export function evaluateEntryExit(
   bars: OhlcvBar[],
   indicators: StrategyIndicatorSeries
 ): { enter: boolean; exit: boolean } {
+  if (strategy === 'buy_and_hold') {
+    return { enter: i >= 5, exit: false };
+  }
   if (i < 5) return { enter: false, exit: false };
   const c = bars[i].close;
   const prevC = bars[i - 1].close;
 
   if (strategy === 'ema_breakout') {
-    const enter = indicators.emaFast[i] > indicators.emaSlow[i] && c > prevC;
-    const exit = indicators.emaFast[i] < indicators.emaSlow[i];
-    return { enter, exit };
+    return {
+      enter: indicators.emaFast[i] > indicators.emaSlow[i] && c > prevC,
+      exit: indicators.emaFast[i] < indicators.emaSlow[i],
+    };
   }
-
+  if (strategy === 'rsi_reversion') {
+    return {
+      enter: i >= 14 && indicators.rsi[i] <= indicators.rsiEntry,
+      exit: i >= 14 && indicators.rsi[i] >= indicators.rsiExit,
+    };
+  }
+  if (strategy === 'donchian_breakout') {
+    return {
+      enter: i >= 10 && c > indicators.donchianHigh[i],
+      exit: i >= 10 && c < indicators.donchianLow[i],
+    };
+  }
   if (strategy === 'zscore_reversion') {
     const sd = indicators.zStd[i];
     const z = sd > 0 ? (c - indicators.zMean[i]) / sd : 0;
-    return {
-      enter: z <= indicators.zEntry,
-      exit: z >= indicators.zExit,
-    };
+    return { enter: z <= indicators.zEntry, exit: z >= indicators.zExit };
   }
 
   const volRatio = indicators.volAvg[i] > 0 ? bars[i].volume / indicators.volAvg[i] : 0;

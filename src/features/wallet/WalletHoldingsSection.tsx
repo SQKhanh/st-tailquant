@@ -183,6 +183,20 @@ export function WalletHoldingsSection({
           </table>
         </div>
 
+        {report.residualHoldingsSummary && report.residualHoldingsSummary.count > 0 && (
+          <div className="mt-3 rounded-lg border border-tq-border bg-tq-surface-alt px-3 py-2 text-[11px] text-slate-300">
+            + <strong>{report.residualHoldingsSummary.count}</strong> long-tail priced positions totaling{' '}
+            <span className="font-mono-num text-emerald-300">
+              {fmtUsd(report.residualHoldingsSummary.totalValueUsd)}
+            </span>{' '}
+            (est. exit haircut{' '}
+            <span className="font-mono-num text-amber-300">
+              -{fmtUsd(report.residualHoldingsSummary.estimatedHaircutUsd)}
+            </span>
+            ) — 100% included in NAV, HHI &amp; Stress Scenarios.
+          </div>
+        )}
+
         {dustHoldings.length > 0 && (
           <div className="mt-3 border-t border-tq-border pt-2">
             <button

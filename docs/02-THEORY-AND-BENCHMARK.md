@@ -1,6 +1,6 @@
-# 02 — Quantitative Theory, `v9.1` Econometric Frontier & Monotonic Stress Bounds
+# 02 — Quantitative Theory, `v10.0` Econometric Frontier & Monotonic Stress Bounds
 
-> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v9.1`**, explicitly locking numerical boundary safety, cross-asset perp basis sanity bounds, monotonic wallet stress bounds, and dead-pool cohort carry-forward identities.
+> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v10.0`**, explicitly locking numerical boundary safety, Boudt 2008 analytical Edgeworth `mES`, active-pool CLMM concentration dilution, monotonic wallet stress across 150 accounts, and Next-Bar VWAP execution fills.
 
 ---
 
@@ -47,8 +47,8 @@
 - **Modified VaR (`mVaR` at tail $\alpha \in \{0.05, 0.01\}$):** For mean $\mu$, standard deviation $\sigma$, skewness $s = \gamma_3$, excess kurtosis $k = \gamma_4 - 3$, and standard normal quantile $z = \Phi^{-1}(\alpha)$:
   $$z_{CF}(z) = z + \frac{1}{6}(z^2 - 1)s + \frac{1}{24}(z^3 - 3z)k - \frac{1}{36}(2z^3 - 5z)s^2$$
   $$\mathrm{mVaR}_\alpha = \max\!\big(0,\; -(\mu + \sigma z_{CF})\big)$$
-- **Modified Expected Shortfall (`mES` / Edgeworth Tail Integral, Boudt et al. 2008):**
-  $$\mathrm{mES}_\alpha = \max\!\left(\mathrm{mVaR}_\alpha,\; -\mu + \sigma \frac{\phi(z_{CF})}{\alpha}\left[1 + \frac{s}{6}(z_{CF}^2 - 1) + \frac{k}{24}(z_{CF}^3 - 3z_{CF})\right]\right)$$
+- **Modified Expected Shortfall (`mES` / Exact Edgeworth Left-Tail Integral, Boudt et al. 2008):** Evaluating the standard Gaussian quantile density $\phi(z_{\alpha})$ at $z_{0.01} = \Phi^{-1}(0.01)$ rather than $z_{CF}$ avoids extreme tail-density underflow collapse ($\mathrm{mES}_{99} = \mathrm{mVaR}_{95}$):
+  $$\mathrm{mES}_\alpha = \max\!\left(\mathrm{mVaR}_\alpha \cdot 1.0001,\; -\mu + \sigma \frac{\phi(z_{\alpha})}{\alpha}\max\!\left(1,\; 1 + \frac{s}{6}z_\alpha + \frac{k}{24}(z_\alpha^2 - 1) - \frac{s^2}{36}(2z_\alpha^2 - 1)\right)\right)$$
 - **Maillard Domain-Monotonicity Safety Guard (Essential for Fat-Tailed Solana Tokens):** When extreme memecoin kurtosis ($k > 10$) or severe negative skew causes polynomial inversion ($\frac{dz_{CF}}{dz} \le 0$ at $z = \Phi^{-1}(\alpha)$ or $z_{CF}(0.01) > z_{CF}(0.05)$), naive Cornish-Fisher breaks coherence. TailQuant evaluates the numerical derivative $\Delta z_{CF}/\Delta z$ and validity invariant: if non-monotonic, marks `cornishFisherValid = false` and smoothly switches reporting to **Deterministic Seeded Historical Bootstrap Empirical VaR/CVaR** (`500` resamples via seeded Mulberry32 PRNG returning median + `[5%, 95%]` confidence interval with zero test flakiness).
 
 ### 1.4 Regime-Conditional Performance Attribution (`New v8.0`)

@@ -178,9 +178,27 @@ describe('TailQuant v7.0 Domain Invariants & Upgrades', () => {
         solanaOnchainPriceUsd: 135,
         premiumBps: 74.6,
       },
+      {
+        id: 'apple-xstock',
+        symbol: 'AAPLX',
+        name: 'Apple xStock',
+        image: '',
+        priceUsd: 220,
+        marketCapUsd: 10_000_000,
+        volume24hUsd: 2_000_000,
+        change24hPct: 0.5,
+        solanaMint: 'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp',
+        solanaOnchainPriceUsd: 221.64,
+        solanaPoolReserveUsd: 10_000_000,
+        premiumBps: 74.6,
+      },
     ]);
+    // Conservative unknown-reserve cost (28+2=30 bps) -> 74.6 - 30 = 44.6 bps
     expect(enriched[0].isExecutableArb).toBe(true);
-    expect(enriched[0].netArbSpreadBps).toBeCloseTo(54.6, 1);
+    expect(enriched[0].netArbSpreadBps).toBeCloseTo(44.6, 1);
+    // Deep $10M pool cost (14+2=16 bps) -> 74.6 - 16 = 58.6 bps
+    expect(enriched[1].isExecutableArb).toBe(true);
+    expect(enriched[1].netArbSpreadBps).toBeCloseTo(58.6, 1);
   });
 
   it('maintains TWAP monotonicity, 250-token SOL priority, positive cohort safety & formatting', () => {

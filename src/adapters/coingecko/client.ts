@@ -21,6 +21,16 @@ export interface RawPool {
   };
 }
 
+export class CgUpstreamError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'CgUpstreamError';
+    this.status = status;
+  }
+}
+
 export function getCgConfig() {
   if (typeof window !== 'undefined') {
     throw new Error('CoinGecko Analyst client cannot run in browser');
@@ -33,20 +43,50 @@ export function getCgConfig() {
   return { key, tier, baseUrl, headerName };
 }
 
-export async function cgFetch<T>(path: string): Promise<T> {
+function combinedSignal(external: AbortSignal | undefined, timeoutMs: number): AbortSignal {
+  const tSig = AbortSignal.timeout(timeoutMs);
+  if (!external) return tSig;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([external, tSig]);
+  return tSig;
+}
+
+export async function cgFetch<T>(path: string, signal?: AbortSignal): Promise<T> {
   const { key, baseUrl, headerName } = getCgConfig();
   if (!key) {
     throw new Error('COINGECKO_API_KEY is not configured in server environment');
   }
-  const res = await fetch(`${baseUrl}${path}`, {
-    signal: AbortSignal.timeout(12_000),
-    headers: { [headerName]: key, Accept: 'application/json' },
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    throw new Error(`CoinGecko HTTP ${res.status} on ${path.split('?')[0]}`);
+
+  let lastErr: Error = new Error('CoinGecko upstream unreachable');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal?.aborted) throw new Error('Request aborted by client');
+    try {
+      const res = await fetch(`${baseUrl}${path}`, {
+        signal: combinedSignal(signal, 12_000),
+        headers: { [headerName]: key, Accept: 'application/json' },
+        cache: 'no-store',
+      });
+      if (res.status === 404) {
+        throw new CgUpstreamError(404, 'Solana pool or token resource not found upstream');
+      }
+      if ((res.status === 429 || res.status >= 500) && attempt === 0 && !signal?.aborted) {
+        lastErr = new CgUpstreamError(res.status, `CoinGecko HTTP ${res.status}`);
+        await new Promise((r) => setTimeout(r, 140 + Math.floor(Math.random() * 140)));
+        continue;
+      }
+      if (!res.ok) {
+        throw new CgUpstreamError(res.status, `CoinGecko HTTP ${res.status}`);
+      }
+      return (await res.json()) as T;
+    } catch (err) {
+      if (err instanceof CgUpstreamError && err.status === 404) throw err;
+      if (signal?.aborted) throw new Error('Request aborted by client');
+      lastErr = err instanceof Error ? err : new Error(String(err));
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 120 + Math.floor(Math.random() * 120)));
+      }
+    }
   }
-  return (await res.json()) as T;
+  throw lastErr;
 }
 
 export function inferFeeTierBps(name: string, dex: string): number {

@@ -63,10 +63,21 @@ export function runBacktest(
 
   const indicators = buildStrategyIndicators(bars, params.paramOverrides);
   const initialCapital = Math.max(100, params.capitalUsd);
-  const positionFrac = Math.min(1, Math.max(0.05, params.positionPct / 100));
+  const posPct = params.paramOverrides?.positionPct ?? params.positionPct;
+  const positionFrac = Math.min(1, Math.max(0.05, posPct / 100));
   const feeRate = Math.max(0, params.feeBps) / 10_000;
-  const stopFrac = Math.max(0.005, params.stopLossPct / 100);
+  const slPct = params.paramOverrides?.stopLossPct ?? params.stopLossPct;
+  const stopFrac = Math.max(0.005, slPct / 100);
   const useNextOpen = params.executionTiming === 'next_open';
+
+  const nextBarFill = (idx: number): number => {
+    const bar = bars[idx];
+    const prev = idx > 0 ? bars[idx - 1] : undefined;
+    if (prev && Math.abs(bar.open - prev.close) <= Math.max(1e-12, prev.close * 1e-6)) {
+      return Math.max(1e-12, (bar.open + bar.high + bar.low + bar.close) / 4);
+    }
+    return bar.open;
+  };
 
   let realizedGrossPnl = 0;
   let realizedFeeDrag = 0;
@@ -153,10 +164,10 @@ export function runBacktest(
   for (let i = 0; i < bars.length; i++) {
     const bar = bars[i];
     if (useNextOpen && pendingAction === 'exit' && openTrade) {
-      closeTrade(i, bar.open, 'signal');
+      closeTrade(i, nextBarFill(i), 'signal');
       openTrade = null;
     } else if (useNextOpen && pendingAction === 'enter' && !openTrade) {
-      openTrade = createOpenTrade(i, bar.open);
+      openTrade = createOpenTrade(i, nextBarFill(i));
     }
     pendingAction = null;
 
@@ -255,8 +266,11 @@ export function runBacktest(
 
 const STRATEGY_LABELS: Record<BacktestStrategyId, string> = {
   ema_breakout: 'EMA (9/21) Momentum',
+  rsi_reversion: 'RSI (14) Mean-Reversion',
+  donchian_breakout: 'Donchian (20/10) Breakout',
   zscore_reversion: 'Z-Score Reversion',
   volume_regime: 'Volume Regime Filter',
+  buy_and_hold: 'Buy & Hold Benchmark',
 };
 
 export function compareAllStrategies(
@@ -265,7 +279,14 @@ export function compareAllStrategies(
   rawBars: OhlcvBar[],
   baseParams: Omit<BacktestParams, 'strategy'>
 ): StrategyBenchmarkRow[] {
-  const strategies: BacktestStrategyId[] = ['ema_breakout', 'zscore_reversion', 'volume_regime'];
+  const strategies: BacktestStrategyId[] = [
+    'ema_breakout',
+    'rsi_reversion',
+    'donchian_breakout',
+    'zscore_reversion',
+    'volume_regime',
+    'buy_and_hold',
+  ];
   const cap = Math.max(100, baseParams.capitalUsd);
   return strategies
     .map((strat) => {

@@ -10,6 +10,11 @@ import type {
 } from '@/domain/portfolio/types';
 import { PRESET_WALLETS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
+import {
+  readClientTabCache,
+  safeFetchJson,
+  writeClientTabCache,
+} from '@/features/shared/fetchClient';
 import { BlinkQuoteSimulator } from './BlinkQuoteSimulator';
 import { connectBrowserSolanaWallet, type ConnectedBrowserWallet } from './solanaWallet';
 import { WalletHoldingsSection } from './WalletHoldingsSection';
@@ -62,12 +67,24 @@ export function WalletRiskTab({
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/wallet?address=${encodeURIComponent(address)}`, { signal });
-        const json = (await res.json()) as WalletApiResponse;
-        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        const cacheKey = `wallet:${address}`;
+        const cached = readClientTabCache<WalletApiResponse>(cacheKey);
+        if (cached) {
+          setData(cached);
+          setLoading(false);
+          return;
+        }
+        const json = await safeFetchJson<WalletApiResponse>(
+          `/api/wallet?address=${encodeURIComponent(address)}`,
+          { signal }
+        );
+        writeClientTabCache(cacheKey, json);
         setData(json);
       } catch (e) {
-        if (!signal?.aborted) setError(e instanceof Error ? e.message : 'Wallet audit failed');
+        if (!signal?.aborted) {
+          setData(null);
+          setError(e instanceof Error ? e.message : 'Wallet audit failed');
+        }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }

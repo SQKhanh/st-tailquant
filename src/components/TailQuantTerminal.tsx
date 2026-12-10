@@ -12,6 +12,7 @@ import {
   type DeskTabId,
 } from '@/components/ui/GuidedWalkthroughBanner';
 import { QuantTooltipGroup } from '@/components/ui/QuantTooltip';
+import { safeFetchJson } from '@/features/shared/fetchClient';
 import { BacktesterTab } from '@/features/backtester/BacktesterTab';
 import { ExecutionTab } from '@/features/execution/ExecutionTab';
 import { LpPlannerTab } from '@/features/lp/LpPlannerTab';
@@ -49,7 +50,7 @@ export function TailQuantTerminal() {
           key: `url-${mintParam || ''}-${poolParam || ''}-${orderParam || ''}`,
           mint: mintParam,
           pool: poolParam,
-          orderUsd: Number.isFinite(orderParam) && orderParam >= 1000 ? orderParam : null,
+          orderUsd: Number.isFinite(orderParam) && orderParam >= 100 ? orderParam : null,
           direction: dirParam,
         });
       }
@@ -62,17 +63,24 @@ export function TailQuantTerminal() {
 
   useEffect(() => {
     const loadHealth = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
-        const res = await fetch('/api/health');
-        const json = (await res.json()) as TerminalHealthStatus;
+        const json = await safeFetchJson<TerminalHealthStatus>('/api/health');
         setHealth(json);
       } catch {
-        setHealth(null);
+        // Keep last health reading softly during transient glitches
       }
     };
+    const onVisChange = () => {
+      if (!document.hidden) void loadHealth();
+    };
     void loadHealth();
-    const id = setInterval(() => void loadHealth(), 30_000);
-    return () => clearInterval(id);
+    const id = setInterval(() => void loadHealth(), 60_000);
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
   }, []);
 
   const routeToExecution = (
@@ -162,7 +170,7 @@ export function TailQuantTerminal() {
         <footer className="border-t border-tq-border/80 bg-tq-surface-alt py-4 text-xs text-tq-muted">
           <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono-num text-[11px] text-tq-ink">
-              TailQuant v9.1 — Institutional Solana DEX Quant &amp; Risk Terminal
+              TailQuant v10.0 — Institutional Solana DEX Quant &amp; Risk Terminal
             </span>
             <BrandAttribution />
           </div>

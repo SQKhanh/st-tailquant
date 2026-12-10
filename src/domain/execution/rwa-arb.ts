@@ -37,10 +37,14 @@ export function enrichTokenizedStocksWithNetArb(
 ): TokenizedStockRow[] {
   return rows.map((row) => {
     if (row.premiumBps === undefined) return row;
+    const reserveBasedSwapBps =
+      row.solanaPoolReserveUsd && row.solanaPoolReserveUsd > 0
+        ? Math.min(450, 12 + Math.round((10_000 * 2_000) / Math.max(25_000, row.solanaPoolReserveUsd)))
+        : 28;
     const estRoundTrip =
       row.solanaMint && roundTripCostByMint[row.solanaMint] !== undefined
         ? roundTripCostByMint[row.solanaMint]
-        : 18;
+        : reserveBasedSwapBps;
     const arb = computeExecutableRwaArbSpread(row.premiumBps, estRoundTrip);
     return {
       ...row,

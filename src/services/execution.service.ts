@@ -24,7 +24,7 @@ import type {
   TradeFlowSummary,
 } from '@/domain/execution/types';
 import { PRESET_TOKENS, SOL_MINT } from '@/domain/shared/presets';
-import { clampNumber, isValidBase58 } from '@/domain/shared/security';
+import { clampInt, clampNumber, isValidBase58 } from '@/domain/shared/security';
 import { ServiceHttpError, type TelemetryContext } from './telemetry';
 
 export interface ExecutionQueryInput {
@@ -55,6 +55,8 @@ export interface ExecutionServiceResult {
   twapRecommendation: {
     optimalSlices: number;
     recommendedSliceUsd: number;
+    recommendedSliceSlippageBps: number;
+    exceedsTargetBps: boolean;
     estimatedSavedUsd: number;
   };
   exitLadder: ExitLadderRow[];
@@ -71,7 +73,8 @@ export interface ExecutionServiceResult {
 
 export async function runExecutionService(
   input: ExecutionQueryInput,
-  telemetry?: TelemetryContext
+  telemetry?: TelemetryContext,
+  signal?: AbortSignal
 ): Promise<ExecutionServiceResult> {
   const mint = (input.mint || SOL_MINT).trim();
   if (!isValidBase58(mint)) {
@@ -96,7 +99,7 @@ export async function runExecutionService(
       throw new ServiceHttpError(400, 'Order size USD must be a valid number >= 100');
     }
   }
-  const orderUsd = clampNumber(rawOrder, 100, 5_000_000, 25_000);
+  const orderUsd = clampInt(rawOrder, 100, 5_000_000, 25_000);
 
   const preset = PRESET_TOKENS.find((t) => t.mint === mint);
   let targetDecimals =
@@ -157,6 +160,7 @@ export async function runExecutionService(
     referencePriceUsd,
     direction,
     orderTiersUsd,
+    signal,
   });
 
   telemetry?.recordCacheState(curveRes);
@@ -196,10 +200,13 @@ export async function runExecutionService(
           });
   }
 
-  const tier1k = curveRes.data.points.find((p) => !p.error && p.orderUsd >= 1000);
-  const roundTripByMint: Record<string, number> = tier1k
-    ? { [mint]: Math.max(8, Math.round(tier1k.slippageBps * 2)) }
-    : {};
+  const tier1k = curveRes.data.points.find(
+    (p) => !p.error && !p.unroutable && p.slippageBps !== null && p.orderUsd >= 1000
+  );
+  const roundTripByMint: Record<string, number> =
+    tier1k && tier1k.slippageBps !== null
+      ? { [mint]: Math.max(8, Math.round(tier1k.slippageBps * 2)) }
+      : {};
   const tokenizedStocks = rwaRes?.data
     ? enrichTokenizedStocksWithNetArb(rwaRes.data, roundTripByMint)
     : [];

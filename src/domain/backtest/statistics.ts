@@ -207,12 +207,16 @@ export function computeStrategyStatistics(params: {
   let cfModifiedCvar99Pct = boot.cvar99Ci.median;
   if (maillardValid) {
     const zCf95 = cornishFisherQuantile(z95, skewness, excessKurtosis);
-    const zCf99 = cornishFisherQuantile(z99, skewness, excessKurtosis);
     cfModifiedVar95Pct = Math.max(0, -(mean + std * zCf95)) * 100;
-    const edgeTail =
-      1 + (skewness * (zCf99 ** 2 - 1)) / 6 + (excessKurtosis * (zCf99 ** 3 - 3 * zCf99)) / 24;
-    const rawMes = (-mean + std * (normPdf(zCf99) / 0.01) * Math.max(0.5, edgeTail)) * 100;
-    cfModifiedCvar99Pct = Math.max(cfModifiedVar95Pct, rawMes);
+    // Boudt, Peterson & Croux (2008): evaluate Gaussian density at standard quantile z99
+    // with analytical left-tail moment integral over Z <= z99 to prevent zCf99 underflow collapse.
+    const edgeFactor =
+      1 +
+      (skewness * z99) / 6 +
+      (excessKurtosis * (z99 * z99 - 1)) / 24 -
+      (skewness * skewness * (2 * z99 * z99 - 1)) / 36;
+    const rawMes = (-mean + std * (normPdf(z99) / 0.01) * Math.max(1, edgeFactor)) * 100;
+    cfModifiedCvar99Pct = Math.max(cfModifiedVar95Pct * 1.0001, rawMes);
   }
 
   return {

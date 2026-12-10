@@ -20,6 +20,11 @@ import {
 import { PRESET_POOLS } from '@/domain/shared/presets';
 import { classifyPoolSearchQuery, isValidBase58 } from '@/domain/shared/security';
 import type { SolanaPoolSummary } from '@/domain/shared/types';
+import {
+  readClientTabCache,
+  safeFetchJson,
+  writeClientTabCache,
+} from '@/features/shared/fetchClient';
 
 export interface BacktestApiResponse {
   mode: 'single' | 'basket';
@@ -85,12 +90,20 @@ export function useBacktestState(selectedPoolOverride?: string | null) {
           params.set('customPools', customPools.join(','));
         }
 
-        const res = await fetch(`/api/backtest?${params.toString()}`, { signal });
-        const json = (await res.json()) as BacktestApiResponse;
-        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        const queryStr = params.toString();
+        const cacheKey = `backtest:${queryStr}`;
+        const cached = readClientTabCache<BacktestApiResponse>(cacheKey);
+        if (cached) {
+          setData(cached);
+          setLoading(false);
+          return;
+        }
+        const json = await safeFetchJson<BacktestApiResponse>(`/api/backtest?${queryStr}`, { signal });
+        writeClientTabCache(cacheKey, json);
         setData(json);
       } catch (err) {
         if (signal?.aborted) return;
+        setData(null);
         setError(err instanceof Error ? err.message : 'Backtest request failed');
       } finally {
         if (!signal?.aborted) setLoading(false);
@@ -143,10 +156,14 @@ export function useBacktestState(selectedPoolOverride?: string | null) {
     setSearching(true);
     setCustomNote(null);
     try {
-      const res = await fetch(`/api/pools?q=${encodeURIComponent(classified.cleaned)}`);
-      const json = (await res.json()) as { pools?: SolanaPoolSummary[]; warning?: string };
+      const json = await safeFetchJson<{ pools?: SolanaPoolSummary[]; warning?: string }>(
+        `/api/pools?q=${encodeURIComponent(classified.cleaned)}`
+      );
       if (json.warning) setCustomNote(json.warning);
       setSearchResults(json.pools || []);
+    } catch (err) {
+      setSearchResults([]);
+      setCustomNote(err instanceof Error ? err.message : 'Pool search request failed.');
     } finally {
       setSearching(false);
     }

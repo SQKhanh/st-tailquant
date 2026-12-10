@@ -15,10 +15,12 @@ export function computeHiddenCostUsd(orderUsd: number, slippageBps: number): num
   return Math.max(0, orderUsd) * (Math.max(0, slippageBps) / 10_000);
 }
 
+function isRoutablePoint(t: SlippageTierPoint): t is SlippageTierPoint & { slippageBps: number } {
+  return !t.error && !t.unroutable && t.slippageBps !== null && Number.isFinite(t.slippageBps) && t.orderUsd > 0;
+}
+
 export function interpolateImpactBps(tiers: SlippageTierPoint[], clipUsd: number): number {
-  const valid = tiers
-    .filter((t) => !t.error && t.orderUsd > 0)
-    .sort((a, b) => a.orderUsd - b.orderUsd);
+  const valid = tiers.filter(isRoutablePoint).sort((a, b) => a.orderUsd - b.orderUsd);
   if (valid.length === 0) return 0;
 
   const exact = valid.find((t) => Math.abs(t.orderUsd - clipUsd) <= 1);
@@ -42,8 +44,8 @@ export function interpolateImpactBps(tiers: SlippageTierPoint[], clipUsd: number
 export function findExactTier(
   tiers: SlippageTierPoint[],
   clipUsd: number
-): SlippageTierPoint | undefined {
-  return tiers.find((t) => !t.error && t.orderUsd > 0 && Math.abs(t.orderUsd - clipUsd) <= 1);
+): (SlippageTierPoint & { slippageBps: number }) | undefined {
+  return tiers.filter(isRoutablePoint).find((t) => Math.abs(t.orderUsd - clipUsd) <= 1);
 }
 
 export function recommendTwapSplits(
@@ -53,17 +55,31 @@ export function recommendTwapSplits(
 ): {
   optimalSlices: number;
   recommendedSliceUsd: number;
+  recommendedSliceSlippageBps: number;
+  exceedsTargetBps: boolean;
   estimatedSavedUsd: number;
 } {
-  const valid = tiers.filter((t) => !t.error && t.orderUsd > 0);
+  const valid = tiers.filter(isRoutablePoint);
   if (valid.length === 0) {
-    return { optimalSlices: 1, recommendedSliceUsd: targetOrderUsd, estimatedSavedUsd: 0 };
+    return {
+      optimalSlices: 1,
+      recommendedSliceUsd: targetOrderUsd,
+      recommendedSliceSlippageBps: 0,
+      exceedsTargetBps: false,
+      estimatedSavedUsd: 0,
+    };
   }
 
   const singleClipBps = interpolateImpactBps(valid, targetOrderUsd);
   const singleCostUsd = computeHiddenCostUsd(targetOrderUsd, singleClipBps);
   if (singleClipBps <= targetBps) {
-    return { optimalSlices: 1, recommendedSliceUsd: targetOrderUsd, estimatedSavedUsd: 0 };
+    return {
+      optimalSlices: 1,
+      recommendedSliceUsd: targetOrderUsd,
+      recommendedSliceSlippageBps: singleClipBps,
+      exceedsTargetBps: false,
+      estimatedSavedUsd: 0,
+    };
   }
 
   const candidateClips = LADDER_CLIP_STEPS.filter((c) => c > 1);
@@ -82,6 +98,8 @@ export function recommendTwapSplits(
   return {
     optimalSlices: chosenClips,
     recommendedSliceUsd: sliceUsd,
+    recommendedSliceSlippageBps: sliceBps,
+    exceedsTargetBps: sliceBps > targetBps,
     estimatedSavedUsd: Math.max(0, singleCostUsd - twapCostUsd),
   };
 }

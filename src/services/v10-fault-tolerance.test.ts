@@ -1,0 +1,179 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PRESET_POOLS, SOL_MINT, USDC_MINT } from '@/domain/shared/presets';
+import type { OhlcvBar, SolanaPoolSummary } from '@/domain/shared/types';
+
+const mocks = vi.hoisted(() => ({
+  fetchWalletRawHoldings: vi.fn(),
+  getBatchMintAuthorities: vi.fn(),
+  getTokenMintAuthorities: vi.fn(),
+  getWalletAnalystBalances: vi.fn(),
+  getWalletAnalystPnl: vi.fn(),
+  getBatchSolanaTokenPrices: vi.fn(),
+  getFreshSolSpotUsd: vi.fn(),
+  getPoolDetails: vi.fn(),
+  getPoolOhlcv: vi.fn(),
+  getTokenMetadataBatch: vi.fn(),
+  getTokenPools: vi.fn(),
+  getTokenTopHolders: vi.fn(),
+  getDerivativesTickers: vi.fn(),
+  getTokenOhlcv: vi.fn(),
+  auditJupiterSlippageCurve: vi.fn(),
+  fetchJupiterQuote: vi.fn(),
+  fetchJupiterUnsignedSwapTx: vi.fn(),
+}));
+
+vi.mock('@/adapters/solana-rpc', () => ({
+  fetchWalletRawHoldings: mocks.fetchWalletRawHoldings,
+  getBatchMintAuthorities: mocks.getBatchMintAuthorities,
+  getTokenMintAuthorities: mocks.getTokenMintAuthorities,
+}));
+
+vi.mock('@/adapters/coingecko', () => ({
+  getWalletAnalystBalances: mocks.getWalletAnalystBalances,
+  getWalletAnalystPnl: mocks.getWalletAnalystPnl,
+  getBatchSolanaTokenPrices: mocks.getBatchSolanaTokenPrices,
+  getFreshSolSpotUsd: mocks.getFreshSolSpotUsd,
+  getPoolDetails: mocks.getPoolDetails,
+  getPoolOhlcv: mocks.getPoolOhlcv,
+  getTokenMetadataBatch: mocks.getTokenMetadataBatch,
+  getTokenPools: mocks.getTokenPools,
+  getTokenTopHolders: mocks.getTokenTopHolders,
+  getDerivativesTickers: mocks.getDerivativesTickers,
+  getTokenOhlcv: mocks.getTokenOhlcv,
+}));
+
+vi.mock('@/adapters/jupiter', () => ({
+  auditJupiterSlippageCurve: mocks.auditJupiterSlippageCurve,
+  fetchJupiterQuote: mocks.fetchJupiterQuote,
+  fetchJupiterUnsignedSwapTx: mocks.fetchJupiterUnsignedSwapTx,
+}));
+
+import { buildBlinkPostPayload, resolvePublicActionOrigin } from './blink.service';
+import { runCorrelationService } from './correlation.service';
+import { runLpService, selectCanonicalPoolsForMint } from './lp.service';
+import { ServiceHttpError } from './telemetry';
+import { runWalletAuditService } from './wallet-audit.service';
+
+function wrap<T>(data: T) {
+  return { data, cached: false, stale: false, fetchedAt: Date.now(), ageSeconds: 0 };
+}
+
+function makeBars(count: number, base = 60): OhlcvBar[] {
+  return Array.from({ length: count }, (_, i) => ({
+    timestamp: 1_785_000_000 + i * 86_400,
+    open: base * (1 + Math.sin(i / 3) * 0.02),
+    high: base * 1.04,
+    low: base * 0.96,
+    close: base * (1 + Math.cos(i / 4) * 0.03),
+    volume: 500_000,
+  }));
+}
+
+function makePool(address: string, overrides: Partial<SolanaPoolSummary> = {}): SolanaPoolSummary {
+  return {
+    address,
+    name: 'SOL / USDC',
+    dex: 'orca_clmm',
+    baseMint: SOL_MINT,
+    quoteMint: USDC_MINT,
+    baseSymbol: 'SOL',
+    quoteSymbol: 'USDC',
+    basePriceUsd: 62,
+    quotePriceUsd: 1,
+    reserveUsd: 10_000_000,
+    volume24hUsd: 20_000_000,
+    volume1hUsd: 900_000,
+    priceChange24hPct: 1,
+    priceChange1hPct: 0.1,
+    buys24h: 1000,
+    sells24h: 950,
+    poolCreatedAt: null,
+    feeTierBps: 4,
+    isAnomalyFlagged: false,
+    ...overrides,
+  };
+}
+
+describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('degrades gracefully when Solana RPC fails by falling back to CoinGecko wallet balances with rpcDegraded=true', async () => {
+    const validAddr = '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9';
+    mocks.fetchWalletRawHoldings.mockRejectedValue(new Error('429 RPC timeout'));
+    mocks.getWalletAnalystBalances.mockResolvedValue(
+      wrap({
+        totalValueUsd: 6_200,
+        balances: [
+          { mint: SOL_MINT, symbol: 'SOL', name: 'Solana', amount: 100, priceUsd: 62, valueUsd: 6200 },
+        ],
+      })
+    );
+    mocks.getFreshSolSpotUsd.mockResolvedValue(wrap({ priceUsd: 62, source: 'cg', updatedAtMs: Date.now() }));
+    mocks.getPoolDetails.mockResolvedValue(wrap(makePool(PRESET_POOLS[0].address)));
+    mocks.getBatchSolanaTokenPrices.mockResolvedValue({});
+    mocks.getTokenMetadataBatch.mockResolvedValue({});
+    mocks.getBatchMintAuthorities.mockResolvedValue({});
+    mocks.getWalletAnalystPnl.mockResolvedValue(null);
+
+    const res = await runWalletAuditService(validAddr);
+    expect(res.report.rpcDegraded).toBe(true);
+    expect(res.report.totalValueUsd).toBeGreaterThanOrEqual(6_200);
+    expect(res.report.solBalance).toBe(100);
+  });
+
+  it('blocks USDC self-swap (400), missing Jupiter swapTx (502), and forged Host header on Blinks', async () => {
+    const validWallet = '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9';
+
+    await expect(buildBlinkPostPayload(USDC_MINT, '100', validWallet)).rejects.toMatchObject({
+      status: 400,
+    });
+
+    mocks.getTokenMetadataBatch.mockResolvedValue({});
+    mocks.getPoolDetails.mockResolvedValue(wrap(makePool(PRESET_POOLS[0].address)));
+    mocks.fetchJupiterQuote.mockResolvedValue({ outAmount: '1600000000' });
+    mocks.fetchJupiterUnsignedSwapTx.mockResolvedValue(null);
+
+    await expect(buildBlinkPostPayload(SOL_MINT, '100', validWallet)).rejects.toMatchObject({
+      status: 502,
+    });
+
+    const fakeReq = { headers: new Headers({ host: 'evil.attacker.com' }) };
+    const safeOrigin = resolvePublicActionOrigin(fakeReq, 'https://evil.attacker.com/api/actions/quote/x');
+    expect(safeOrigin).not.toContain('evil.attacker.com');
+    expect(safeOrigin.startsWith('https://')).toBe(true);
+  });
+
+  it('validates LP range/capital strictly and ensures Tab 2 canonical pool parity', async () => {
+    await expect(runLpService({ lower: '1.5', upper: '0.8' })).rejects.toBeInstanceOf(ServiceHttpError);
+    await expect(runLpService({ capital: '-50' })).rejects.toMatchObject({ status: 400 });
+
+    const spoofPool = makePool('Spoof11111111111111111111111111111111111111', {
+      reserveUsd: 50_000_000,
+      isAnomalyFlagged: true,
+    });
+    const canonPool = makePool(PRESET_POOLS[0].address, { reserveUsd: 12_000_000 });
+    const otherPool = makePool('OtherPool1111111111111111111111111111111111', {
+      reserveUsd: 18_000_000,
+    });
+
+    const ordered = selectCanonicalPoolsForMint(SOL_MINT, [spoofPool, otherPool, canonPool], 8);
+    expect(ordered[0].address).toBe(PRESET_POOLS[0].address);
+    expect(ordered.some((p) => p.isAnomalyFlagged)).toBe(false);
+  });
+
+  it('deduplicates float lookback parameters (30.0001 -> 30) inside correlation cache keys', async () => {
+    mocks.getPoolOhlcv.mockResolvedValue(wrap(makeBars(35)));
+    mocks.getTokenOhlcv.mockResolvedValue(wrap(makeBars(35)));
+
+    const first = await runCorrelationService({ days: '30.0001' });
+    const callsAfterFirst = mocks.getPoolOhlcv.mock.calls.length + mocks.getTokenOhlcv.mock.calls.length;
+    const second = await runCorrelationService({ days: '30' });
+    const callsAfterSecond = mocks.getPoolOhlcv.mock.calls.length + mocks.getTokenOhlcv.mock.calls.length;
+
+    expect(first.days).toBe(30);
+    expect(second.cached).toBe(true);
+    expect(callsAfterSecond).toBe(callsAfterFirst);
+  });
+});

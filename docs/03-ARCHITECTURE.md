@@ -101,19 +101,20 @@ Every invariant below is strictly enforced in `src/domain/*.test.ts`:
 24. **Milionis Break-Even $\sigma^*$ & Carry Identity:** Exact equality holds at $\sigma = \sigma^* \implies \text{AnnualizedLVR}(\sigma^*) \equiv \text{EffectiveRangeFeeAPR}$; short-perp funding carry flips sign cleanly when funding transitions positive -> negative.
 25. **Correlation Symmetry & Cross-DEX Net Arb Bound:** Pearson & Spearman matrices satisfy $\rho_{ii} === 1$, $\rho_{ij} === \rho_{ji}$, $|\rho_{ij}| \le 1$; every Cross-DEX candidate satisfies `0 <= netSpreadBps <= max(0, grossSpreadBps - roundTripFees)`.
 
-### New `v9.1` Re-Hearing Locks (`26–30`)
-26. **Wallet Monotonic Realizable Stress (`0 <= Post <= True Exit <= Clean Paper NAV`):** Across every portfolio (including 98%+ illiquid `1111...1111`), `computeWalletStressScenarios` reuses `computePositionRealizableExitUsd` so `0 <= Post <= True Exit <= Clean Paper NAV`, `Post(-50%, 2x) <= Post(-30%, 1x)`, `Post(s, 2x) <= Post(s, 1x)`, and `drawdownVsExitUsd === Math.max(0, trueExitValueUsd - postShockUsd)`.
-27. **Cohort Calendar Carry-Forward & Gap Parity:** `runBasketBacktest` aligns by true calendar bar timestamp through the latest active pool date, carrying forward dead-pool terminal NAV without truncating live bars (`2026-11-25` bug), and enforces `assetSurvivorshipGapPct === survivorAssetReturnPct - unbiasedAssetReturnPct`.
-28. **Zero `+-$` & Zero Silent Parameter Clamping:** `formatSignedUsd` guarantees `0` `+-$` strings across negative/zero/`-0.004`/`NaN`/positive values; `parseBoundedNumber` explicitly rejects/flags `<= 0` or out-of-range inputs (`LP Deposit = -1000`, `Capital = 0`, `Fee = 15000`, `Size = 999B`) without silently running unshown parameters.
-29. **Dual-Endpoint Actions Discovery & Deployment Parity:** `GET /.well-known/actions.json` mirrors `GET /actions.json` with HTTP `200` + `X-Action-Version: 2.1.3`; `GET /api/health` exposes live `{ version: '9.1.0', commitSha }` to detect Vercel deployment skew instantly.
-30. **Perps Cross-Asset Basis Guard & Matrix Pool Depth Resilience:** `analyzeDerivativesDivergence` normalizes `1000x/XYZ:` perps, rejects mismatched `[0.5, 2.0]` basis ratios, and isolates SOL benchmark fallbacks strictly to fresh SOL spot; `resolveMatrixPoolDepth` falls back cleanly through `getPoolDetails -> getTokenPools -> getSolanaPoolsDiscovery` with 300s LRU + stale protection.
+### New `v10.0` Integrity, Security & Fault-Tolerance Locks (`31–36`)
+31. **150-Token Whale Parity:** `buildWalletRiskReport` evaluates 100% of valued SPL accounts (`<= 150`) before computing `buckets`, `hhiIndex`, `portfolioBetaVsSol`, `estimatedExitHaircutUsd`, `residualHoldingsSummary` (`slice(40)`), and `stressPositions`; Scenario 2 runs `SOL -30% + 2x Freeze` guaranteeing `0 <= Severe <= Moderate+Freeze <= Base <= TrueExit <= PaperNAV`.
+32. **32-Byte Ed25519 Base58 & Spoof Hardening:** `isValidBase58` decodes exact big-endian bytes requiring `leadingZeros + valueBytes === 32` (blocking 24-byte strings); `STABLE_MINTS` includes `EURC` & `USDG`; `isPhantomAirdropMark` enforces `rawValueUsd / poolReserveUsd > 2.5` quarantine on `< $100` daily volume.
+33. **Boudt analytical `mES`, 6 Strategies & 90d Basket Cutoff:** `statistics.ts` prevents `cfModifiedCvar99Pct === cfModifiedVar95Pct` collapse; `engine.ts` adds `rsi_reversion`, `donchian_breakout`, `buy_and_hold` + Next-Bar VWAP proxy; `basket.ts` cuts trailing daily cohorts at `90` days; `validation.ts` attaches genuine `oosRes.tradeCount`.
+34. **Active-Pool CLMM Concentration Calibration & Asymmetric/Out-of-Range IL:** `evaluateLpPools` scales CLMM fee yield against active baseline ticks + own-capital dilution (`reserve / (reserve + capitalUsd)`), `evaluateClmmRatio` supports single-sided & asymmetric bounds, `hasDirectPerp: false` avoids SOL perp proxy mismatches.
+35. **RPC/Upstream Resilience & Route Security:** `wallet-audit.service.ts` sets `rpcDegraded: true` using CoinGecko `/balances` fallback on RPC failure; `blink.service.ts` enforces public host allowlist, rejects `USDC` self-swap (`400`), throws `502` on missing tx; `MemoryRateLimiter` uses LRU bucket pruning (`0` `.clear()` wipes).
+36. **CSP, Integer Cache Keys & UI Client Resilience:** `next.config.ts` ships `Content-Security-Policy` headers; `correlation`/`backtest`/`lp`/`execution` validate bounds strictly (`400`) & hash integer `clampInt` cache keys; UI tabs route through `safeFetchJson` + 30s client cache.
 
 ---
 
-## 4. API Surface (`v9.1` Additive Endpoints)
+## 4. API Surface (`v10.0` Additive Endpoints)
 
-All `v7.0`/`v8.0`/`v9.0` endpoints preserve 100% existing JSON fields while appending `v9.1` telemetry:
-- `GET /api/health`: exposes `{ version: '9.1.0', commitSha }`.
+All `v7.0`–`v9.1` endpoints preserve backward-compatible JSON schemas while adding `v10.0` resilience:
+- `GET /api/health`: exposes `{ version: '10.0.0', commitSha, cacheBackend, upstashConfigured }` with `30s` TTL cache.
 - `GET /.well-known/actions.json` & `GET /actions.json`: CORS-enabled Solana Actions v2 rules.
 - `GET /api/backtest?mode=basket`: appends `{ cohortMeta: { activeCandidateCount, deadCandidateCount, skippedShortHistoryPools } }`.
 - `GET /api/wallet`: appends `drawdownVsExitUsd` and `drawdownVsExitPct` on `stressScenarios`.

@@ -13,26 +13,61 @@ import {
 import { getTokenMintAuthorities } from '@/adapters/solana-rpc';
 import { fmtNum, fmtPrice, fmtUsd } from '@/domain/shared/format';
 import { PRESET_TOKENS, SOL_MINT, USDC_MINT } from '@/domain/shared/presets';
-import { clampNumber, isValidBase58, type RequestHeadersLike } from '@/domain/shared/security';
+import { clampInt, isValidBase58, type RequestHeadersLike } from '@/domain/shared/security';
 import { ServiceHttpError, type TelemetryContext } from './telemetry';
 
-export function resolvePublicActionOrigin(req: RequestHeadersLike, fallbackUrl: string): string {
-  const fwdHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
-  const host = fwdHost || req.headers.get('host')?.trim() || '';
-  const proto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
+const DEFAULT_ALLOWED_HOSTS = new Set([
+  'tailquant.vercel.app',
+  'st-tailquant.vercel.app',
+  'localhost',
+  '127.0.0.1',
+]);
 
-  if (host && !host.includes('localhost') && !host.includes('127.0.0.1')) {
-    return `${proto}://${host}`;
+function getConfiguredPublicOrigin(): string {
+  const envUrl = (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim();
+  if (envUrl) {
+    try {
+      const parsed = new URL(envUrl);
+      if (parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
+        return `https://${parsed.host}`;
+      }
+    } catch {
+      // ignore invalid env URL
+    }
   }
-  const envUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1')) {
-    return envUrl.replace(/\/$/, '');
-  }
+  return 'https://st-tailquant.vercel.app';
+}
+
+export function resolvePublicActionOrigin(req: RequestHeadersLike, fallbackUrl: string): string {
+  const configuredOrigin = getConfiguredPublicOrigin();
+  const allowedHosts = new Set(DEFAULT_ALLOWED_HOSTS);
   try {
-    return new URL(fallbackUrl).origin;
+    allowedHosts.add(new URL(configuredOrigin).hostname.toLowerCase());
   } catch {
-    return 'https://tailquant.vercel.app';
+    // ignore
   }
+
+  const fwdHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const rawHost = fwdHost || req.headers.get('host')?.trim() || '';
+  if (rawHost && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(rawHost)) {
+    const hostnameOnly = rawHost.split(':')[0].toLowerCase();
+    if (allowedHosts.has(hostnameOnly)) {
+      const isLocal = hostnameOnly === 'localhost' || hostnameOnly === '127.0.0.1';
+      return isLocal ? `http://${rawHost}` : `https://${rawHost}`;
+    }
+  }
+
+  try {
+    const parsedFallback = new URL(fallbackUrl);
+    if (allowedHosts.has(parsedFallback.hostname.toLowerCase())) {
+      const isLocal =
+        parsedFallback.hostname === 'localhost' || parsedFallback.hostname === '127.0.0.1';
+      return isLocal ? parsedFallback.origin : `https://${parsedFallback.host}`;
+    }
+  } catch {
+    // ignore malformed fallback URL
+  }
+  return configuredOrigin;
 }
 
 async function resolveMintContext(mint: string) {
@@ -40,11 +75,29 @@ async function resolveMintContext(mint: string) {
   if (!isValidBase58(clean)) {
     throw new ServiceHttpError(400, 'Invalid Solana token mint address');
   }
+  if (clean === USDC_MINT) {
+    throw new ServiceHttpError(
+      400,
+      'Cannot construct a Blink swap from USDC into USDC — select SOL or another target SPL mint.'
+    );
+  }
 
   const preset = PRESET_TOKENS.find((t) => t.mint === clean);
   const [metaMap, poolsRes, authInfo] = await Promise.all([
-    getTokenMetadataBatch([clean]).catch(() => ({} as Record<string, { symbol: string; name: string; reserveUsd: number | null; topPoolAddress: string | null }>)),
-    preset?.defaultPool ? getPoolDetails(preset.defaultPool).then((r) => [r.data]).catch(() => []) : getTokenPools(clean).then((r) => r.data).catch(() => []),
+    getTokenMetadataBatch([clean]).catch(
+      () =>
+        ({}) as Record<
+          string,
+          { symbol: string; name: string; reserveUsd: number | null; topPoolAddress: string | null }
+        >
+    ),
+    preset?.defaultPool
+      ? getPoolDetails(preset.defaultPool)
+          .then((r) => [r.data])
+          .catch(() => [])
+      : getTokenPools(clean)
+          .then((r) => r.data)
+          .catch(() => []),
     preset ? Promise.resolve(null) : getTokenMintAuthorities(clean).catch(() => null),
   ]);
 
@@ -75,18 +128,22 @@ export async function buildBlinkGetPayload(
   ]);
 
   const spotUsd = freshSol?.data?.priceUsd || pricesMap[ctx.mint]?.priceUsd || ctx.fallbackPriceUsd;
-  const curveRes = spotUsd > 0
-    ? await auditJupiterSlippageCurve({
-        targetMint: ctx.mint,
-        targetDecimals: ctx.decimals,
-        referencePriceUsd: spotUsd,
-        direction: 'buy',
-        orderTiersUsd: [100, 1000],
-      }).catch(() => null)
-    : null;
+  const curveRes =
+    spotUsd > 0
+      ? await auditJupiterSlippageCurve({
+          targetMint: ctx.mint,
+          targetDecimals: ctx.decimals,
+          referencePriceUsd: spotUsd,
+          direction: 'buy',
+          orderTiersUsd: [100, 1000],
+        }).catch(() => null)
+      : null;
 
-  const tier1k = curveRes?.data?.points.find((p) => p.orderUsd === 1000 && !p.error);
-  const impactText = tier1k ? `${fmtNum(tier1k.slippageBps, 1)} bps` : 'n/a';
+  const tier1k = curveRes?.data?.points.find(
+    (p) => p.orderUsd === 1000 && !p.error && !p.unroutable && p.slippageBps !== null
+  );
+  const impactText =
+    tier1k && tier1k.slippageBps !== null ? `${fmtNum(tier1k.slippageBps, 1)} bps` : 'unroutable';
   const tvlText = ctx.topPoolReserveUsd > 0 ? fmtUsd(ctx.topPoolReserveUsd, true) : 'Live Pool';
 
   return {
@@ -129,7 +186,7 @@ export async function buildBlinkPostPayload(
     throw new ServiceHttpError(400, 'Invalid Solana account public key');
   }
 
-  const amountUsd = clampNumber(amountUsdRaw, 1, 50_000, 100);
+  const amountUsd = clampInt(amountUsdRaw, 1, 50_000, 100);
   const atomicUsdc = Math.max(1, Math.round(amountUsd * 1e6)).toString();
 
   telemetry?.addUpstream('jupiter');
@@ -138,10 +195,10 @@ export async function buildBlinkPostPayload(
   const swapTransaction = await fetchJupiterUnsignedSwapTx(quote, account);
 
   if (!swapTransaction) {
-    return {
-      type: 'completed',
-      message: `Jupiter live route verified for ${fmtUsd(amountUsd)} -> ${fmtNum(expectedUi, 4)} ${ctx.symbol}. Wallet fee account initialization required for direct tx serialization.`,
-    };
+    throw new ServiceHttpError(
+      502,
+      `Jupiter swap transaction serializer failed for ${fmtUsd(amountUsd)} ${ctx.symbol}. Retry or check wallet account rent/ATA readiness.`
+    );
   }
 
   return {

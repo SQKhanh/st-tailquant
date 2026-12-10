@@ -14,32 +14,63 @@ export interface JupiterQuoteRaw {
   routePlan?: Array<{ swapInfo?: { label?: string } }>;
 }
 
+async function rawFetchJupiterQuote(
+  inputMint: string,
+  outputMint: string,
+  amountAtomic: string,
+  slippageBps = 50,
+  signal?: AbortSignal
+): Promise<JupiterQuoteRaw> {
+  let lastError = 'Jupiter quote unreachable';
+  for (const base of JUPITER_BASES) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) throw new Error('Request aborted by client');
+      try {
+        const url = `${base}/quote?inputMint=${encodeURIComponent(inputMint)}&outputMint=${encodeURIComponent(outputMint)}&amount=${encodeURIComponent(amountAtomic)}&slippageBps=${Math.round(slippageBps)}`;
+        const tSig = AbortSignal.timeout(8_000);
+        const sig = signal && typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, tSig]) : tSig;
+        const res = await fetch(url, {
+          signal: sig,
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        if (res.status === 429 || res.status >= 500) {
+          lastError = `HTTP ${res.status} from Jupiter`;
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 120 + Math.floor(Math.random() * 120)));
+            continue;
+          }
+          break;
+        }
+        if (!res.ok) {
+          lastError = `HTTP ${res.status} from Jupiter`;
+          break;
+        }
+        const data = (await res.json()) as JupiterQuoteRaw;
+        if (data && data.outAmount) return data;
+        lastError = 'No Jupiter liquidity route found';
+      } catch (err) {
+        if (signal?.aborted) throw new Error('Request aborted by client');
+        lastError = err instanceof Error ? err.message : String(err);
+      }
+    }
+  }
+  throw new Error(lastError);
+}
+
 export async function fetchJupiterQuote(
   inputMint: string,
   outputMint: string,
   amountAtomic: string,
-  slippageBps = 50
+  slippageBps = 50,
+  signal?: AbortSignal
 ): Promise<JupiterQuoteRaw> {
-  let lastError = 'Jupiter quote unreachable';
-  for (const base of JUPITER_BASES) {
-    try {
-      const url = `${base}/quote?inputMint=${encodeURIComponent(inputMint)}&outputMint=${encodeURIComponent(outputMint)}&amount=${encodeURIComponent(amountAtomic)}&slippageBps=${slippageBps}`;
-      const res = await fetch(url, {
-        signal: AbortSignal.timeout(8_000),
-        headers: { Accept: 'application/json' },
-        cache: 'no-store',
-      });
-      if (!res.ok) {
-        lastError = `HTTP ${res.status} from ${base}`;
-        continue;
-      }
-      const data = (await res.json()) as JupiterQuoteRaw;
-      if (data && data.outAmount) return data;
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
-    }
-  }
-  throw new Error(lastError);
+  const safeSlip = Math.round(slippageBps);
+  const key = `jupq:v1:${inputMint}:${outputMint}:${amountAtomic}:${safeSlip}`;
+  const res = await withTtlCache(key, 30_000, () =>
+    rawFetchJupiterQuote(inputMint, outputMint, amountAtomic, safeSlip, signal)
+  );
+  return res.data;
 }
 
 export async function fetchJupiterUnsignedSwapTx(
@@ -76,6 +107,7 @@ export async function auditJupiterSlippageCurve(params: {
   referencePriceUsd: number;
   direction?: 'buy' | 'sell';
   orderTiersUsd?: number[];
+  signal?: AbortSignal;
 }) {
   const {
     targetMint,
@@ -83,10 +115,13 @@ export async function auditJupiterSlippageCurve(params: {
     referencePriceUsd,
     direction = 'buy',
     orderTiersUsd = [100, 1000, 5000, 25000],
+    signal,
   } = params;
 
-  const normalizedTiers = Array.from(new Set([100, ...orderTiersUsd])).sort((a, b) => a - b);
-  const cacheKey = `jupcurve:v2:${targetMint}:${direction}:${normalizedTiers.join(',')}`;
+  const normalizedTiers = Array.from(
+    new Set([100, ...orderTiersUsd.map((n) => Math.max(1, Math.round(n)))])
+  ).sort((a, b) => a - b);
+  const cacheKey = `jupcurve:v3:${targetMint}:${direction}:${normalizedTiers.join(',')}`;
 
   return withTtlCache(cacheKey, 45_000, async () => {
     const safePrice = Math.max(1e-9, referencePriceUsd);
@@ -95,7 +130,7 @@ export async function auditJupiterSlippageCurve(params: {
         try {
           if (direction === 'buy') {
             const inAtomic = Math.max(1, Math.round(orderUsd * 1e6)).toString();
-            const q = await fetchJupiterQuote(USDC_MINT, targetMint, inAtomic, 100);
+            const q = await fetchJupiterQuote(USDC_MINT, targetMint, inAtomic, 100, signal);
             const jupOutUi = Number(q.outAmount) / 10 ** targetDecimals;
             return {
               orderUsd,
@@ -111,7 +146,7 @@ export async function auditJupiterSlippageCurve(params: {
           }
           const inputUi = orderUsd / safePrice;
           const inAtomic = Math.max(1, Math.round(inputUi * 10 ** targetDecimals)).toString();
-          const q = await fetchJupiterQuote(targetMint, USDC_MINT, inAtomic, 100);
+          const q = await fetchJupiterQuote(targetMint, USDC_MINT, inAtomic, 100, signal);
           const jupOutUsdc = Number(q.outAmount) / 1e6;
           return {
             orderUsd,
@@ -133,6 +168,8 @@ export async function auditJupiterSlippageCurve(params: {
             effectivePrice: 0,
             jupiterPriceImpactPct: 0,
             routeLabels: [] as string[],
+            unroutable: true,
+            errorReason: err instanceof Error ? err.message : 'Quote failed',
             error: err instanceof Error ? err.message : 'Quote failed',
           };
         }
@@ -153,9 +190,11 @@ export async function auditJupiterSlippageCurve(params: {
         return {
           ...q,
           referencePrice: baselinePrice,
-          slippageBps: 0,
+          slippageBps: null,
           crossVenueBasisBps: 0,
           hiddenCostUsd: 0,
+          unroutable: true,
+          errorReason: q.errorReason || q.error || 'No Jupiter route available',
         };
       }
       const rawBasisBps =
@@ -180,6 +219,7 @@ export async function auditJupiterSlippageCurve(params: {
         hiddenCostUsd: computeHiddenCostUsd(q.orderUsd, sizeImpactBps),
         jupiterPriceImpactPct: q.jupiterPriceImpactPct,
         routeLabels: q.routeLabels,
+        unroutable: false,
       };
     });
 

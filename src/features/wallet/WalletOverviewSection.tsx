@@ -20,10 +20,22 @@ export function WalletOverviewSection({
     report.holdings.find((h) => h.bucket !== 'STABLE' && h.liquidityFlag === 'THIN_EXIT' && h.valueUsd >= 100) ||
     report.holdings.find((h) => h.bucket !== 'STABLE' && h.valueUsd >= 100);
   const deriskOrderUsd = deriskTarget
-    ? Math.max(1000, Math.min(5_000_000, Math.round(deriskTarget.valueUsd)))
+    ? Math.max(100, Math.min(5_000_000, Math.round(deriskTarget.valueUsd)))
     : 25_000;
   return (
     <div className="space-y-4">
+      {report.isEmptyWallet && (
+        <div className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2.5 text-xs text-cyan-200">
+          <strong>Empty Solana Wallet:</strong> 0 SOL and 0 priced SPL token accounts on Mainnet. Fund or select a treasury preset above to inspect liquidation impact.
+        </div>
+      )}
+
+      {report.rpcDegraded && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+          <strong>Degraded RPC Notice:</strong> Solana Mainnet JSON-RPC temporarily unreachable — displaying CoinGecko Analyst wallet balance snapshot cleanly.
+        </div>
+      )}
+
       {report.spoofFilteredCount !== undefined && report.spoofFilteredCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
           <div className="flex items-center gap-2">
@@ -51,7 +63,11 @@ export function WalletOverviewSection({
         <MetricCard
           label="True Exit Value"
           value={fmtUsd(report.trueExitValueUsd)}
-          sub={`Exit Haircut -${fmtUsd(report.estimatedExitHaircutUsd)}`}
+          sub={
+            report.estimatedExitHaircutUsd >= 0.005
+              ? `Exit Haircut -${fmtUsd(report.estimatedExitHaircutUsd)}`
+              : 'Exit Haircut $0.00'
+          }
           tone="emerald"
           tooltip={{
             summary: 'Estimated net proceeds after deducting reserve-depth exit impact across non-stable SPL assets.',
@@ -157,7 +173,9 @@ export function WalletOverviewSection({
                   <div className="mt-0.5 text-[11px] text-slate-400">{sc.description}</div>
                   <div className="mt-2 flex items-baseline justify-between font-mono-num">
                     <span className="text-sm font-semibold text-rose-400">
-                      -{fmtUsd(vsExitUsd)} (-{vsExitPct.toFixed(1)}% vs Exit)
+                      {vsExitUsd >= 0.005
+                        ? `-${fmtUsd(vsExitUsd)} (-${vsExitPct.toFixed(1)}% vs Exit)`
+                        : '$0.00 (0.0% vs Exit)'}
                     </span>
                     <span className="text-[11px] text-slate-300">Post Exit: {fmtUsd(sc.postShockUsd)}</span>
                   </div>

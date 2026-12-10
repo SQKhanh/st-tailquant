@@ -126,12 +126,22 @@ export function VolatilityAndCarryPanel({
             </div>
 
             <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
-              <div className="text-[10px] uppercase text-slate-400">0.5× Short Funding</div>
-              <div className={`mt-1 text-sm font-semibold ${hedgedCarry.fundingCarryAprPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {fmtPct(hedgedCarry.fundingCarryAprPct)}
+              <div className="text-[10px] uppercase text-slate-400">
+                {hedgedCarry.hasDirectPerp === false ? 'Perp Hedge Status' : '0.5× Short Funding'}
+              </div>
+              <div className={`mt-1 text-sm font-semibold ${
+                hedgedCarry.hasDirectPerp === false
+                  ? 'text-slate-400'
+                  : hedgedCarry.fundingCarryAprPct >= 0
+                    ? 'text-emerald-400'
+                    : 'text-rose-400'
+              }`}>
+                {hedgedCarry.hasDirectPerp === false ? 'Unhedged (No Perp)' : fmtPct(hedgedCarry.fundingCarryAprPct)}
               </div>
               <div className="text-[10px] text-slate-400">
-                Ann. {fmtPct(hedgedCarry.perpAnnualFundingPct)} ({hedgedCarry.perpVenue})
+                {hedgedCarry.hasDirectPerp === false
+                  ? hedgedCarry.perpVenue
+                  : `Ann. ${fmtPct(hedgedCarry.perpAnnualFundingPct)} (${hedgedCarry.perpVenue})`}
               </div>
             </div>
 

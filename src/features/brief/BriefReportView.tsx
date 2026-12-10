@@ -16,6 +16,7 @@ import { BrandAttribution } from '@/components/ui/BrandAttribution';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import type { BasketBacktestResult } from '@/domain/backtest/types';
+import { safeFetchJson } from '@/features/shared/fetchClient';
 import { buildBriefCsvExport, buildBriefMarkdownSummary, type BriefStateView } from './briefExport';
 import { BriefSections } from './BriefSections';
 
@@ -77,9 +78,7 @@ export function BriefReportView() {
 
   const fetchBriefData = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch('/api/brief', { signal });
-      const json = (await res.json()) as BriefBffResponse;
-      if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await safeFetchJson<BriefBffResponse>('/api/brief', { signal });
 
       const evals = (json.lp.ok && json.lp.data?.evaluations ? json.lp.data.evaluations : []).filter(
         Boolean
@@ -154,7 +153,7 @@ export function BriefReportView() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <h1 className="text-base font-bold text-tq-ink sm:text-xl print:text-black">
-                  TailQuant v9.1 — 60s Risk Brief
+                  TailQuant v10.0 — 60s Risk Brief
                 </h1>
                 <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
                   LIVE BFF SNAPSHOT

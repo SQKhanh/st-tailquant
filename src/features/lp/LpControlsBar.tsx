@@ -141,33 +141,41 @@ export function LpControlsBar({
         </div>
         <div>
           <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
-            CLMM Lower ({lowerPct}%)
+            CLMM Lower ({lowerPct >= 0 ? `+${lowerPct}%` : `${lowerPct}%`})
           </label>
           <input
             type="range"
-            min={-60}
-            max={-5}
-            step={5}
+            min={-80}
+            max={30}
+            step={1}
             value={lowerPct}
-            onChange={(e) => setLowerPct(Number(e.target.value))}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              setLowerPct(next);
+              if (upperPct <= next) setUpperPct(next + 5);
+            }}
             className="w-full accent-cyan-400"
           />
         </div>
         <div>
           <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
-            CLMM Upper (+{upperPct}%)
+            CLMM Upper ({upperPct >= 0 ? `+${upperPct}%` : `${upperPct}%`})
           </label>
           <input
             type="range"
-            min={5}
-            max={100}
-            step={5}
+            min={-20}
+            max={120}
+            step={1}
             value={upperPct}
-            onChange={(e) => setUpperPct(Number(e.target.value))}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              setUpperPct(next);
+              if (lowerPct >= next) setLowerPct(next - 5);
+            }}
             className="w-full accent-cyan-400"
           />
         </div>
-        <div className="col-span-2 flex items-end md:col-span-1">
+        <div className="col-span-2 flex flex-wrap items-end justify-between gap-2 md:col-span-1">
           <button
             type="button"
             onClick={onRefresh}
@@ -178,6 +186,32 @@ export function LpControlsBar({
             {loading ? 'Refreshing...' : 'Refresh Live Data'}
           </button>
         </div>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+        <span className="uppercase tracking-wider text-slate-400">Range Presets:</span>
+        {[
+          { label: '±1% Ultra', l: -1, u: 1 },
+          { label: '-15% / +20% Balanced', l: -15, u: 20 },
+          { label: '-60% / +100% Wide', l: -60, u: 100 },
+          { label: '+10% / +40% 100% Base', l: 10, u: 40 },
+        ].map((rp) => (
+          <button
+            key={rp.label}
+            type="button"
+            onClick={() => {
+              setLowerPct(rp.l);
+              setUpperPct(rp.u);
+            }}
+            className={`min-h-[44px] rounded border px-2 py-0.5 font-mono-num sm:min-h-0 ${
+              lowerPct === rp.l && upperPct === rp.u
+                ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
+                : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {rp.label}
+          </button>
+        ))}
       </div>
     </div>
   );

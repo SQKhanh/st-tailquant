@@ -1,3 +1,5 @@
+import { withTtlCache } from '@/adapters/cache';
+import { getUpstashConfig } from '@/adapters/cache/upstash-redis';
 import { pingCoinGecko } from '@/adapters/coingecko';
 import { pingJupiter } from '@/adapters/jupiter';
 import { pingSolanaRpc } from '@/adapters/solana-rpc';
@@ -7,8 +9,11 @@ export interface SystemHealthReport {
   ok: boolean;
   version: string;
   commitSha: string;
+  upstashConfigured: boolean;
+  cacheBackend: 'upstash-redis' | 'memory-lru';
   timestamp: string;
   latencyMs: number;
+  cached?: boolean;
   services: {
     coingecko: { ok: boolean; tier: string; status: number };
     solanaRpc: { ok: boolean; slot: number | null };
@@ -17,30 +22,43 @@ export interface SystemHealthReport {
 }
 
 export async function getSystemHealthReport(telemetry?: TelemetryContext): Promise<SystemHealthReport> {
-  const start = Date.now();
   telemetry?.addUpstream('coingecko');
   telemetry?.addUpstream('solana-rpc');
   telemetry?.addUpstream('jupiter');
 
-  const [cgRes, rpcRes, jupRes] = await Promise.all([
-    pingCoinGecko(),
-    pingSolanaRpc(),
-    pingJupiter(),
-  ]);
+  const cachedRes = await withTtlCache('health:system:v1', 30_000, async () => {
+    const start = Date.now();
+    const [cgRes, rpcRes, jupRes] = await Promise.all([
+      pingCoinGecko(),
+      pingSolanaRpc(),
+      pingJupiter(),
+    ]);
 
-  const rawSha =
-    process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || 'local';
+    const rawSha =
+      process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || 'local';
+    const upstashConfigured = Boolean(getUpstashConfig());
 
+    return {
+      ok: cgRes.ok && rpcRes.ok && jupRes.ok,
+      version: '10.0.0',
+      commitSha: rawSha.slice(0, 12),
+      upstashConfigured,
+      cacheBackend: (upstashConfigured ? 'upstash-redis' : 'memory-lru') as
+        | 'upstash-redis'
+        | 'memory-lru',
+      timestamp: new Date().toISOString(),
+      latencyMs: Date.now() - start,
+      services: {
+        coingecko: cgRes,
+        solanaRpc: rpcRes,
+        jupiter: jupRes,
+      },
+    };
+  });
+
+  telemetry?.recordCacheState(cachedRes);
   return {
-    ok: cgRes.ok && rpcRes.ok && jupRes.ok,
-    version: '9.1.0',
-    commitSha: rawSha.slice(0, 12),
-    timestamp: new Date().toISOString(),
-    latencyMs: Date.now() - start,
-    services: {
-      coingecko: cgRes,
-      solanaRpc: rpcRes,
-      jupiter: jupRes,
-    },
+    ...cachedRes.data,
+    cached: cachedRes.cached,
   };
 }

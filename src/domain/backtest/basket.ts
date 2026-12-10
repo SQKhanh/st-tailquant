@@ -125,7 +125,19 @@ export function runBasketBacktest(
     }
   }
   const allTs = Array.from(tsSet).sort((a, b) => a - b);
-  const timelineTs = allTs.length > 180 ? allTs.slice(allTs.length - 180) : allTs;
+  const windowDays =
+    baseParams.maxTimelineDays && baseParams.maxTimelineDays > 0
+      ? baseParams.maxTimelineDays
+      : baseParams.timeframeSeconds === 86_400
+        ? 90
+        : 0;
+  const latestTs = allTs[allTs.length - 1] ?? 0;
+  const windowedTs =
+    windowDays > 0 && latestTs > 0
+      ? allTs.filter((ts) => ts >= latestTs - windowDays * 86_400)
+      : allTs;
+  const timelineTs =
+    windowedTs.length > 180 ? windowedTs.slice(windowedTs.length - 180) : windowedTs;
   const cursors = new Array<number>(runs.length).fill(0);
 
   const sampleAtTs = (runIdx: number, ts: number, key: 'netEquity' | 'grossEquity') => {

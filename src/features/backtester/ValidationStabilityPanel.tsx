@@ -126,7 +126,7 @@ export function ValidationStabilityPanel({
                 {fmtPct(cell.oosNetReturnPct)}
               </div>
               <div className="text-[10px] text-slate-500">
-                SR {fmtNum(cell.oosSharpeRatio)} · {cell.tradeCount}t
+                SR {fmtNum(cell.oosSharpeRatio)} · OOS {cell.tradeCount}t
               </div>
             </div>
           ))}

@@ -66,8 +66,8 @@ export function LpShockSimulator({
           </div>
           <input
             type="range"
-            min={-60}
-            max={120}
+            min={-80}
+            max={200}
             step={5}
             value={shockPct}
             onChange={(e) => setShockPct(Number(e.target.value))}
@@ -75,7 +75,7 @@ export function LpShockSimulator({
           />
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {[-40, -20, 0, 20, 50].map((preset) => (
+          {[-80, -40, -20, 0, 20, 50, 200].map((preset) => (
             <button
               key={preset}
               type="button"

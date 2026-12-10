@@ -5,6 +5,7 @@ import { Copy, ExternalLink, Play, Send, Zap } from 'lucide-react';
 import { PRESET_TOKENS, PRESET_WALLETS } from '@/domain/shared/presets';
 import { shortAddr } from '@/domain/shared/format';
 import { parseBoundedNumber } from '@/domain/shared/validation-ui';
+import { safeFetchJson } from '@/features/shared/fetchClient';
 import type { ConnectedBrowserWallet } from './solanaWallet';
 
 export function BlinkQuoteSimulator({
@@ -33,12 +34,11 @@ export function BlinkQuoteSimulator({
 
   const loadBlinkGet = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch(`/api/actions/quote/${blinkMint}`, { signal });
-      const json = (await res.json()) as {
+      const json = await safeFetchJson<{
         title?: string;
         description?: string;
         links?: unknown;
-      };
+      }>(`/api/actions/quote/${blinkMint}`, { signal });
       setBlinkPayload(json);
     } catch {
       if (!signal?.aborted) setBlinkPayload(null);
@@ -60,18 +60,22 @@ export function BlinkQuoteSimulator({
     setDryRunning(true);
     setBlinkDryRun(null);
     try {
-      const res = await fetch(`/api/actions/quote/${blinkMint}?amountUsd=${usd}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ account: walletAddress || PRESET_WALLETS[0].address }),
-      });
-      const json = (await res.json()) as {
+      const json = await safeFetchJson<{
         type?: string;
         message?: string;
         transaction?: string;
         error?: string;
-      };
+      }>(`/api/actions/quote/${blinkMint}?amountUsd=${usd}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account: walletAddress || PRESET_WALLETS[0].address }),
+      });
       setBlinkDryRun(json.error ? { type: 'error', message: json.error } : json);
+    } catch (err) {
+      setBlinkDryRun({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Blink quote transaction build failed.',
+      });
     } finally {
       setDryRunning(false);
     }
@@ -195,8 +199,15 @@ export function BlinkQuoteSimulator({
           )}
 
           {blinkDryRun && (
-            <div className="mt-3 rounded border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs">
-              <div className="font-semibold text-emerald-300">
+            <div
+              role={blinkDryRun.type === 'error' ? 'alert' : undefined}
+              className={`mt-3 rounded border p-2.5 text-xs ${
+                blinkDryRun.type === 'error'
+                  ? 'border-rose-500/40 bg-rose-500/10'
+                  : 'border-emerald-500/30 bg-emerald-500/10'
+              }`}
+            >
+              <div className={`font-semibold ${blinkDryRun.type === 'error' ? 'text-rose-300' : 'text-emerald-300'}`}>
                 POST Response ({blinkDryRun.type}): {blinkDryRun.message}
               </div>
               {blinkDryRun.transaction && (

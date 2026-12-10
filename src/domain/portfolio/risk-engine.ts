@@ -165,7 +165,7 @@ export function buildWalletRiskReport(
   let measuredWeightPct = 0;
   let estimatedExitHaircutUsd = 0;
 
-  const holdings: WalletHoldingRisk[] = enriched.slice(0, 40).map((h) => {
+  const evaluatedAll: WalletHoldingRisk[] = enriched.map((h) => {
     const weightPct = totalValueUsd > 0 ? (h.valueUsd / totalValueUsd) * 100 : 0;
     const bucket = classifyHoldingBucket(h.mint, h.symbol);
 
@@ -232,8 +232,24 @@ export function buildWalletRiskReport(
     };
   });
 
+  const holdings = evaluatedAll.slice(0, 40);
+  const residualSlice = evaluatedAll.slice(40).filter((h) => h.valueUsd > 0);
+  const residualHaircutUsd = residualSlice.reduce(
+    (acc, h) => acc + computePositionRealizableExitUsd(h.valueUsd, h.poolReserveUsd, h.bucket === 'STABLE', 1).haircutUsd,
+    0
+  );
+  const stressPositions = evaluatedAll
+    .filter((h) => h.valueUsd > 0)
+    .map((h) => ({
+      valueUsd: h.valueUsd,
+      bucket: h.bucket,
+      betaVsSol: h.betaVsSol,
+      poolReserveUsd: h.poolReserveUsd,
+    }));
+
   const denom = totalValueUsd > 0 ? totalValueUsd : 1;
   const spoofFilteredTokens = meta?.spoofFilteredTokens || [];
+  const totalAccountsCount = meta?.totalTokenAccounts ?? enriched.length;
 
   return {
     address,
@@ -243,11 +259,21 @@ export function buildWalletRiskReport(
     estimatedExitHaircutUsd,
     pricedTokenCount: priced.length,
     unpricedTokenCount: enriched.length - priced.length,
-    totalTokenAccounts: meta?.totalTokenAccounts ?? enriched.length,
+    totalTokenAccounts: totalAccountsCount,
     cgBalancesMerged: meta?.cgBalancesMerged ?? false,
+    isEmptyWallet: solBalance === 0 && totalAccountsCount === 0 && totalValueUsd === 0,
     spoofFilteredCount: spoofFilteredTokens.length,
     spoofFilteredPhantomUsd: spoofFilteredTokens.reduce((acc, s) => acc + s.phantomUsd, 0),
     spoofFilteredTokens,
+    residualHoldingsSummary:
+      residualSlice.length > 0
+        ? {
+            count: residualSlice.length,
+            totalValueUsd: residualSlice.reduce((acc, h) => acc + h.valueUsd, 0),
+            estimatedHaircutUsd: residualHaircutUsd,
+          }
+        : undefined,
+    stressPositions,
     hhiIndex,
     portfolioBetaVsSol,
     measuredBetaCoveragePct: Math.min(100, measuredWeightPct),

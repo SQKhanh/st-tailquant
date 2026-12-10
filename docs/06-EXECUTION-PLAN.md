@@ -53,3 +53,12 @@
 | **`[MAJOR #1]` `#1 SOL TVL $0` Flakiness** | Added `resolveMatrixPoolDepth` (`getPoolDetails -> getTokenPools -> getSolanaPoolsDiscovery` + `300s` LRU & stale guard) + regression unit test. | ✅ Vitest + live `/api/execution/matrix` |
 | **`[MAJOR #2]` Mobile `390px` Full Polish** | Full `"TailQuant"` wordmark (`whitespace-nowrap`), `grid-cols-2` full-width wallet `<input>`, `break-words` `/methodology`, and `min-h-[44px]` across EVERY control on Tabs 1–4, `/brief`, and `/methodology`. | ✅ Playwright `390×844` (`0` `< 44px` controls, `scrollWidth=390`) |
 | **`[MINOR #1–#3]` SVGs, Sign CTA & `v9.1` Sync** | Official `public/brand/*.svg` loaded eagerly for Dark/Light, always-rendered disabled `Sign & Send` pre-connect CTA, and full `v9.1` parity across routes, UI, exports, `README.md` & `docs/01..06`. | ✅ `npm run check:arch` + `npm run build` + Playwright |
+
+---
+
+## `TailQuant v10.0` — Quant Integrity, Fault Tolerance, Scalability & Security Hardening
+
+| Pillar | Root Upgrades Delivered | Verification Gate |
+|---|---|---|
+| **Wallet 150-Token & Security Hardening** | Evaluates 100% of valued holdings (`<= 150`) across NAV/buckets/stress (`residualHoldingsSummary` row), Scenario 2 `SOL -30% + 2x Freeze`, `EURC`/`USDG` `STABLE`, 32-byte Ed25519 Base58 decoder, Unicode Fullwidth/Zero-Width + reserve-ratio spoof guard, `rpcDegraded` CG balance fallback, `Content-Security-Policy` + `X-RateLimit-*` + LRU bucket pruning + Blink host allowlist/`USDC` `400`/`502` on missing tx. | ✅ `quant-v10.test.ts`, `v10-fault-tolerance.test.ts`, `routes-v10.test.ts`, `cache.test.ts` |
+| **Backtest, LP & Execution Accuracy** | Boudt 2008 analytical Edgeworth `mES`, 6 strategies (`RSI`/`Donchian`/`B&H`), Next-Bar VWAP execution timing, OOS `tradeCount`, trailing `90d` daily basket window, active-pool CLMM concentration dilution & asymmetric/out-of-range `evaluateClmmRatio`, unhedged LP carry when no direct perp exists, canonical pool parity (`selectCanonicalPoolsForMint`), strict Cross-DEX `baseMint:quoteMint`, unroutable Jupiter curve nulls, `2026` NYSE holiday calendar, `safeFetchJson` + 30s client cache. | ✅ `npm run check:arch` + `npm run build` + live API & Playwright audit |

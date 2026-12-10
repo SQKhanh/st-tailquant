@@ -3,23 +3,72 @@ import { withTtlCache } from './cache';
 
 const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const TOKEN_2022_PROGRAM_ID = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
+const DEFAULT_RPC_URL = 'https://api.mainnet-beta.solana.com';
 
-function getSolanaRpcUrl(): string {
-  return process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
+export function getSolanaRpcUrls(): string[] {
+  const configured = (process.env.SOLANA_RPC_URL || '')
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean);
+  const extra = (process.env.SOLANA_RPC_FALLBACK_URL || '')
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean);
+  const combined = [...configured, ...extra, DEFAULT_RPC_URL];
+  return Array.from(new Set(combined));
 }
 
-export async function rpcCall<T>(method: string, params: unknown[]): Promise<T> {
-  const res = await fetch(getSolanaRpcUrl(), {
-    method: 'POST',
-    signal: AbortSignal.timeout(9_000),
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    cache: 'no-store',
-  });
-  if (!res.ok) throw new Error(`Solana RPC HTTP ${res.status}`);
-  const json = (await res.json()) as { result?: T; error?: { message: string } };
-  if (json.error) throw new Error(`Solana RPC error: ${json.error.message}`);
-  return json.result as T;
+function buildCombinedSignal(externalSignal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
+  const timeoutSig = AbortSignal.timeout(timeoutMs);
+  if (!externalSignal) return timeoutSig;
+  if (typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([externalSignal, timeoutSig]);
+  }
+  return timeoutSig;
+}
+
+export async function rpcCall<T>(
+  method: string,
+  params: unknown[],
+  signal?: AbortSignal
+): Promise<T> {
+  const urls = getSolanaRpcUrls();
+  let lastError: Error = new Error('Solana RPC unreachable');
+
+  for (let urlIdx = 0; urlIdx < urls.length; urlIdx++) {
+    const rpcUrl = urls[urlIdx];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) throw new Error('Request aborted by client');
+      try {
+        const res = await fetch(rpcUrl, {
+          method: 'POST',
+          signal: buildCombinedSignal(signal, 8_000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+          cache: 'no-store',
+        });
+        if (res.status === 429 || res.status >= 500) {
+          lastError = new Error(`Solana RPC HTTP ${res.status}`);
+          if (attempt === 0 && !signal?.aborted) {
+            await new Promise((r) => setTimeout(r, 120 + Math.floor(Math.random() * 140)));
+            continue;
+          }
+          break;
+        }
+        if (!res.ok) throw new Error(`Solana RPC HTTP ${res.status}`);
+        const json = (await res.json()) as { result?: T; error?: { message: string } };
+        if (json.error) throw new Error(`Solana RPC error: ${json.error.message}`);
+        return json.result as T;
+      } catch (err) {
+        if (signal?.aborted) throw new Error('Request aborted by client');
+        lastError = err instanceof Error ? err : new Error(String(err));
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 100 + Math.floor(Math.random() * 120)));
+        }
+      }
+    }
+  }
+  throw lastError;
 }
 
 export interface ParsedTokenAccountItem {
@@ -99,22 +148,25 @@ export async function getBatchMintAuthorities(
   return cached.data;
 }
 
-export async function fetchWalletRawHoldings(cleanAddress: string): Promise<{
+export async function fetchWalletRawHoldings(
+  cleanAddress: string,
+  signal?: AbortSignal
+): Promise<{
   solBalance: number;
   accounts: ParsedTokenAccountItem[];
 }> {
   const [balRes, classicRes, tok22Res] = await Promise.all([
-    rpcCall<{ value: number }>('getBalance', [cleanAddress]),
-    rpcCall<{ value: ParsedTokenAccountItem[] }>('getTokenAccountsByOwner', [
-      cleanAddress,
-      { programId: TOKEN_PROGRAM_ID },
-      { encoding: 'jsonParsed' },
-    ]),
-    rpcCall<{ value: ParsedTokenAccountItem[] }>('getTokenAccountsByOwner', [
-      cleanAddress,
-      { programId: TOKEN_2022_PROGRAM_ID },
-      { encoding: 'jsonParsed' },
-    ]).catch(() => ({ value: [] as ParsedTokenAccountItem[] })),
+    rpcCall<{ value: number }>('getBalance', [cleanAddress], signal),
+    rpcCall<{ value: ParsedTokenAccountItem[] }>(
+      'getTokenAccountsByOwner',
+      [cleanAddress, { programId: TOKEN_PROGRAM_ID }, { encoding: 'jsonParsed' }],
+      signal
+    ),
+    rpcCall<{ value: ParsedTokenAccountItem[] }>(
+      'getTokenAccountsByOwner',
+      [cleanAddress, { programId: TOKEN_2022_PROGRAM_ID }, { encoding: 'jsonParsed' }],
+      signal
+    ).catch(() => ({ value: [] as ParsedTokenAccountItem[] })),
   ]);
   return {
     solBalance: (balRes?.value ?? 0) / 1e9,

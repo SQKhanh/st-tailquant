@@ -6,9 +6,9 @@ import {
 } from './breach-lvr';
 import {
   clmmEfficiencyMultiplier,
-  clmmImpermanentLoss,
   computeBreakevenTurnoverPct,
   cpmmImpermanentLoss,
+  evaluateClmmRatio,
 } from './math';
 import type { LpPoolEvaluation } from './types';
 
@@ -49,8 +49,8 @@ export function simulateLpScenario(params: {
     horizonDays,
   } = params;
   const r = Math.max(0.05, 1 + shockPct / 100);
-  const pa = Math.min(lowerRatio, 0.999);
-  const pb = Math.max(upperRatio, 1.001);
+  const pa = Math.max(0.01, lowerRatio);
+  const pb = Math.max(pa + 0.0005, upperRatio);
   const inRange = r > pa && r < pb;
 
   const hodlValueUsd = capitalUsd * ((1 + r) / 2);
@@ -60,13 +60,9 @@ export function simulateLpScenario(params: {
   const cpmmFees = capitalUsd * (fullRangeFeeAprPct / 100) * (horizonDays / 365);
   const cpmmValueUsd = cpmmPrincipal + cpmmFees;
 
-  const sqrtPa = Math.sqrt(pa);
-  const sqrtPb = Math.sqrt(pb);
-  const x0 = 1 - 1 / sqrtPb;
-  const y0 = 1 - sqrtPa;
-  const v0 = Math.max(1e-9, x0 + y0);
-  const clmmHodlEquiv = capitalUsd * ((x0 * r + y0) / v0);
-  const clmmPrincipal = clmmHodlEquiv * (1 + clmmImpermanentLoss(r, lowerRatio, upperRatio));
+  const clmm = evaluateClmmRatio(r, pa, pb);
+  const clmmHodlEquiv = capitalUsd * (clmm.vHodl / clmm.v0);
+  const clmmPrincipal = capitalUsd * (clmm.vLp / clmm.v0);
   const clmmIlUsd = clmmPrincipal - clmmHodlEquiv;
 
   const clmmInstantValueUsd = clmmPrincipal;
@@ -75,29 +71,12 @@ export function simulateLpScenario(params: {
   const clmmFeesAccruedUsd = inRange ? clmmMaxFeeCushionUsd : 0;
   const clmmValueUsd = clmmInstantValueUsd + clmmFeesAccruedUsd;
 
-  let clmmBasePct = 50;
-  let clmmQuotePct = 50;
-  if (r <= pa) {
-    clmmBasePct = 100;
-    clmmQuotePct = 0;
-  } else if (r >= pb) {
-    clmmBasePct = 0;
-    clmmQuotePct = 100;
-  } else {
-    const sqrtP = Math.sqrt(r);
-    const valBase = (1 / sqrtP - 1 / sqrtPb) * r;
-    const valQuote = sqrtP - sqrtPa;
-    const tot = Math.max(1e-9, valBase + valQuote);
-    clmmBasePct = (valBase / tot) * 100;
-    clmmQuotePct = (valQuote / tot) * 100;
-  }
-
   const compositionAlert =
     r <= pa
       ? 'TOXIC CONVERSION: 100% BASE ASSET (0% USDC · Fee accrual halted)'
       : r >= pb
         ? 'UPPER EXIT: 100% QUOTE / USDC (Zero base upside · Fee accrual halted)'
-        : `${clmmBasePct.toFixed(0)}% Base / ${clmmQuotePct.toFixed(0)}% Quote (Active fees)`;
+        : `${clmm.baseWeightPct.toFixed(0)}% Base / ${clmm.quoteWeightPct.toFixed(0)}% Quote (Active fees)`;
 
   return {
     priceRatio: r,
@@ -114,8 +93,8 @@ export function simulateLpScenario(params: {
     clmmFeesAccruedUsd,
     clmmMaxFeeCushionUsd,
     clmmIlUsd,
-    clmmBasePct,
-    clmmQuotePct,
+    clmmBasePct: clmm.baseWeightPct,
+    clmmQuotePct: clmm.quoteWeightPct,
     compositionAlert,
   };
 }
@@ -140,12 +119,21 @@ export function evaluateLpPools(
     const feeRate = p.feeTierBps / 10_000;
     const safeReserve = Math.max(1, p.reserveUsd);
     const actualDailyTurnoverPct = (p.volume24hUsd / safeReserve) * 100;
-    const fullRangeFeeAprPct = ((p.volume24hUsd * feeRate) / safeReserve) * 365 * 100;
+    const poolBaseFeeAprPct = ((p.volume24hUsd * feeRate) / safeReserve) * 365 * 100;
+
     const isConcentrated =
       p.dex.includes('clmm') || p.dex.includes('orca') || p.dex.includes('meteora');
-    const appliedMult = isConcentrated ? effMult : 1;
+    // Pool TVL on Orca/Raydium/Meteora is already concentrated inside active ticks; normalize
+    // against typical pool baseline + own capital dilution L_you/(L_active + L_you) so yields stay real.
+    const activePoolBaseline = isConcentrated ? (p.feeTierBps <= 5 ? 10 : 6) : 1;
+    const capitalDilution = safeReserve / (safeReserve + Math.max(0, capitalUsd));
+    const appliedConvMult = isConcentrated ? effMult : 1;
+    const activeFeeShareMult =
+      (isConcentrated ? Math.min(8, Math.max(0.2, effMult / activePoolBaseline)) : 1) *
+      capitalDilution;
     const appliedTimeProb = isConcentrated ? ilStats.timeInRangeProbPct / 100 : 1;
-    const effectiveRangeFeeAprPct = fullRangeFeeAprPct * appliedMult * appliedTimeProb;
+    const fullRangeFeeAprPct = poolBaseFeeAprPct * (isConcentrated ? 1 / activePoolBaseline : 1) * capitalDilution;
+    const effectiveRangeFeeAprPct = poolBaseFeeAprPct * activeFeeShareMult * appliedTimeProb;
 
     const expectedFeeReturnHorizonPct = effectiveRangeFeeAprPct * (horizonDays / 365);
     const activeIlPct = isConcentrated ? ilStats.expectedClmmIlPct : ilStats.expectedCpmmIlPct;
@@ -166,11 +154,12 @@ export function evaluateLpPools(
     const expectedLvrCostPct = computeExpectedLvrCostPct(
       annualizedVol,
       horizonDays,
-      appliedMult,
+      appliedConvMult,
       appliedTimeProb * 100
     );
     const netClmmEdgeAfterRebalancePct = netClmmEdgeVsHodlPct - rebalanceDragPct;
-    const netClmmEdgeAfterLvrPct = expectedFeeReturnHorizonPct - expectedLvrCostPct - rebalanceDragPct;
+    const netClmmEdgeAfterLvrPct =
+      expectedFeeReturnHorizonPct - expectedLvrCostPct - rebalanceDragPct;
 
     return {
       poolAddress: p.address,
@@ -182,7 +171,8 @@ export function evaluateLpPools(
       isAnomalyFlagged: p.isAnomalyFlagged,
       anomalyReason: p.anomalyReason,
       fullRangeFeeAprPct,
-      clmmEfficiencyMultiplier: appliedMult,
+      clmmEfficiencyMultiplier: appliedConvMult,
+      activeFeeShareMultiplier: activeFeeShareMult,
       timeInRangeProbPct: appliedTimeProb * 100,
       effectiveRangeFeeAprPct,
       expectedFeeReturnHorizonPct,
@@ -204,7 +194,7 @@ export function evaluateLpPools(
       breakevenDailyTurnoverPct: computeBreakevenTurnoverPct(
         activeIlPct - rebalanceDragPct,
         p.feeTierBps,
-        appliedMult,
+        activeFeeShareMult,
         appliedTimeProb * 100,
         horizonDays
       ),

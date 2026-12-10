@@ -150,6 +150,7 @@ export async function runBasketCohortMode(
       feeBps: q.feeBps,
       stopLossPct: q.stopLossPct,
       timeframeSeconds: resolveTimeframeSec(q.timeframe, q.aggregate),
+      maxTimelineDays: q.timeframe === 'day' ? 90 : undefined,
       slippageMultiplier: q.slippageMultiplier,
       executionTiming: q.executionTiming,
     },

@@ -1,10 +1,5 @@
 import { clmmImpermanentLoss, cpmmImpermanentLoss, normalCdf } from './math';
 
-/**
- * Computes BOTH terminal lognormal out-of-range exceedance P(P_T not in [Pa, Pb]) AND
- * continuous-time First-Passage barrier touch probability over [0, T] using the exact
- * Reflection Principle for drifted Brownian motion.
- */
 export function computeOutOfRangeBreachProb(
   annualizedVol: number,
   horizonDays: number,
@@ -20,19 +15,26 @@ export function computeOutOfRangeBreachProb(
   const tau = Math.max(1 / 365, horizonDays / 365);
   const sigmaT = Math.max(0.005, annualizedVol * Math.sqrt(tau));
   const nu = -0.5 * sigmaT * sigmaT;
-  const pa = Math.min(Math.max(0.02, lowerRatio), 0.999);
-  const pb = Math.max(upperRatio, 1.001);
+  const pa = Math.max(0.01, lowerRatio);
+  const pb = Math.max(pa + 0.0005, upperRatio);
 
-  const b = Math.log(pa); // negative
-  const u = Math.log(pb); // positive
-
-  const zLow = (b - nu) / sigmaT;
-  const zHigh = (u - nu) / sigmaT;
-  const termLow = Math.min(1, Math.max(0, normalCdf(zLow)));
-  const termHigh = Math.min(1, Math.max(0, 1 - normalCdf(zHigh)));
+  const b = Math.log(pa);
+  const u = Math.log(pb);
+  const termLow = Math.min(1, Math.max(0, normalCdf((b - nu) / sigmaT)));
+  const termHigh = Math.min(1, Math.max(0, 1 - normalCdf((u - nu) / sigmaT)));
   const terminalProb = Math.min(1, termLow + termHigh);
 
-  // Reflection Principle one-sided continuous barrier touch probability on [0, T]
+  // If spot P_0 = 1 is already outside [pa, pb] (single-sided range), touch prob is immediately 100%
+  if (pa >= 1 || pb <= 1) {
+    return {
+      lowerBreachProbPct: termLow * 100,
+      upperBreachProbPct: termHigh * 100,
+      terminalOutOfRangeProbPct: terminalProb * 100,
+      firstPassageTouchProbPct: 100,
+      outOfRangeProbPct: terminalProb * 100,
+    };
+  }
+
   const mirrorExpLow = Math.exp(Math.min(50, (2 * nu * b) / (sigmaT * sigmaT)));
   const touchLow = Math.min(
     1,
@@ -48,7 +50,6 @@ export function computeOutOfRangeBreachProb(
     )
   );
 
-  // Bounded union guarantee: continuous hitting probability >= terminal exceedance
   const touchCombined = Math.min(
     1,
     Math.max(terminalProb, 1 - (1 - touchLow) * (1 - touchHigh))
@@ -90,6 +91,7 @@ export function expectedHorizonImpermanentLoss(
   let expCpmm = 0;
   let expClmm = 0;
   let normSum = 0;
+  let inRangeWeight = 0;
 
   for (let i = 0; i < steps; i++) {
     const z = zMin + (i + 0.5) * dz;
@@ -98,12 +100,16 @@ export function expectedHorizonImpermanentLoss(
     const ratio = Math.exp(drift + sigmaT * z);
     expCpmm += w * cpmmImpermanentLoss(ratio);
     expClmm += w * clmmImpermanentLoss(ratio, lowerRatio, upperRatio);
+    if (ratio > lowerRatio && ratio < upperRatio) inRangeWeight += w;
     normSum += w;
   }
 
   const breach = computeOutOfRangeBreachProb(annualizedVol, horizonDays, lowerRatio, upperRatio);
-  const endInRange = Math.max(0, 1 - breach.terminalOutOfRangeProbPct / 100);
-  const timeInRangeProbPct = Math.min(100, Math.max(5, 0.5 * (1 + endInRange) * 100));
+  const endInRange = inRangeWeight / Math.max(1e-9, normSum);
+  const timeInRangeProbPct =
+    lowerRatio >= 1 || upperRatio <= 1
+      ? Math.min(95, Math.max(2, endInRange * 100))
+      : Math.min(100, Math.max(5, 0.5 * (1 + endInRange) * 100));
 
   return {
     expectedCpmmIlPct: (expCpmm / normSum) * 100,
@@ -113,10 +119,6 @@ export function expectedHorizonImpermanentLoss(
   };
 }
 
-/**
- * Milionis-Moallemi-Roughgarden-Zhang (LVR) running adverse selection cost (% capital over horizon).
- * Instantaneous LVR bleed ~ (1/8) * sigma^2 * efficiencyMult * activeTimeInRange.
- */
 export function computeExpectedLvrCostPct(
   annualizedVol: number,
   horizonDays: number,
@@ -130,10 +132,6 @@ export function computeExpectedLvrCostPct(
   return Math.min(95, lvrFrac * 100);
 }
 
-/**
- * Rebalance turnover drag driven directly by Brownian band-exit intensity (sigma_T / ln(Pb/Pa))^2
- * weighted by continuous First-Passage touch probability.
- */
 export function computeSigmaCoupledRebalanceDragPct(params: {
   annualizedVol: number;
   horizonDays: number;
@@ -144,7 +142,7 @@ export function computeSigmaCoupledRebalanceDragPct(params: {
 }): number {
   const tau = Math.max(1 / 365, params.horizonDays / 365);
   const sigmaT = Math.max(0.01, params.annualizedVol * Math.sqrt(tau));
-  const bandLogWidth = Math.max(0.05, Math.log(Math.max(1.01, params.upperRatio) / Math.max(0.02, params.lowerRatio)));
+  const bandLogWidth = Math.max(0.015, Math.log(Math.max(1.01, params.upperRatio) / Math.max(0.01, params.lowerRatio)));
   const diffusionExits = (sigmaT / bandLogWidth) ** 2;
   const expectedRebalances = Math.min(
     12,

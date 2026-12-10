@@ -73,7 +73,7 @@ export async function getTokenMetadataBatch(
         attributes: { address: string; symbol: string; name: string; total_reserve_in_usd?: string | null };
         relationships?: { top_pools?: { data?: Array<{ id?: string }> } };
       }>;
-    }>(`/onchain/networks/solana/tokens/multi/${top.join(',')}`);
+    }>(`/onchain/networks/solana/tokens/multi/${top.map(encodeURIComponent).join(',')}`);
 
     const map: Record<string, { symbol: string; name: string; reserveUsd: number | null; topPoolAddress: string | null }> = {};
     for (const item of raw.data || []) {
@@ -92,8 +92,8 @@ export async function getTokenMetadataBatch(
 }
 
 export async function getTokenizedStocksBoard() {
-  return withTtlCache('rwa:tokenized-stocks:v3', 90_000, async () => {
-    const rows = await cgFetch<
+  return withTtlCache('rwa:tokenized-stocks:v4', 90_000, async () => {
+    const rawRows = await cgFetch<
       Array<{
         id: string;
         symbol: string;
@@ -106,14 +106,14 @@ export async function getTokenizedStocksBoard() {
       }>
     >('/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=15&page=1');
 
-    // Pure request-scoped Map prevents shared module-global state mutation under concurrency
+    const rows = (rawRows || []).filter((r) => !/spacex/i.test(r.id) && !/^spc[xb]+$/i.test(r.symbol));
     const rwaMintsMap = new Map<string, string>(Object.entries(DEFAULT_SOLANA_RWA_MINTS));
-    const unknownCandidates = (rows || []).filter((r) => !rwaMintsMap.has(r.id) && /xstock|ondo/i.test(r.id));
+    const unknownCandidates = rows.filter((r) => !rwaMintsMap.has(r.id) && /xstock|ondo/i.test(r.id));
     if (unknownCandidates.length > 0) {
       const resolved = await Promise.allSettled(
         unknownCandidates.slice(0, 4).map((c) =>
           cgFetch<{ id: string; platforms?: Record<string, string> }>(
-            `/coins/${c.id}?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false`
+            `/coins/${encodeURIComponent(c.id)}?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false`
           )
         )
       );
@@ -124,12 +124,16 @@ export async function getTokenizedStocksBoard() {
       }
     }
 
-    const rwaMints = Array.from(new Set((rows || []).map((r) => rwaMintsMap.get(r.id)).filter(Boolean) as string[]));
-    const onchainPrices = await getBatchSolanaTokenPrices(rwaMints).catch(() => ({} as Record<string, { priceUsd: number }>));
+    const rwaMints = Array.from(new Set(rows.map((r) => rwaMintsMap.get(r.id)).filter(Boolean) as string[]));
+    const [onchainPrices, rwaMeta] = await Promise.all([
+      getBatchSolanaTokenPrices(rwaMints).catch(() => ({} as Record<string, { priceUsd: number }>)),
+      getTokenMetadataBatch(rwaMints).catch(() => ({} as Record<string, { reserveUsd: number | null }>)),
+    ]);
 
-    return (rows || []).map((r): TokenizedStockRow => {
+    return rows.map((r): TokenizedStockRow => {
       const solMint = rwaMintsMap.get(r.id);
       const onchain = solMint ? onchainPrices[solMint] : undefined;
+      const meta = solMint ? rwaMeta[solMint] : undefined;
       const premiumBps =
         onchain && onchain.priceUsd > 0 && r.current_price > 0
           ? ((onchain.priceUsd - r.current_price) / r.current_price) * 10_000
@@ -145,6 +149,7 @@ export async function getTokenizedStocksBoard() {
         change24hPct: r.price_change_percentage_24h ?? 0,
         solanaMint: solMint,
         solanaOnchainPriceUsd: onchain?.priceUsd,
+        solanaPoolReserveUsd: meta?.reserveUsd ?? undefined,
         premiumBps,
       };
     });
@@ -155,7 +160,7 @@ export async function getTokenTopHolders(mint: string) {
   return withTtlCache(`topholders:${mint}`, 90_000, async (): Promise<WhaleHolderSummary> => {
     const res = await cgFetch<{
       data?: { attributes?: { holders?: Array<{ rank?: number; address?: string; label?: string | null; percentage?: string | number; value?: string | number }> } };
-    }>(`/onchain/networks/solana/tokens/${mint}/top_holders`);
+    }>(`/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/top_holders`);
     const holders = (res.data?.attributes?.holders || []).slice(0, 10).map((h, i) => ({
       rank: Number(h.rank ?? i + 1),
       address: String(h.address || ''),

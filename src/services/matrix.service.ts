@@ -15,7 +15,7 @@ import {
 } from '@/domain/execution/matrix';
 import type { ExecutionDepthMatrixResult } from '@/domain/execution/types';
 import { PRESET_TOKENS, SOL_MINT, type PresetToken } from '@/domain/shared/presets';
-import { clampNumber } from '@/domain/shared/security';
+import { clampInt } from '@/domain/shared/security';
 import { ServiceHttpError, type TelemetryContext } from './telemetry';
 
 export interface MatrixQueryInput {
@@ -129,7 +129,8 @@ async function fetchBenchmarkAsset(
 
 export async function runExecutionMatrixService(
   input: MatrixQueryInput,
-  telemetry?: TelemetryContext
+  telemetry?: TelemetryContext,
+  signal?: AbortSignal
 ): Promise<MatrixServiceResult> {
   const rawSize = input.sizeUsd ?? input.orderUsd;
   if (rawSize !== undefined && rawSize !== null && rawSize !== '') {
@@ -144,7 +145,7 @@ export async function runExecutionMatrixService(
     throw new ServiceHttpError(400, 'Matrix direction must be "buy" or "sell"');
   }
 
-  const orderUsd = clampNumber(rawSize, 1_000, 5_000_000, 25_000);
+  const orderUsd = clampInt(rawSize, 1_000, 5_000_000, 25_000);
   const direction = rawDir as 'buy' | 'sell';
 
   const targets = PRESET_TOKENS.filter((t) =>
@@ -154,28 +155,35 @@ export async function runExecutionMatrixService(
   telemetry?.addUpstream('coingecko');
   telemetry?.addUpstream('jupiter');
 
-  const [priceMap, freshSolRes] = await Promise.all([
-    getBatchSolanaTokenPrices(targets.map((t) => t.mint)).catch(
-      () => ({} as Record<string, { priceUsd: number }>)
-    ),
-    getFreshSolSpotUsd().catch(() => null),
-  ]);
-  const freshSolUsd = freshSolRes?.data?.priceUsd ?? null;
+  const cachedMatrix = await withTtlCache(
+    `matrix:full:v1:${orderUsd}:${direction}`,
+    30_000,
+    async () => {
+      const [priceMap, freshSolRes] = await Promise.all([
+        getBatchSolanaTokenPrices(targets.map((t) => t.mint)).catch(
+          () => ({} as Record<string, { priceUsd: number }>)
+        ),
+        getFreshSolSpotUsd().catch(() => null),
+      ]);
+      const freshSolUsd = freshSolRes?.data?.priceUsd ?? null;
 
-  // Staggered 2-wave fan-out keeps Jupiter Lite API well under burst limits
-  const wave1 = await Promise.all(
-    targets.slice(0, 3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd))
+      const wave1 = await Promise.all(
+        targets.slice(0, 3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd))
+      );
+      const wave2 = await Promise.all(
+        targets.slice(3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd))
+      );
+      if (signal?.aborted) throw new Error('Request aborted by client');
+      return buildExecutionDepthMatrix([...wave1, ...wave2], orderUsd, direction);
+    }
   );
-  const wave2 = await Promise.all(
-    targets.slice(3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd))
-  );
+  telemetry?.recordCacheState(cachedMatrix);
 
-  const matrix = buildExecutionDepthMatrix([...wave1, ...wave2], orderUsd, direction);
   return {
-    matrix,
-    cached: false,
-    stale: false,
-    fetchedAt: Date.now(),
-    ageSeconds: 0,
+    matrix: cachedMatrix.data,
+    cached: cachedMatrix.cached,
+    stale: cachedMatrix.stale,
+    fetchedAt: cachedMatrix.fetchedAt,
+    ageSeconds: cachedMatrix.ageSeconds,
   };
 }

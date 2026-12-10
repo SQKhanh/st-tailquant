@@ -26,8 +26,15 @@ export function ExitLadderPanel({
   orderUsd: number;
   direction: 'buy' | 'sell';
 }) {
+  const unroutableTiers = curve.filter((c) => c.unroutable || c.slippageBps === null || c.error);
   return (
     <div className="space-y-4">
+      {unroutableTiers.length > 0 && (
+        <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+          <strong>Thin Liquidity Notice:</strong> Jupiter returned no viable route at{' '}
+          {unroutableTiers.map((t) => fmtUsd(t.orderUsd, true)).join(', ')}. TWAP interpolation skips unroutable notionals.
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SlippageCurveChart tiers={curve} />
         <ExecutionFrontierChart rows={exitLadder} />

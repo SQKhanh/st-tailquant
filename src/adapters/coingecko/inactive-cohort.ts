@@ -41,12 +41,16 @@ export async function getTokenOhlcv(
   timeframe: 'day' | 'hour' | 'minute' = 'day',
   aggregate = 1,
   limit = 90,
-  includeInactiveSource = true
+  includeInactiveSource = true,
+  signal?: AbortSignal
 ) {
-  const key = `tokohlcv:${mint}:${timeframe}:${aggregate}:${limit}:${includeInactiveSource ? '1' : '0'}`;
+  const safeAgg = Math.max(1, Math.round(aggregate));
+  const safeLimit = Math.max(1, Math.round(limit));
+  const key = `tokohlcv:${mint}:${timeframe}:${safeAgg}:${safeLimit}:${includeInactiveSource ? '1' : '0'}`;
   return withTtlCache(key, 90_000, async () => {
     const res = await cgFetch<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
-      `/onchain/networks/solana/tokens/${mint}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&include_inactive_source=${includeInactiveSource ? 'true' : 'false'}`
+      `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/ohlcv/${encodeURIComponent(timeframe)}?aggregate=${safeAgg}&limit=${safeLimit}&include_inactive_source=${includeInactiveSource ? 'true' : 'false'}`,
+      signal
     );
     const list = res.data?.attributes?.ohlcv_list || [];
     const bars: OhlcvBar[] = list.map((row) => ({
@@ -66,7 +70,9 @@ export async function getDeadSolanaCohort(
   aggregate = 1,
   limit = 90
 ) {
-  return withTtlCache(`deadcohort:v1:${timeframe}:${aggregate}:${limit}`, 120_000, async () => {
+  const safeAgg = Math.max(1, Math.round(aggregate));
+  const safeLimit = Math.max(1, Math.round(limit));
+  return withTtlCache(`deadcohort:v1:${timeframe}:${safeAgg}:${safeLimit}`, 120_000, async () => {
     const dirRes = await getInactiveSolanaDirectory().catch(() => ({
       data: {
         totalInactiveGlobal: 0,
@@ -102,7 +108,7 @@ export async function getDeadSolanaCohort(
         if (barsRes.data.length < 6) return null;
 
         const poolsRes = await cgFetch<{ data: RawPool[] }>(
-          `/onchain/networks/solana/tokens/${cand.mint}/pools?include_inactive_source=true&page=1`
+          `/onchain/networks/solana/tokens/${encodeURIComponent(cand.mint)}/pools?include_inactive_source=true&page=1`
         ).catch(() => ({ data: [] as RawPool[] }));
         const rawTop = poolsRes.data?.[0];
         const mapped = rawTop ? mapRawPool(rawTop, 'delisted_dead') : null;

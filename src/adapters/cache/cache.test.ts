@@ -28,4 +28,22 @@ describe('CacheStore Bounded LRU & Distributed RateLimiter Contract', () => {
     expect(blocked.allowed).toBe(false);
     expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(1);
   });
+
+  it('evicts oldest rate-limit buckets LRU-style without wiping active callers', async () => {
+    const rl = new MemoryRateLimiter(20);
+    for (let i = 0; i < 19; i++) {
+      await rl.check(`old-${i}`, 2, 60_000);
+    }
+    const first = await rl.check('hot-caller', 2, 60_000);
+    expect(first.remaining).toBe(1);
+
+    // Exceed maxBuckets=20: evicts oldest (`old-0`), must NOT clear `hot-caller`
+    await rl.check('new-1', 2, 60_000);
+    await rl.check('new-2', 2, 60_000);
+
+    const second = await rl.check('hot-caller', 2, 60_000);
+    expect(second.allowed).toBe(true);
+    expect(second.remaining).toBe(0);
+    expect(rl.bucketCount()).toBeLessThanOrEqual(20);
+  });
 });

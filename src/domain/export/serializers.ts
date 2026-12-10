@@ -134,7 +134,7 @@ export interface BriefExportInput {
 
 export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
   const lines: string[] = [
-    '# TailQuant v9.1 — Executive Quantitative Risk Memo',
+    '# TailQuant v10.0 — Executive Quantitative Risk Memo',
     '',
     `- **Generated:** ${input.generatedAtIso}`,
     `- **Solana Mainnet Slot:** ${input.slot ? `#${input.slot.toLocaleString()}` : 'Live RPC'}`,
@@ -187,14 +187,14 @@ export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
     );
   }
 
-  lines.push('', '> *"Are the numbers right, and is the risk visible?"* — TailQuant v9.1 Institutional Quant Desk');
+  lines.push('', '> *"Are the numbers right, and is the risk visible?"* — TailQuant v10.0 Institutional Quant Desk');
   return lines.join('\n');
 }
 
 export function buildExecutiveBriefCsv(input: BriefExportInput): string {
   const headers = ['section', 'metric', 'value', 'source'];
   const rows: Array<[string, string, string, string]> = [
-    ['meta', 'generatedAtIso', input.generatedAtIso, 'TailQuant v9.1'],
+    ['meta', 'generatedAtIso', input.generatedAtIso, 'TailQuant v10.0'],
     ['meta', 'solanaSlot', input.slot ? String(input.slot) : '', 'Solana Mainnet RPC'],
   ];
   if (input.basket) {

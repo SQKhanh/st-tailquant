@@ -11,9 +11,10 @@ export default function MethodologyPage() {
       equations: [
         'Exact PnL Accounting: Net_PnL = Gross_PnL − Fee_Drag − Slippage_Drag (strict cent-level identity)',
         'Deflated Sharpe Ratio (Bailey & López de Prado 2014): DSR = Φ[(SR − E[max SR]) · √(T − 1) / √(1 − γ₃·SR + ((γ₄ − 1)/4)·SR²)] alongside MinBTL = 2·ln(N) / SR² and MinTRL sample sufficiency gate',
-        'Cornish-Fisher 4-Moment mVaR/mES (Boudt et al.) + Maillard (2018) Monotonicity Guard: adjusts Gaussian quantiles for empirical skewness γ₃ & excess kurtosis γ₄, falling back safely if df_CF/dz ≤ 0, plus seeded 500-iter Bootstrap 95% CIs',
-        'Walk-Forward (60/40 IS/OOS), 3×3 Stability & 3-Regime Attribution: partitions Trend (ER ≥ 0.30), Mean-Reverting & High-Vol Crash PnL cleanly without lookahead; flags 0/9 negative grids explicitly as UNPROFITABLE (0/9)',
-        'Dead-Pool Terminal Carry-Forward: multi-pool equity curves align strictly on calendar timestamps through the latest live bar, carrying forward delisted terminal NAV cleanly without truncating live survivors',
+        'Cornish-Fisher 4-Moment mVaR/mES (Boudt et al. 2008 analytical Edgeworth left-tail integral + φ(z99)) + Maillard (2018) Monotonicity Guard: adjusts Gaussian quantiles cleanly for γ₃ skewness & γ₄ kurtosis so mES99 strictly exceeds mVaR95 on fat-tailed left tails, plus 500-iter Bootstrap 95% CIs',
+        '6 Strategy Families (EMA, Z-Score, Vol-Breakout, RSI Mean-Reversion, Donchian Channel, Buy & Hold) + Next-Bar VWAP Execution Timing: eliminates in-bar close bias and separates Close vs Next-Bar OOS returns truthfully',
+        'Walk-Forward (60/40 IS/OOS), 3×3 Stability & 3-Regime Attribution: each cell in the 3×3 grid displays genuine OOS trade counts and flags negative grids explicitly as UNPROFITABLE (0/9)',
+        'Dead-Pool Terminal Carry-Forward (Trailing 90d Daily Window): multi-pool equity curves align strictly on calendar timestamps through the latest live bar, carrying forward delisted terminal NAV cleanly across the trailing 90-day cohort window',
         'Strict Economic Classifier (classifyCohortPool): DEAD_DELISTED (status=inactive); DRAWDOWN_COLLAPSED only if Return ≤ −35% & (DD ≥ 70% OR TVL < $25K) or TVL < $10K',
       ],
     },
@@ -23,8 +24,9 @@ export default function MethodologyPage() {
       equations: [
         'Range Volatility Hierarchy (buildVolatilityProfile): compares Close-to-Close (1×) vs Parkinson (5.2×), Garman-Klass (7.4×) & Yang-Zhang (14× drift & open-jump invariant), auto-falling back to C2C if >35% of thin-pool bars are zero-range',
         'Continuous 1st-Passage Barrier Prob (Reflection Principle): P_touch(τ) ≥ P_terminal(τ) captures intrahorizon path breaches that revert before expiry',
-        'Milionis Break-Even σ* & LVR Bleed: Expected_LVR = (σ² × Eff × √τ / 8) × P_in_range, solving Break-Even σ* = √(8 · EffectiveFeeAPR / max(1, M · TIR))',
-        'Delta-Hedged 0.5× Short-Perp Carry: Hedged_Carry = Fee_APR − LVR_APR − Rebal_APR + 0.5 × AnnPerpFunding (+funding pays short hedger; −funding deducts from short hedger)',
+        'Active-Pool CLMM Concentration Normalization & Capital Dilution: normalizes CLMM fee density relative to baseline active ticks (10× for ≤5 bps tiers, 6× otherwise) and scales by Reserve / (Reserve + Capital), preventing 2,000%+ synthetic APR inflation while preserving geometric Milionis LVR scaling',
+        'Unified Asymmetric & Out-of-Range CLMM IL (evaluateClmmRatio): handles ±1%, -60%/+100%, and single-sided out-of-range bounds cleanly with exact token-weighted HODL benchmarks',
+        'Delta-Hedged 0.5× Short-Perp Carry: Hedged_Carry = Fee_APR − LVR_APR − Rebal_APR + 0.5 × AnnPerpFunding (+funding pays short hedger; tokens without direct perps stay cleanly Unhedged without SOL proxy mismatch)',
         'Simulated Breach Halt: strictly zeroes accrued fees ($0) out-of-range and warns on 100% Toxic Base-Asset Conversion when r ≤ Pa',
       ],
     },
@@ -42,8 +44,8 @@ export default function MethodologyPage() {
       title: '4. Wallet Reconciliation, Unicode Homoglyph Quarantine & Empirical 30d β',
       source: 'src/domain/portfolio/{risk-engine,stress}.ts · Solana RPC + CoinGecko /wallets + /pnl',
       equations: [
-        'Zero-Drop Prioritization (prioritizeWalletMintsForPricing): SOL, LSTs, stables & top CoinGecko /wallets/balances holdings ALWAYS rank ahead of batch limits on 250+ token wallets',
-        'Anti-Spoof & Homoglyph Defense: blocks Cyrillic/Greek/Armenian confusable ticker spoofs (e.g. MASΚ, LΑΥER) + $0-volume phantom airdrops before NAV/HHI rollup',
+        'Full 150-Token Portfolio Valuation & Stress Parity: evaluates 100% of valued holdings (up to 150 accounts) before computing NAV, HHI, empirical betas, and stress scenarios; EURC & USDG classified as zero-beta STABLE settlement assets',
+        'Strict 32-Byte Ed25519 Base58 & Unicode Homoglyph Defense: decodes pubkeys strictly to 32 bytes (rejecting truncated addresses), blocks Fullwidth/Zero-Width/Bidi/Cyrillic spoofs + reserve-ratio phantom airdrops, and falls back gracefully to CoinGecko balances on RPC degradation',
         'Herfindahl-Hirschman Index: HHI = ∑(w_i%)² ∈ [0, 10,000] | Empirical 30d Beta: β_i = Cov(r_i, r_SOL) / Var(r_SOL)',
         'True Net Exit Value = Paper_Marks − ∑ min(0.90, Value_i / Pool_TVL_i) × Value_i (stables remain 1:1 cash)',
         'Monotonic Realizable Stress Theorem: V_post = ∑ V_i · (1 + Shock_i) · (1 − min(0.95, Freeze · Value_i / TVL_i)) guarantees 0 ≤ Post-Stress ≤ Current True Exit Value ≤ Paper NAV unconditionally',
@@ -65,8 +67,8 @@ export default function MethodologyPage() {
       proof: 'recommendTwapSplits returns 1 clip / $0 saved if deep; Blink queries concurrent $100 vs $1K Jupiter quotes & Top-Pool TVL.',
     },
     {
-      claim: 'Non-Custodial Security & Secret Hygiene',
-      proof: 'HTTP headers (X-Frame-Options, nosniff, Referrer/Permissions), strict base58 validation, error scrubbing, 0 bps swap fee & server-only API keys.',
+      claim: 'Monotonic Realizable Stress & Strict Security Hardening',
+      proof: 'Full 150-token stress parity guarantees 0 ≤ Severe ≤ Moderate+Freeze ≤ Base ≤ TrueExit ≤ PaperNAV; strict Content-Security-Policy, X-RateLimit headers, LRU eviction & fail-closed Blink host allowlist enforced.',
     },
   ];
 
@@ -85,7 +87,7 @@ export default function MethodologyPage() {
             <BookOpen className="h-6 w-6 shrink-0 text-cyan-400" />
             <div className="min-w-0">
               <h1 className="break-words text-lg font-bold text-white sm:text-xl">
-                TailQuant v9.1 — Mathematical Methodology &amp; Verification
+                TailQuant v10.0 — Mathematical Methodology &amp; Verification
               </h1>
               <p className="text-xs text-slate-400">
                 Full formula transparency, non-custodial security controls &amp; explicit model boundaries
@@ -181,7 +183,7 @@ export default function MethodologyPage() {
               <BrandAttribution showDisclaimer={true} />
             </div>
             <p className="break-words font-mono-num text-[11px] text-slate-400">
-              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (55 Vitest specs across 8 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
+              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (68 Vitest specs across 11 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
             </p>
           </section>
         </div>

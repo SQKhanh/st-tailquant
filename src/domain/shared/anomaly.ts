@@ -3,6 +3,8 @@ export const STABLE_MINTS = new Set([
   'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
   'USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA', // USDS
   '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo', // PYUSD
+  'HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr', // EURC
+  '2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH', // USDG
 ]);
 
 export const SOL_LST_MINTS = new Set([
@@ -20,24 +22,26 @@ export const RWA_MINTS = new Set([
   'XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1', // CRCLx
   'Xs78JED6PFZxWc2wCEPspZW9kL3Se5J7L5TChKgsidH', // STRCx
   'XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ', // MSTRX
-  'Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8', // SPCXX
   'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp', // AAPLx
   'XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W', // SPYx
 ]);
 
 /**
  * Detects homoglyph spoofing across Cyrillic, Armenian, Greek (e.g. MASΚ / LΑΥER),
- * and mathematical stylized Unicode blocks masquerading as ASCII tickers.
+ * mathematical stylized Unicode, Fullwidth ASCII, and zero-width / bidi override sequences.
  */
 export function detectUnicodeConfusable(text: string): { flagged: boolean; reason?: string } {
   if (!text) return { flagged: false };
   const hasCyrillicOrArmenian = /[\u0400-\u04FF\u0530-\u058F]/.test(text);
   const hasGreekConfusable = /[\u0370-\u03FF]/.test(text);
   const hasMathStyled = /[\u{1D400}-\u{1D7FF}]/u.test(text);
-  if (hasCyrillicOrArmenian || hasGreekConfusable || hasMathStyled) {
+  const hasFullwidth = /[\uFF01-\uFF5E]/.test(text);
+  const hasInvisibleOrBidi = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/.test(text);
+  const nfkcShifted = text.normalize('NFKC') !== text && (hasFullwidth || hasMathStyled);
+  if (hasCyrillicOrArmenian || hasGreekConfusable || hasMathStyled || hasFullwidth || hasInvisibleOrBidi || nfkcShifted) {
     return {
       flagged: true,
-      reason: 'Unicode homoglyph / spoofed script detected (Cyrillic, Greek, or Armenian confusable)',
+      reason: 'Unicode homoglyph, fullwidth, or invisible spoof sequence detected',
     };
   }
   return { flagged: false };
@@ -68,14 +72,16 @@ export function detectPoolAnomaly(
 }
 
 /**
- * Quarantine unsolicited spoof / phantom airdrops claiming >= $5,000 paper value
- * while carrying < $100 24h DEX volume (or symbol confusable script).
+ * Quarantine unsolicited spoof / phantom airdrops claiming inflated paper value
+ * while carrying < $100 24h DEX volume, exceeding pool reserve by >2.5x on dead volume,
+ * or disguising ASCII tickers with Unicode confusables / zero-width characters.
  */
 export function isPhantomAirdropMark(
   mint: string,
   rawValueUsd: number,
   volume24hUsd: number | null,
-  symbol?: string
+  symbol?: string,
+  poolReserveUsd?: number | null
 ): boolean {
   if (SOL_LST_MINTS.has(mint) || STABLE_MINTS.has(mint) || RWA_MINTS.has(mint)) {
     return false;
@@ -83,6 +89,10 @@ export function isPhantomAirdropMark(
   if (symbol && detectUnicodeConfusable(symbol).flagged && rawValueUsd >= 100) {
     return true;
   }
+  const hasLowVol = volume24hUsd !== null && Number.isFinite(volume24hUsd) && volume24hUsd < 100;
+  if (hasLowVol && poolReserveUsd !== null && poolReserveUsd !== undefined && poolReserveUsd > 0 && rawValueUsd >= 250) {
+    if (rawValueUsd / poolReserveUsd > 2.5) return true;
+  }
   if (!(rawValueUsd >= 5_000)) return false;
-  return volume24hUsd !== null && Number.isFinite(volume24hUsd) && volume24hUsd < 100;
+  return hasLowVol;
 }

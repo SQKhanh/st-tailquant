@@ -5,11 +5,22 @@ import { fmtNum, fmtUsd } from '@/domain/shared/format';
 import type { SlippageTierPoint } from '@/domain/shared/types';
 
 export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
-  const valid = tiers.filter((t) => !t.error);
+  const valid = tiers.filter(
+    (t): t is SlippageTierPoint & { slippageBps: number } =>
+      !t.error && !t.unroutable && t.slippageBps !== null && Number.isFinite(t.slippageBps)
+  );
+  const unroutable = tiers.filter((t) => t.unroutable || t.error || t.slippageBps === null);
   if (valid.length === 0) {
     return (
-      <div className="flex h-48 items-center justify-center rounded-lg border border-tq-border bg-tq-surface-alt text-xs text-tq-muted">
-        Waiting for live Jupiter quotes...
+      <div className="flex h-48 flex-col items-center justify-center gap-1 rounded-lg border border-tq-border bg-tq-surface-alt px-4 text-center text-xs text-tq-muted">
+        <span>
+          {unroutable.length > 0
+            ? 'Unroutable on Jupiter at tested notionals.'
+            : 'Waiting for live Jupiter quotes...'}
+        </span>
+        {unroutable[0]?.errorReason && (
+          <span className="text-[11px] text-rose-400">{unroutable[0].errorReason}</span>
+        )}
       </div>
     );
   }
@@ -35,6 +46,7 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
         </span>
         <span className="font-mono-num text-[11px] text-amber-400">
           Dashed line = 25 bps TWAP split threshold
+          {unroutable.length > 0 ? ` · ${unroutable.length} unroutable` : ''}
         </span>
       </div>
 

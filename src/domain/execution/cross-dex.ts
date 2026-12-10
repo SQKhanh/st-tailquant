@@ -23,32 +23,41 @@ function estimateClipImpactBps(clipUsd: number, reserveUsd: number): number {
 }
 
 /**
- * Scans multiple DEX venues (Orca, Raydium, Meteora) for the same token pair and separates
- * headline price dislocation from net arbitrage after pool fees, depth impact, and priority tips.
+ * Scans multiple DEX venues (Orca, Raydium, Meteora) for identical token mint pairs
+ * (matching both baseMint AND quoteMint with real active liquidity and volume) and
+ * deducts pool fees, size depth impact, and priority tips before flagging net arb.
  */
 export function scanCrossDexDislocations(
   pools: SolanaPoolSummary[],
   clipUsd = 5_000,
   priorityTipBps = 2
 ): CrossDexDislocationRow[] {
-  const byPair = new Map<string, SolanaPoolSummary[]>();
+  const byMintPair = new Map<string, SolanaPoolSummary[]>();
   for (const p of pools) {
-    if (p.isAnomalyFlagged || !(p.basePriceUsd > 0) || p.reserveUsd < 5_000) continue;
-    const pairKey = `${p.baseSymbol.toUpperCase()}/${p.quoteSymbol.toUpperCase()}`;
-    const existing = byPair.get(pairKey) || [];
+    if (
+      p.isAnomalyFlagged ||
+      !(p.basePriceUsd > 0) ||
+      !p.baseMint ||
+      !p.quoteMint ||
+      p.reserveUsd < 10_000 ||
+      p.volume24hUsd < 5_000
+    ) {
+      continue;
+    }
+    const mintPairKey = `${p.baseMint}:${p.quoteMint}`;
+    const existing = byMintPair.get(mintPairKey) || [];
     existing.push(p);
-    byPair.set(pairKey, existing);
+    byMintPair.set(mintPairKey, existing);
   }
 
   const out: CrossDexDislocationRow[] = [];
-  for (const [pair, group] of byPair.entries()) {
+  for (const group of byMintPair.values()) {
     if (group.length < 2) continue;
 
-    // Distinct best low-ask vs high-bid venues across pool addresses
     const sorted = [...group].sort((a, b) => a.basePriceUsd - b.basePriceUsd);
     const buyVenue = sorted[0];
     const sellVenue = sorted[sorted.length - 1];
-    if (buyVenue.address === sellVenue.address) continue;
+    if (buyVenue.address === sellVenue.address || buyVenue.dex === sellVenue.dex) continue;
 
     const grossSpreadBps =
       ((sellVenue.basePriceUsd - buyVenue.basePriceUsd) / buyVenue.basePriceUsd) * 10_000;
@@ -60,7 +69,7 @@ export function scanCrossDexDislocations(
     const netExecutableSpreadBps = Math.max(0, grossSpreadBps - totalFrictionBps);
 
     out.push({
-      pair,
+      pair: `${buyVenue.baseSymbol.toUpperCase()}/${buyVenue.quoteSymbol.toUpperCase()}`,
       buyDex: buyVenue.dex,
       sellDex: sellVenue.dex,
       buyPoolAddress: buyVenue.address,
@@ -78,5 +87,7 @@ export function scanCrossDexDislocations(
     });
   }
 
-  return out.sort((a, b) => b.netExecutableSpreadBps - a.netExecutableSpreadBps || b.grossSpreadBps - a.grossSpreadBps);
+  return out.sort(
+    (a, b) => b.netExecutableSpreadBps - a.netExecutableSpreadBps || b.grossSpreadBps - a.grossSpreadBps
+  );
 }

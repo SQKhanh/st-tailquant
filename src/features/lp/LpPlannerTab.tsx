@@ -12,6 +12,7 @@ import { PRESET_TOKENS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import type { SolanaPoolSummary, WhaleHolderSummary } from '@/domain/shared/types';
 import type { VolatilityEstimatorReport } from '@/domain/shared/volatility';
+import { readClientTabCache, safeFetchJson, writeClientTabCache } from '@/features/shared/fetchClient';
 import { LpControlsBar } from './LpControlsBar';
 import { LpPoolsTable } from './LpPoolsTable';
 import { LpShockSimulator } from './LpShockSimulator';
@@ -61,12 +62,21 @@ export function LpPlannerTab({
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/lp?mint=${encodeURIComponent(mint)}`, { signal });
-        const json = (await res.json()) as LpApiResponse;
-        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        const url = `/api/lp?mint=${encodeURIComponent(mint)}`;
+        const cached = readClientTabCache<LpApiResponse>(url, 30_000);
+        if (cached) {
+          setData(cached);
+          setLoading(false);
+          return;
+        }
+        const json = await safeFetchJson<LpApiResponse>(url, { signal });
+        writeClientTabCache(url, json);
         setData(json);
       } catch (e) {
-        if (!signal?.aborted) setError(e instanceof Error ? e.message : 'LP evaluation failed');
+        if (!signal?.aborted) {
+          setData(null);
+          setError(e instanceof Error ? e.message : 'LP evaluation failed');
+        }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
@@ -86,7 +96,7 @@ export function LpPlannerTab({
   }, [fetchLp]);
 
   const lowerRatio = Math.max(0.05, 1 + lowerPct / 100);
-  const upperRatio = 1 + upperPct / 100;
+  const upperRatio = Math.max(lowerRatio + 0.01, 1 + upperPct / 100);
 
   const evaluations = useMemo(() => {
     if (!data?.pools?.length) return [];

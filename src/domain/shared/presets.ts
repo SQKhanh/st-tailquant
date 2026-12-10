@@ -199,7 +199,6 @@ export const DEFAULT_SOLANA_RWA_MINTS: Readonly<Record<string, string>> = {
   'circle-xstock': 'XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1',
   'strategy-pp-variable-xstock': 'Xs78JED6PFZxWc2wCEPspZW9kL3Se5J7L5TChKgsidH',
   'microstrategy-xstock': 'XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ',
-  'spacex-xstocks': 'Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8',
   'alphabet-xstock': 'XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN',
   'circle-internet-group-ondo-tokenized-stock': '6xHEyem9hmkGtVq6XGCiQUGpPsHBaoYuYdFNZa5ondo',
   'tesla-xstock': 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB',

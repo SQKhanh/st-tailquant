@@ -62,8 +62,11 @@ export function BacktestParamGrid({
             className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200 sm:min-h-0"
           >
             <option value="ema_breakout">EMA (9/21) Breakout</option>
+            <option value="rsi_reversion">RSI (14) Mean-Rev</option>
+            <option value="donchian_breakout">Donchian (20/10)</option>
             <option value="zscore_reversion">Z-Score Mean Rev</option>
             <option value="volume_regime">Volume Regime Filter</option>
+            <option value="buy_and_hold">Buy &amp; Hold Benchmark</option>
           </select>
         </div>
 
@@ -90,7 +93,7 @@ export function BacktestParamGrid({
             className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1.5 text-xs text-slate-200 sm:min-h-0"
           >
             <option value="close">Bar Close</option>
-            <option value="next_open">Next Bar Open</option>
+            <option value="next_open">Next Bar Exec (VWAP)</option>
           </select>
         </div>
 

@@ -235,9 +235,21 @@ describe('LP Impermanent Loss & Realized Volatility Math', () => {
       },
     ];
     const evals = evaluateLpPools(pools, 0.6, 10_000, 30, 0.85, 1.18);
-    // 50M * 0.0004 / 10M * 365 = 73% full-range APR
-    expect(evals[0].fullRangeFeeAprPct).toBeCloseTo(73, 1);
+    // 50M * 0.0004 / 10M * 365 = 73% raw fee yield; Orca active baseline (10x) & dilution normalize full-range base to ~7.29%
+    expect(evals[0].fullRangeFeeAprPct).toBeCloseTo(7.29, 1);
+    expect(evals[0].effectiveRangeFeeAprPct).toBeGreaterThan(evals[0].fullRangeFeeAprPct);
+    expect(evals[0].effectiveRangeFeeAprPct).toBeLessThan(120);
     expect(evals[0].expectedClmmIlHorizonPct).toBeLessThan(0);
+
+    const raydiumEvals = evaluateLpPools(
+      [{ ...pools[0], dex: 'raydium' }],
+      0.6,
+      10_000,
+      30,
+      0.85,
+      1.18
+    );
+    expect(raydiumEvals[0].fullRangeFeeAprPct).toBeCloseTo(72.93, 1);
   });
 });
 
@@ -433,7 +445,7 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
       poolReserveUsd: 1_000_000,
       slippageMultiplier: 2,
     });
-    expect(benchmarks.length).toBe(3);
+    expect(benchmarks.length).toBe(6);
     expect(benchmarks[0].netReturnPct).toBeGreaterThanOrEqual(benchmarks[2].netReturnPct);
   });
 
@@ -1136,7 +1148,7 @@ describe('v2.0 Quant Stress, VaR/CVaR, LP Scenario & Perp Basis Math', () => {
     };
 
     const md = buildExecutiveBriefMarkdown(sample);
-    expect(md).toContain('# TailQuant v9.1 — Executive Quantitative Risk Memo');
+    expect(md).toContain('# TailQuant v10.0 — Executive Quantitative Risk Memo');
     expect(md).not.toContain('-0.00%');
     expect(md).toContain('Data provided by CoinGecko API');
     expect(md).toContain('Proof 1');
