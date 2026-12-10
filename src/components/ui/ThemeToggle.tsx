@@ -61,7 +61,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
       title={attrs.title}
       aria-pressed={attrs.ariaPressed}
       data-testid="theme-toggle"
-      className={`inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium transition lg:min-h-0 sm:gap-1.5 sm:px-2.5 ${
+      className={`inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium lg:min-h-0 sm:gap-1.5 sm:px-2.5 ${
         attrs.ariaPressed
           ? 'border-tq-accent bg-tq-accent-soft text-tq-accent'
           : 'border-tq-border bg-tq-surface text-tq-ink hover:border-tq-accent'

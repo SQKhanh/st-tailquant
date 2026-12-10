@@ -3,6 +3,7 @@
 import React from 'react';
 import { ImpermanentLossChart } from '@/components/charts/ImpermanentLossChart';
 import { TvLpReplayChart } from '@/components/charts/TvLpReplayChart';
+import { computeAdaptiveRatioPrecision } from '@/components/charts/tvTheme';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { MetricCard } from '@/components/ui/MetricCard';
 import { fmtNegPct, fmtPct } from '@/domain/shared/format';
@@ -10,6 +11,7 @@ import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import { LpControlsBar } from './LpControlsBar';
 import { LpPathFrontierPanel } from './LpPathFrontierPanel';
 import { LpPoolsTable } from './LpPoolsTable';
+import { LpRangeInspector } from './LpRangeInspector';
 import { LpShockSimulator } from './LpShockSimulator';
 import { LpWhaleHoldersSection } from './LpWhaleHoldersSection';
 import { useLpState } from './useLpState';
@@ -27,20 +29,13 @@ export function LpPlannerTab({
   onScanHolderWallet?: (address: string) => void;
 }) {
   const s = useLpState(selectedMintOverride, initialPermalink);
+  const bandFmt = computeAdaptiveRatioPrecision(Math.max(0.002, s.upperRatio - s.lowerRatio));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <LpControlsBar
         mint={s.mint}
         setMint={s.setMint}
-        capitalUsd={s.capitalUsd}
-        setCapitalUsd={s.setCapitalUsd}
-        horizonDays={s.horizonDays}
-        setHorizonDays={s.setHorizonDays}
-        lowerPct={s.lowerPct}
-        setLowerPct={s.setLowerPct}
-        upperPct={s.upperPct}
-        setUpperPct={s.setUpperPct}
         loading={s.loading}
         onRefresh={() => void s.fetchLp(undefined, true)}
         onExportBundle={s.exportLpBundle}
@@ -59,11 +54,11 @@ export function LpPlannerTab({
 
       {s.data && (
         <>
-          {/* Asymmetric 8/4 Hero: Live Interactive Path Replay Canvas + CLMM Carry Inspector */}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-            <div className="min-w-0 lg:col-span-8">
-              <div className="rounded-md border border-tq-border bg-tq-surface p-3">
-                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-tq-border pb-2">
+          {/* Chart-First 8/4 Asymmetric Workstation: 720h Candlestick Replay Stage + CLMM Inspector Rail */}
+          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
+            <div className="min-w-0 space-y-2.5 lg:col-span-8">
+              <div className="rounded-md border border-tq-border bg-tq-surface p-2.5 sm:p-3">
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-tq-border pb-1.5">
                   <div>
                     <div className="text-[11px] font-medium text-tq-muted">
                       Live Range Replay &amp; Net Carry Verdict ({s.data.referencePool.name})
@@ -76,8 +71,8 @@ export function LpPlannerTab({
                   </div>
                   <div className="tnum text-xs text-tq-muted">
                     Band{' '}
-                    <span className="font-semibold text-tq-warn">{s.lowerRatio.toFixed(2)}x</span> –{' '}
-                    <span className="font-semibold text-tq-pos">{s.upperRatio.toFixed(2)}x</span>
+                    <span className="font-semibold text-tq-warn">{bandFmt.format(s.lowerRatio)}</span> –{' '}
+                    <span className="font-semibold text-tq-pos">{bandFmt.format(s.upperRatio)}</span>
                   </div>
                 </div>
 
@@ -89,12 +84,26 @@ export function LpPlannerTab({
                   pairLabel={`${s.data.referencePool.name} (${s.horizonDays}d Pair Ratio vs Band)`}
                 />
               </div>
+
+              {s.topCleanEval && (
+                <LpShockSimulator
+                  capitalUsd={s.capitalUsd}
+                  horizonDays={s.horizonDays}
+                  lowerPct={s.lowerPct}
+                  upperPct={s.upperPct}
+                  shockPct={s.shockPct}
+                  setShockPct={s.setShockPct}
+                  fullRangeFeeAprPct={s.topCleanEval.fullRangeFeeAprPct}
+                  effectiveRangeFeeAprPct={s.topCleanEval.effectiveRangeFeeAprPct}
+                />
+              )}
             </div>
 
-            <div className="min-w-0 lg:col-span-4">
-              <div className="grid grid-cols-2 gap-2">
+            <aside className="min-w-0 divide-y divide-tq-border rounded-md border border-tq-border bg-tq-surface lg:col-span-4">
+              <div className="grid grid-cols-2 divide-x divide-y divide-tq-border">
                 <MetricCard
                   compact
+                  flush
                   label="Realized Vol (Ann.)"
                   value={`${s.data.volatility.annualizedVolPct.toFixed(1)}%`}
                   sub={`Daily σ ${s.data.volatility.dailyVolPct.toFixed(2)}% (${s.data.volatility.ohlcvBars}h)`}
@@ -102,6 +111,7 @@ export function LpPlannerTab({
                 />
                 <MetricCard
                   compact
+                  flush
                   label="Range Fee APR"
                   value={s.topCleanEval ? `${s.topCleanEval.effectiveRangeFeeAprPct.toFixed(1)}%` : '—'}
                   sub={
@@ -113,6 +123,7 @@ export function LpPlannerTab({
                 />
                 <MetricCard
                   compact
+                  flush
                   label="1st-Passage Breach"
                   value={s.topCleanEval ? `${s.topCleanEval.firstPassageTouchProbPct.toFixed(0)}% Touch` : '—'}
                   sub={
@@ -129,6 +140,7 @@ export function LpPlannerTab({
                 />
                 <MetricCard
                   compact
+                  flush
                   label="LVR-Adjusted Edge"
                   value={s.topCleanEval ? fmtPct(s.topCleanEval.netClmmEdgeAfterLvrPct) : '—'}
                   sub={
@@ -146,6 +158,7 @@ export function LpPlannerTab({
                 <div className="col-span-2">
                   <MetricCard
                     compact
+                    flush
                     label="Top-10 Whales"
                     value={s.data.whaleHolders ? `${s.data.whaleHolders.top10Pct.toFixed(1)}%` : 'N/A'}
                     sub={s.data.whaleHolders ? `Top 1 wallet: ${s.data.whaleHolders.top1Pct.toFixed(1)}%` : 'CoinGecko /top_holders'}
@@ -153,21 +166,19 @@ export function LpPlannerTab({
                   />
                 </div>
               </div>
-            </div>
-          </div>
 
-          {s.topCleanEval && (
-            <LpShockSimulator
-              capitalUsd={s.capitalUsd}
-              horizonDays={s.horizonDays}
-              lowerPct={s.lowerPct}
-              upperPct={s.upperPct}
-              shockPct={s.shockPct}
-              setShockPct={s.setShockPct}
-              fullRangeFeeAprPct={s.topCleanEval.fullRangeFeeAprPct}
-              effectiveRangeFeeAprPct={s.topCleanEval.effectiveRangeFeeAprPct}
-            />
-          )}
+              <LpRangeInspector
+                capitalUsd={s.capitalUsd}
+                setCapitalUsd={s.setCapitalUsd}
+                horizonDays={s.horizonDays}
+                setHorizonDays={s.setHorizonDays}
+                lowerPct={s.lowerPct}
+                setLowerPct={s.setLowerPct}
+                upperPct={s.upperPct}
+                setUpperPct={s.setUpperPct}
+              />
+            </aside>
+          </div>
 
           <ImpermanentLossChart curve={s.ilCurve} lowerRatio={s.lowerRatio} upperRatio={s.upperRatio} />
           <VolatilityAndCarryPanel volEstimators={s.data.volEstimators} hedgedCarry={s.liveHedgedCarry} />

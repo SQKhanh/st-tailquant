@@ -147,7 +147,7 @@ export function CashCarryScannerPanel({
                   <tr
                     key={r.mint}
                     onClick={() => r.status !== 'UNROUTABLE' && onSelectMint?.(r.mint)}
-                    className={`transition-colors ${
+                    className={`${
                       r.status !== 'UNROUTABLE' ? 'cursor-pointer hover:bg-tq-elevated/50' : ''
                     } ${isSelected ? 'bg-tq-accent-soft' : ''}`}
                   >

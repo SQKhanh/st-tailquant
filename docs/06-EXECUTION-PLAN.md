@@ -125,7 +125,7 @@
 
 ---
 
-## `TailQuant v13.0` — Flagship Workstation Design Overhaul (`Carbon Obsidian + TradingView Canvas + 0/0 Slop`)
+## `TailQuant v13.1` — Chart-First Workstation Compression, Real 720h Candlestick Replay & Round #15 Remediation (`0/0` Slop)
 
 | Pillar | Deliverables | Verification Gate |
 |---|---|---|

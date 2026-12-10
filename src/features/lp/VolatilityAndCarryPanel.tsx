@@ -42,29 +42,29 @@ export function VolatilityAndCarryPanel({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 tnum sm:grid-cols-4">
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="grid grid-cols-2 divide-x divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt tnum sm:grid-cols-4 sm:divide-y-0">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Close-to-Close</div>
               <div className="mt-1 text-sm font-semibold text-tq-ink">
                 {volEstimators.closeToClosePct.toFixed(1)}%
               </div>
               <div className="text-[10px] text-tq-muted">1× baseline</div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Parkinson (1980)</div>
               <div className="mt-1 text-sm font-semibold text-tq-ink">
                 {volEstimators.parkinsonPct.toFixed(1)}%
               </div>
               <div className="text-[10px] text-tq-muted">5.2× eff · H/L</div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Garman-Klass</div>
               <div className="mt-1 text-sm font-semibold text-tq-ink">
                 {volEstimators.garmanKlassPct.toFixed(1)}%
               </div>
               <div className="text-[10px] text-tq-muted">7.4× eff · OHLC</div>
             </div>
-            <div className="rounded border border-tq-accent bg-tq-accent-soft p-2.5">
+            <div className="bg-tq-accent-soft p-2.5">
               <div className="text-[11px] font-semibold text-tq-accent">Yang-Zhang</div>
               <div className="mt-1 text-sm font-bold text-tq-accent">
                 {volEstimators.yangZhangPct.toFixed(1)}%
@@ -101,8 +101,8 @@ export function VolatilityAndCarryPanel({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 tnum sm:grid-cols-4">
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="grid grid-cols-2 divide-x divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt tnum sm:grid-cols-4 sm:divide-y-0">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Break-Even σ*</div>
               <div className="mt-1 text-sm font-bold text-tq-pos">
                 {hedgedCarry.breakEvenVolPct.toFixed(1)}%
@@ -112,7 +112,7 @@ export function VolatilityAndCarryPanel({
               </div>
             </div>
 
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Unhedged Carry</div>
               <div className={`mt-1 text-sm font-semibold ${hedgedCarry.unhedgedCarryAprPct >= 0 ? 'text-tq-pos' : 'text-tq-neg'}`}>
                 {fmtPct(hedgedCarry.unhedgedCarryAprPct)}
@@ -122,7 +122,7 @@ export function VolatilityAndCarryPanel({
               </div>
             </div>
 
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">
                 {hedgedCarry.hasDirectPerp === false ? 'Perp Hedge Status' : '0.5× Short Funding'}
               </div>
@@ -144,7 +144,7 @@ export function VolatilityAndCarryPanel({
               </div>
             </div>
 
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Delta-Hedged APR</div>
               <div className={`mt-1 text-sm font-bold ${hedgedCarry.deltaHedgedCarryAprPct >= 0 ? 'text-tq-pos' : 'text-tq-neg'}`}>
                 {fmtPct(hedgedCarry.deltaHedgedCarryAprPct)}

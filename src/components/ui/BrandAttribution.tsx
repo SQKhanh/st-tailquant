@@ -12,7 +12,7 @@ export function BrandAttribution({ showDisclaimer = true }: { showDisclaimer?: b
           target="_blank"
           rel="noreferrer"
           aria-label="Powered by CoinGecko API"
-          className="inline-flex min-h-[44px] items-center rounded border border-tq-border bg-tq-surface px-2.5 py-1 text-tq-ink transition hover:border-tq-accent lg:min-h-0"
+          className="inline-flex min-h-[44px] items-center rounded border border-tq-border bg-tq-surface px-2.5 py-1 text-tq-ink hover:border-tq-accent lg:min-h-0"
         >
           <Image
             src="/brand/coingecko-api-dark.svg"
@@ -39,7 +39,7 @@ export function BrandAttribution({ showDisclaimer = true }: { showDisclaimer?: b
           target="_blank"
           rel="noreferrer"
           aria-label="GeckoTerminal Solana DEX Data"
-          className="inline-flex min-h-[44px] items-center rounded border border-tq-border bg-tq-surface px-2.5 py-1 text-tq-ink transition hover:border-tq-accent lg:min-h-0"
+          className="inline-flex min-h-[44px] items-center rounded border border-tq-border bg-tq-surface px-2.5 py-1 text-tq-ink hover:border-tq-accent lg:min-h-0"
         >
           <Image
             src="/brand/geckoterminal-dark.svg"

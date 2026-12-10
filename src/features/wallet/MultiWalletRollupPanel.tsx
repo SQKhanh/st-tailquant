@@ -97,7 +97,7 @@ export function MultiWalletRollupPanel({
             type="button"
             onClick={() => void runRollup()}
             disabled={loading}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded bg-tq-accent px-3 py-1 text-xs font-semibold text-black hover:opacity-90 disabled:opacity-50 lg:min-h-0"
+            className="tq-btn-primary inline-flex min-h-[44px] items-center gap-1 rounded px-3 py-1 text-xs font-semibold lg:min-h-0"
           >
             <Plus className="h-3.5 w-3.5" />
             {loading ? 'Consolidating...' : 'Consolidate 1–3 Wallets'}
@@ -141,15 +141,15 @@ export function MultiWalletRollupPanel({
 
       {rollup && (
         <div className="mt-3.5 space-y-3.5">
-          <div className="grid grid-cols-2 gap-2 tnum md:grid-cols-5">
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="grid grid-cols-2 divide-x divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt tnum md:grid-cols-5 md:divide-y-0">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Consolidated NAV</div>
               <div className="mt-0.5 text-sm font-semibold text-tq-ink">
                 {fmtUsd(rollup.consolidatedReport.totalValueUsd)}
               </div>
               <div className="text-[10px] text-tq-muted">{rollup.walletCount} wallets merged</div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Consolidated Exit</div>
               <div className="mt-0.5 text-sm font-semibold text-tq-pos">
                 {fmtUsd(rollup.consolidatedReport.trueExitValueUsd)}
@@ -158,7 +158,7 @@ export function MultiWalletRollupPanel({
                 Haircut {fmtNegUsd(rollup.consolidatedReport.estimatedExitHaircutUsd)}
               </div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Merged-Mint HHI</div>
               <div className="mt-0.5 text-sm font-semibold text-tq-info">
                 {Math.round(rollup.consolidatedReport.hhiIndex).toLocaleString()}
@@ -168,14 +168,14 @@ export function MultiWalletRollupPanel({
                 {Math.round(rollup.hhiConsolidationDelta)})
               </div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Combined Beta</div>
               <div className="mt-0.5 text-sm font-semibold text-tq-ink">
                 {rollup.consolidatedReport.portfolioBetaVsSol.toFixed(2)}x
               </div>
               <div className="text-[10px] text-tq-muted">SOL-benchmarked 30d OLS</div>
             </div>
-            <div className="col-span-2 rounded border border-tq-border bg-tq-surface-alt p-2.5 md:col-span-1">
+            <div className="col-span-2 p-2.5 md:col-span-1">
               <div className="text-[11px] font-medium text-tq-muted">Severe Tail Stress</div>
               <div className="mt-0.5 text-sm font-semibold text-tq-neg">
                 {rollup.stressScenarios[2]

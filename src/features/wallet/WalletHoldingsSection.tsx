@@ -43,26 +43,26 @@ export function WalletHoldingsSection({
             </span>
           </div>
 
-          <div className="mb-2.5 grid grid-cols-2 gap-2 md:grid-cols-4 tnum">
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="mb-2.5 grid grid-cols-2 divide-x divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt md:grid-cols-4 md:divide-y-0 tnum">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Realized PnL</div>
               <div className={`mt-0.5 text-base font-semibold ${historicalPnl.totalRealizedPnlUsd >= 0 ? 'text-tq-pos' : 'text-tq-neg'}`}>
                 {fmtUsd(historicalPnl.totalRealizedPnlUsd)}
               </div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Unrealized PnL</div>
               <div className={`mt-0.5 text-base font-semibold ${historicalPnl.totalUnrealizedPnlUsd >= 0 ? 'text-tq-pos' : 'text-tq-neg'}`}>
                 {fmtUsd(historicalPnl.totalUnrealizedPnlUsd)}
               </div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Lifetime Tokens Traded</div>
               <div className="mt-0.5 text-base font-semibold text-tq-info">
                 {historicalPnl.totalTokensTraded.toLocaleString()}
               </div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Est. Exit Haircut</div>
               <div className="mt-0.5 text-base font-semibold text-tq-warn">
                 {fmtNegUsd(report.estimatedExitHaircutUsd)}

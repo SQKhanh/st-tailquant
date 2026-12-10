@@ -41,7 +41,7 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
     .join(' ');
 
   return (
-    <div className="min-w-0 rounded border border-tq-border bg-tq-surface-alt p-2.5">
+    <div className="min-w-0 p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="font-semibold text-tq-ink">
           Almgren-Chriss Execution Frontier: Expected Impact vs 90% Price Drift Cone

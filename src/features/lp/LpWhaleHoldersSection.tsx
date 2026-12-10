@@ -26,7 +26,7 @@ export function LpWhaleHoldersSection({
             key={h.address}
             type="button"
             onClick={() => onScanHolderWallet?.(h.address)}
-            className="min-h-[44px] rounded border border-tq-border bg-tq-surface-alt p-2.5 text-left transition hover:border-tq-accent lg:min-h-0"
+            className="min-h-[44px] rounded border border-tq-border bg-tq-surface-alt p-2.5 text-left hover:border-tq-accent lg:min-h-0"
           >
             <div className="flex items-center justify-between text-[10px] text-tq-muted">
               <span>#{h.rank} {h.label || 'Whale'}</span>

@@ -192,6 +192,17 @@ export function TailQuantTerminal() {
           onStartTour={() => jumpToTourStep(0)}
         />
 
+        <MarketPulseRibbon
+          activeTab={activeTab}
+          health={health}
+          lastSyncedAtMs={lastSyncedAtMs}
+          autoRefreshEnabled={autoRefreshEnabled}
+          onToggleAutoRefresh={() => setAutoRefreshEnabled((v) => !v)}
+          onRefreshActiveDesk={() => dispatchDeskCommand(activeTab, 'refresh')}
+          onOpenShortcuts={() => setShortcutHelpOpen(true)}
+          onQuickJumpAsset={(mint, pool) => routeToExecution(mint, { pool, direction: 'buy' })}
+        />
+
         {tourStepIdx !== null && (
           <GuidedWalkthroughBanner
             stepIdx={tourStepIdx}
@@ -200,17 +211,7 @@ export function TailQuantTerminal() {
           />
         )}
 
-        <main className="mx-auto w-full min-w-0 max-w-[1440px] overflow-x-clip px-2.5 py-3 sm:px-4 sm:py-4">
-          <MarketPulseRibbon
-            activeTab={activeTab}
-            health={health}
-            lastSyncedAtMs={lastSyncedAtMs}
-            autoRefreshEnabled={autoRefreshEnabled}
-            onToggleAutoRefresh={() => setAutoRefreshEnabled((v) => !v)}
-            onRefreshActiveDesk={() => dispatchDeskCommand(activeTab, 'refresh')}
-            onOpenShortcuts={() => setShortcutHelpOpen(true)}
-            onQuickJumpAsset={(mint, pool) => routeToExecution(mint, { pool, direction: 'buy' })}
-          />
+        <main className="mx-auto w-full min-w-0 max-w-[1440px] overflow-x-clip px-2.5 py-2.5 sm:px-4 sm:py-3">
 
           <div className={activeTab === 'backtester' ? 'min-w-0' : 'hidden'}>
             <BacktesterTab
@@ -275,7 +276,7 @@ export function TailQuantTerminal() {
         <footer className="border-t border-tq-border bg-tq-surface-alt py-3.5 text-xs text-tq-muted">
           <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="tnum text-[11px] font-medium text-tq-ink">
-              TailQuant v13.0 — Institutional Solana DEX Quant &amp; Risk Workstation
+              TailQuant v13.1 — Institutional Solana DEX Quant &amp; Risk Workstation
             </span>
             <BrandAttribution />
           </div>

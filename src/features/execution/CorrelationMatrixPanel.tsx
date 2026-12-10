@@ -93,7 +93,7 @@ export function CorrelationMatrixPanel() {
               key={d}
               type="button"
               onClick={() => handleDaysChange(d)}
-              className={`min-h-[44px] min-w-[44px] rounded border px-2.5 py-1 transition lg:min-h-0 lg:min-w-0 sm:px-2 ${
+              className={`min-h-[44px] min-w-[44px] rounded border px-2.5 py-1 lg:min-h-0 lg:min-w-0 sm:px-2 ${
                 days === d
                   ? 'border-tq-accent bg-tq-accent-soft font-semibold text-tq-accent'
                   : 'border-tq-border bg-tq-surface-alt text-tq-muted hover:text-tq-ink'
@@ -105,7 +105,7 @@ export function CorrelationMatrixPanel() {
           <button
             type="button"
             onClick={() => setMetric(metric === 'pearson' ? 'spearman' : 'pearson')}
-            className="min-h-[44px] rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 font-medium text-tq-info transition hover:border-tq-accent lg:min-h-0"
+            className="min-h-[44px] rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 font-medium text-tq-info hover:border-tq-accent lg:min-h-0"
           >
             {metric === 'pearson' ? 'Pearson (ρ)' : 'Spearman Rank'}
           </button>

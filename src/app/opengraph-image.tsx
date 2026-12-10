@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 
-export const alt = 'TailQuant v13.0 — Institutional Solana DEX Quant & Risk Workstation';
+export const alt = 'TailQuant v13.1 — Institutional Solana DEX Quant & Risk Workstation';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -56,7 +56,7 @@ export default function OpenGraphImage() {
                     borderRadius: '6px',
                   }}
                 >
-                  v13.0 INSTITUTIONAL
+                  v13.1 INSTITUTIONAL
                 </span>
               </div>
               <span style={{ fontSize: '15px', color: '#94a3b8' }}>

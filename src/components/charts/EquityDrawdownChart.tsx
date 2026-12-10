@@ -13,7 +13,13 @@ import {
 } from 'lightweight-charts';
 import { RotateCcw } from 'lucide-react';
 import { fmtUsd } from '@/domain/shared/format';
-import { buildTvChartOptions, parseLabelToUtcSec, useChartThemePalette } from './tvTheme';
+import {
+  buildTvChartOptions,
+  fitChartWithPadding,
+  observeChartResizeFit,
+  parseLabelToUtcSec,
+  useChartThemePalette,
+} from './tvTheme';
 
 export interface EquitySeriesPoint {
   label: string;
@@ -66,7 +72,7 @@ export function EquityDrawdownChart({
 
     const chart = createChart(
       container,
-      buildTvChartOptions(palette, 286, {
+      buildTvChartOptions(palette, 304, {
         rightPriceScale: {
           borderColor: palette.border,
           scaleMargins: { top: 0.08, bottom: 0.28 },
@@ -127,7 +133,8 @@ export function EquityDrawdownChart({
     });
     ddSeries.setData(normalized.map((d) => ({ time: d.time, value: -Math.max(0, d.drawdownPct) })));
 
-    chart.timeScale().fitContent();
+    fitChartWithPadding(chart, normalized.length);
+    const disconnectFit = observeChartResizeFit(container, chart, normalized.length);
 
     const byTime = new Map<number, NormalizedRow>();
     normalized.forEach((row) => byTime.set(row.time, row));
@@ -148,6 +155,7 @@ export function EquityDrawdownChart({
     ddRef.current = ddSeries;
 
     return () => {
+      disconnectFit();
       chartRef.current = null;
       netRef.current = null;
       grossRef.current = null;
@@ -160,7 +168,7 @@ export function EquityDrawdownChart({
   }, [normalized, hasSurvivor]);
 
   useEffect(() => {
-    chartRef.current?.applyOptions(buildTvChartOptions(palette, 286));
+    chartRef.current?.applyOptions(buildTvChartOptions(palette, 304));
     netRef.current?.applyOptions({
       lineColor: palette.pos,
       topColor: palette.posAreaTop,
@@ -184,8 +192,8 @@ export function EquityDrawdownChart({
   const active = hoverPoint ?? normalized[normalized.length - 1];
 
   return (
-    <div className="min-w-0 rounded border border-tq-border bg-tq-surface-alt p-2.5">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+    <div className="min-w-0">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5 font-medium text-tq-pos">
             <span className="h-0.5 w-3.5 bg-[var(--tq-pos)]" />
@@ -220,9 +228,9 @@ export function EquityDrawdownChart({
           </span>
           <button
             type="button"
-            onClick={() => chartRef.current?.timeScale().fitContent()}
+            onClick={() => fitChartWithPadding(chartRef.current, normalized.length)}
             aria-label="Fit equity chart view"
-            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2 py-0.5 text-[10px] font-medium text-tq-muted hover:border-tq-accent hover:text-tq-ink lg:min-h-0"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 text-[10px] font-medium text-tq-muted hover:border-tq-accent hover:text-tq-ink lg:min-h-0"
           >
             <RotateCcw className="h-3 w-3" />
             Fit
@@ -230,7 +238,11 @@ export function EquityDrawdownChart({
         </div>
       </div>
 
-      <div ref={containerRef} className="h-[286px] w-full" aria-label="Interactive Equity & Drawdown Canvas" />
+      <div
+        ref={containerRef}
+        className="h-[304px] w-full rounded border border-tq-border"
+        aria-label="Interactive Equity & Drawdown Canvas"
+      />
     </div>
   );
 }

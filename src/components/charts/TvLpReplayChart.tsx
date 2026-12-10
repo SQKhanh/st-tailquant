@@ -2,9 +2,11 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AreaSeries,
+  CandlestickSeries,
   LineStyle,
   createChart,
+  type AutoscaleInfo,
+  type CandlestickData,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
@@ -13,7 +15,23 @@ import {
 import { RotateCcw } from 'lucide-react';
 import { sortAndCleanOhlcv } from '@/domain/shared/ohlcv';
 import type { OhlcvBar } from '@/domain/shared/types';
-import { buildTvChartOptions, normalizeUnixSec, useChartThemePalette } from './tvTheme';
+import {
+  buildTvChartOptions,
+  computeAdaptiveRatioPrecision,
+  fitChartWithPadding,
+  observeChartResizeFit,
+  normalizeUnixSec,
+  useChartThemePalette,
+} from './tvTheme';
+
+interface NormalizedCandle {
+  time: UTCTimestamp;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  iso: string;
+}
 
 export function TvLpReplayChart({
   bars,
@@ -30,68 +48,142 @@ export function TvLpReplayChart({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const seriesRef = useRef<ISeriesApi<'Area'> | null>(null);
+  const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const lowerLineRef = useRef<IPriceLine | null>(null);
   const upperLineRef = useRef<IPriceLine | null>(null);
+  const boundsRef = useRef({ lowerRatio: 0.8, upperRatio: 1.25 });
   const palette = useChartThemePalette();
   const [hoverPoint, setHoverPoint] = useState<{ ratio: number; time: string } | null>(null);
 
   const lowerRatio = Math.max(0.05, 1 + lowerPct / 100);
-  const upperRatio = Math.max(lowerRatio + 0.01, 1 + upperPct / 100);
+  const upperRatio = Math.max(lowerRatio + 0.005, 1 + upperPct / 100);
 
-  const pathStats = useMemo(() => {
+  const basePath = useMemo(() => {
     const cleaned = sortAndCleanOhlcv(bars ?? []);
     const sliced = horizonDays <= 7 && cleaned.length > 168 ? cleaned.slice(-168) : cleaned;
     if (sliced.length < 2 || !(sliced[0].close > 0)) {
-      return { points: [] as Array<{ time: UTCTimestamp; value: number; iso: string }>, inRangePct: 0 };
+      return { candles: [] as NormalizedCandle[], minData: 1, maxData: 1 };
     }
     const baseClose = sliced[0].close;
     let prev = -1;
-    let inCount = 0;
-    const points: Array<{ time: UTCTimestamp; value: number; iso: string }> = [];
+    let minData = Infinity;
+    let maxData = -Infinity;
+    const candles: NormalizedCandle[] = [];
+
     for (const b of sliced) {
       const t = normalizeUnixSec(b.timestamp, prev);
       prev = t;
-      const ratio = b.close / baseClose;
-      if (ratio >= lowerRatio && ratio <= upperRatio) inCount += 1;
-      points.push({
+      const o = (b.open > 0 ? b.open : b.close) / baseClose;
+      const c = b.close / baseClose;
+      const rawH = (b.high > 0 ? b.high : b.close) / baseClose;
+      const rawL = (b.low > 0 ? b.low : b.close) / baseClose;
+      const hi = Math.max(o, c, rawH, rawL);
+      const lo = Math.min(o, c, rawH, rawL);
+      if (lo < minData) minData = lo;
+      if (hi > maxData) maxData = hi;
+      candles.push({
         time: t,
-        value: ratio,
+        open: o,
+        high: hi,
+        low: lo,
+        close: c,
         iso: new Date((t as number) * 1000).toISOString(),
       });
     }
+    return { candles, minData, maxData };
+  }, [bars, horizonDays]);
+
+  const activeSpan = useMemo(() => {
+    if (basePath.candles.length < 2) return 0.2;
+    const lo = Math.min(basePath.minData, lowerRatio);
+    const hi = Math.max(basePath.maxData, upperRatio);
+    return Math.max(1e-4, hi - lo);
+  }, [basePath, lowerRatio, upperRatio]);
+
+  const precision = useMemo(() => computeAdaptiveRatioPrecision(activeSpan), [activeSpan]);
+
+  const styledCandles = useMemo(() => {
+    let inCount = 0;
+    const data: CandlestickData<UTCTimestamp>[] = [];
+    for (const c of basePath.candles) {
+      const inBand = c.close >= lowerRatio && c.close <= upperRatio;
+      if (inBand) inCount += 1;
+      const bodyColor = !inBand
+        ? palette.oorBody
+        : c.close >= c.open
+          ? palette.pos
+          : palette.neg;
+      const wickColor = !inBand ? palette.muted : bodyColor;
+      data.push({
+        time: c.time,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        color: bodyColor,
+        borderColor: inBand ? bodyColor : palette.muted,
+        wickColor,
+      });
+    }
     return {
-      points,
-      inRangePct: points.length > 0 ? (inCount / points.length) * 100 : 0,
+      data,
+      inRangePct: basePath.candles.length > 0 ? (inCount / basePath.candles.length) * 100 : 0,
     };
-  }, [bars, horizonDays, lowerRatio, upperRatio]);
+  }, [basePath.candles, lowerRatio, upperRatio, palette]);
+
+  useEffect(() => {
+    boundsRef.current = { lowerRatio, upperRatio };
+  }, [lowerRatio, upperRatio]);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || pathStats.points.length < 2) return;
+    if (!container || basePath.candles.length < 2) return;
+    boundsRef.current = { lowerRatio, upperRatio };
 
     const chart = createChart(
       container,
-      buildTvChartOptions(palette, 232, {
+      buildTvChartOptions(palette, 304, {
         rightPriceScale: {
           borderColor: palette.border,
-          scaleMargins: { top: 0.14, bottom: 0.12 },
+          scaleMargins: { top: 0.14, bottom: 0.1 },
         },
         localization: {
-          priceFormatter: (v: number) => `${v.toFixed(2)}x`,
+          priceFormatter: precision.format,
         },
       })
     );
 
-    const series = chart.addSeries(AreaSeries, {
-      lineColor: palette.info,
-      topColor: palette.infoAreaTop,
-      bottomColor: palette.infoAreaBottom,
-      lineWidth: 2,
-      priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(2)}x`, minMove: 0.001 },
+    const series = chart.addSeries(CandlestickSeries, {
+      upColor: palette.pos,
+      downColor: palette.neg,
+      wickUpColor: palette.pos,
+      wickDownColor: palette.neg,
+      borderVisible: true,
+      priceFormat: {
+        type: 'custom',
+        formatter: precision.format,
+        minMove: precision.minMove,
+      },
+      autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+        const res = original();
+        const { lowerRatio: lo, upperRatio: hi } = boundsRef.current;
+        if (!res || !res.priceRange) {
+          return {
+            priceRange: { minValue: lo * 0.98, maxValue: hi * 1.02 },
+            margins: { above: 16, below: 12 },
+          };
+        }
+        return {
+          priceRange: {
+            minValue: Math.min(res.priceRange.minValue, lo),
+            maxValue: Math.max(res.priceRange.maxValue, hi),
+          },
+          margins: { above: 18, below: 14 },
+        };
+      },
     });
 
-    series.setData(pathStats.points.map((p) => ({ time: p.time, value: p.value })));
+    series.setData(styledCandles.data);
 
     series.createPriceLine({
       price: 1.0,
@@ -99,7 +191,7 @@ export function TvLpReplayChart({
       lineWidth: 1,
       lineStyle: LineStyle.Dotted,
       axisLabelVisible: false,
-      title: 'Entry 1.00x',
+      title: 'Entry',
     });
 
     upperLineRef.current = series.createPriceLine({
@@ -108,7 +200,7 @@ export function TvLpReplayChart({
       lineWidth: 2,
       lineStyle: LineStyle.Dashed,
       axisLabelVisible: true,
-      title: `Upper +${upperPct}%`,
+      title: `Upper ${upperPct >= 0 ? `+${upperPct}%` : `${upperPct}%`}`,
     });
 
     lowerLineRef.current = series.createPriceLine({
@@ -117,13 +209,14 @@ export function TvLpReplayChart({
       lineWidth: 2,
       lineStyle: LineStyle.Dashed,
       axisLabelVisible: true,
-      title: `Lower ${lowerPct}%`,
+      title: `Lower ${lowerPct >= 0 ? `+${lowerPct}%` : `${lowerPct}%`}`,
     });
 
-    chart.timeScale().fitContent();
+    fitChartWithPadding(chart, basePath.candles.length);
+    const disconnectFit = observeChartResizeFit(container, chart, basePath.candles.length);
 
     const byTime = new Map<number, { value: number; iso: string }>();
-    pathStats.points.forEach((p) => byTime.set(p.time, { value: p.value, iso: p.iso }));
+    basePath.candles.forEach((p) => byTime.set(p.time, { value: p.close, iso: p.iso }));
 
     chart.subscribeCrosshairMove((param) => {
       if (!param.time || typeof param.time !== 'number') {
@@ -138,68 +231,84 @@ export function TvLpReplayChart({
     seriesRef.current = series;
 
     return () => {
+      disconnectFit();
       chartRef.current = null;
       seriesRef.current = null;
       upperLineRef.current = null;
       lowerLineRef.current = null;
       chart.remove();
     };
-    // Theme palette updates handled via chart.applyOptions below so range drag stays instantaneous
+    // Live range bounds, OOR candle styling, and theme tokens update dynamically via applyOptions below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathStats.points]);
+  }, [basePath]);
 
   useEffect(() => {
-    chartRef.current?.applyOptions(buildTvChartOptions(palette, 232));
-    seriesRef.current?.applyOptions({
-      lineColor: palette.info,
-      topColor: palette.infoAreaTop,
-      bottomColor: palette.infoAreaBottom,
+    const chart = chartRef.current;
+    const series = seriesRef.current;
+    if (!chart || !series || styledCandles.data.length < 2) return;
+
+    boundsRef.current = { lowerRatio, upperRatio };
+    chart.applyOptions(
+      buildTvChartOptions(palette, 304, {
+        localization: { priceFormatter: precision.format },
+      })
+    );
+    series.setData(styledCandles.data);
+    series.applyOptions({
+      upColor: palette.pos,
+      downColor: palette.neg,
+      wickUpColor: palette.pos,
+      wickDownColor: palette.neg,
+      priceFormat: {
+        type: 'custom',
+        formatter: precision.format,
+        minMove: precision.minMove,
+      },
     });
-    upperLineRef.current?.applyOptions({ color: palette.pos });
-    lowerLineRef.current?.applyOptions({ color: palette.warn });
-  }, [palette]);
-
-  useEffect(() => {
     upperLineRef.current?.applyOptions({
       price: upperRatio,
+      color: palette.pos,
       title: `Upper ${upperPct >= 0 ? `+${upperPct}%` : `${upperPct}%`}`,
     });
     lowerLineRef.current?.applyOptions({
       price: lowerRatio,
+      color: palette.warn,
       title: `Lower ${lowerPct >= 0 ? `+${lowerPct}%` : `${lowerPct}%`}`,
     });
-  }, [lowerPct, upperPct, lowerRatio, upperRatio]);
+    chart.priceScale('right').applyOptions({ autoScale: true });
+  }, [palette, styledCandles.data, lowerPct, upperPct, lowerRatio, upperRatio, precision]);
 
-  if (pathStats.points.length < 2) return null;
+  if (basePath.candles.length < 2) return null;
 
-  const latest = pathStats.points[pathStats.points.length - 1];
-  const displayRatio = hoverPoint ? hoverPoint.ratio : latest.value;
+  const latest = basePath.candles[basePath.candles.length - 1];
+  const displayRatio = hoverPoint ? hoverPoint.ratio : latest.close;
   const displayTime = hoverPoint ? hoverPoint.time : latest.iso.slice(0, 16).replace('T', ' ');
   const isInRange = displayRatio >= lowerRatio && displayRatio <= upperRatio;
 
   return (
-    <div className="min-w-0 rounded border border-tq-border bg-tq-surface-alt p-2.5">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+    <div className="min-w-0">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="font-semibold text-tq-ink">{pairLabel}</span>
-          <span className="tnum text-tq-pos">Upper {upperRatio.toFixed(2)}x</span>
-          <span className="tnum text-tq-warn">Lower {lowerRatio.toFixed(2)}x</span>
+          <span className="tnum text-tq-pos">Upper {precision.format(upperRatio)}</span>
+          <span className="tnum text-tq-warn">Lower {precision.format(lowerRatio)}</span>
+          <span className="hidden text-tq-muted sm:inline">Dimmed candles = OOR (0% Fees)</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 tnum">
           <span className="text-tq-muted">{displayTime}</span>
-          <span className="font-semibold text-tq-ink">{displayRatio.toFixed(3)}x</span>
+          <span className="font-semibold text-tq-ink">{precision.format(displayRatio)}</span>
           <span className={`font-semibold ${isInRange ? 'text-tq-pos' : 'text-tq-neg'}`}>
             {isInRange ? 'In Range' : 'Out of Range'}
           </span>
           <span className="text-tq-muted">
-            Path In-Band: <strong className="text-tq-ink">{pathStats.inRangePct.toFixed(1)}%</strong>
+            Path In-Band: <strong className="text-tq-ink">{styledCandles.inRangePct.toFixed(1)}%</strong>
           </span>
           <button
             type="button"
-            onClick={() => chartRef.current?.timeScale().fitContent()}
+            onClick={() => fitChartWithPadding(chartRef.current, basePath.candles.length)}
             aria-label="Reset LP path zoom"
-            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2 py-0.5 text-[10px] font-medium text-tq-muted hover:border-tq-accent hover:text-tq-ink lg:min-h-0"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 text-[10px] font-medium text-tq-muted hover:border-tq-accent hover:text-tq-ink lg:min-h-0"
           >
             <RotateCcw className="h-3 w-3" />
             Fit
@@ -207,7 +316,11 @@ export function TvLpReplayChart({
         </div>
       </div>
 
-      <div ref={containerRef} className="h-[232px] w-full" aria-label="Interactive Historical LP Path Canvas" />
+      <div
+        ref={containerRef}
+        className="h-[304px] w-full rounded border border-tq-border"
+        aria-label="Interactive Historical LP Path Canvas"
+      />
     </div>
   );
 }

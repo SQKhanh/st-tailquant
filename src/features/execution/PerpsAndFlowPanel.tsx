@@ -46,8 +46,8 @@ export function PerpsAndFlowPanel({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4 tnum">
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="grid grid-cols-2 divide-x divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt md:grid-cols-4 md:divide-y-0 tnum">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">OI-Weighted Funding (8h)</div>
               <div className="mt-0.5 text-base font-semibold text-tq-warn">
                 {fmtPct(derivatives.oiWeightedFundingPct)}
@@ -56,14 +56,14 @@ export function PerpsAndFlowPanel({
                 Ann. {fmtPct(derivatives.annualizedFundingPct)}
               </div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Global Open Interest</div>
               <div className="mt-0.5 text-base font-semibold text-tq-info">
                 {fmtUsd(derivatives.totalOpenInterestUsd, true)}
               </div>
               <div className="text-[10px] text-tq-muted">24h Vol {fmtUsd(derivatives.totalVolume24hUsd, true)}</div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Perp vs DEX Basis</div>
               <div className="mt-0.5 text-base font-semibold text-tq-ink">
                 {derivatives.avgDexBasisBps >= 0 ? '+' : ''}
@@ -71,7 +71,7 @@ export function PerpsAndFlowPanel({
               </div>
               <div className="text-[10px] text-tq-muted">Ref {fmtPrice(derivatives.solanaDexSpotUsd)}</div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Top Perp Venue</div>
               <div className="mt-0.5 truncate text-sm font-semibold text-tq-ink">
                 {derivatives.tickers[0]?.market || 'N/A'}
@@ -93,15 +93,15 @@ export function PerpsAndFlowPanel({
           </span>
         </div>
 
-        <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-5 tnum">
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+        <div className="mb-3 grid grid-cols-2 divide-x divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt md:grid-cols-5 md:divide-y-0 tnum">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Order Flow Imbalance</div>
             <div className={`mt-0.5 text-base font-semibold ${tradeFlow.orderFlowImbalance >= 0 ? 'text-tq-pos' : 'text-tq-neg'}`}>
               {fmtPct(tradeFlow.orderFlowImbalance * 100)}
             </div>
             <div className="text-[10px] text-tq-muted">Buy {fmtUsd(tradeFlow.buyVolumeUsd, true)}</div>
           </div>
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="flex items-center justify-between text-[11px] font-medium text-tq-muted">
               <span>VWAP Spread</span>
               <QuantTooltip label="Buy vs Sell VWAP Spread" summary="Volume-weighted buyer vs seller fill divergence." />
@@ -109,17 +109,17 @@ export function PerpsAndFlowPanel({
             <div className="mt-0.5 text-base font-semibold text-tq-warn">{tradeFlow.vwapSpreadBps.toFixed(1)} bps</div>
             <div className="text-[10px] text-tq-muted">Buy vs Sell VWAP</div>
           </div>
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Median / P95 Print</div>
             <div className="mt-0.5 text-base font-semibold text-tq-ink">{fmtUsd(tradeFlow.medianTradeUsd, true)}</div>
             <div className="text-[10px] text-tq-muted">P95 {fmtUsd(tradeFlow.p95TradeUsd, true)}</div>
           </div>
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Whale Flow (&gt;$5K)</div>
             <div className="mt-0.5 text-base font-semibold text-tq-info">{tradeFlow.whaleSharePct.toFixed(1)}%</div>
             <div className="text-[10px] text-tq-muted">Share of sampled vol</div>
           </div>
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="col-span-2 p-2.5 md:col-span-1">
             <div className="text-[11px] font-medium text-tq-muted">Anomalous Prints</div>
             <div className={`mt-0.5 text-base font-semibold ${tradeFlow.anomalousCount > 0 ? 'text-tq-neg' : 'text-tq-pos'}`}>
               {tradeFlow.anomalousCount}

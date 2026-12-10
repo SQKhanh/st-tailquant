@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useSyncExternalStore } from 'react';
-import { ColorType, type ChartOptions, type DeepPartial, type UTCTimestamp } from 'lightweight-charts';
+import { ColorType, type ChartOptions, type DeepPartial, type IChartApi, type UTCTimestamp } from 'lightweight-charts';
 import type { ThemeMode } from '@/domain/shared/theme';
 
 export interface TvChartPalette {
@@ -18,6 +18,7 @@ export interface TvChartPalette {
   posAreaBottom: string;
   neg: string;
   negFill: string;
+  oorBody: string;
   warn: string;
   info: string;
   infoAreaTop: string;
@@ -38,6 +39,7 @@ const DARK_PALETTE: TvChartPalette = {
   posAreaBottom: 'rgba(16, 224, 168, 0.01)',
   neg: '#f43f5e',
   negFill: 'rgba(244, 63, 94, 0.45)',
+  oorBody: 'rgba(139, 148, 158, 0.28)',
   warn: '#eab308',
   info: '#38bdf8',
   infoAreaTop: 'rgba(56, 189, 248, 0.18)',
@@ -58,6 +60,7 @@ const LIGHT_PALETTE: TvChartPalette = {
   posAreaBottom: 'rgba(4, 120, 87, 0.01)',
   neg: '#be123c',
   negFill: 'rgba(190, 18, 60, 0.35)',
+  oorBody: 'rgba(107, 114, 128, 0.28)',
   warn: '#a16207',
   info: '#0369a1',
   infoAreaTop: 'rgba(3, 105, 161, 0.14)',
@@ -92,6 +95,48 @@ export function useChartThemePalette(): TvChartPalette {
   return useMemo(() => (mode === 'light' ? LIGHT_PALETTE : DARK_PALETTE), [mode]);
 }
 
+export function computeAdaptiveRatioPrecision(span: number): {
+  decimals: number;
+  minMove: number;
+  format: (v: number) => string;
+} {
+  if (span < 0.025) {
+    return { decimals: 4, minMove: 0.0001, format: (v: number) => `${v.toFixed(4)}x` };
+  }
+  if (span < 0.12) {
+    return { decimals: 3, minMove: 0.0005, format: (v: number) => `${v.toFixed(3)}x` };
+  }
+  return { decimals: 2, minMove: 0.001, format: (v: number) => `${v.toFixed(2)}x` };
+}
+
+export function fitChartWithPadding(chart: IChartApi | null, pointCount: number): void {
+  if (!chart || pointCount < 2) return;
+  const leftPad = Math.max(1.2, pointCount * 0.025);
+  const rightPad = Math.max(0.8, pointCount * 0.015);
+  chart.timeScale().setVisibleLogicalRange({
+    from: -leftPad,
+    to: pointCount - 1 + rightPad,
+  });
+}
+
+export function observeChartResizeFit(
+  container: HTMLElement | null,
+  chart: IChartApi,
+  pointCount: number
+): () => void {
+  if (!container || typeof ResizeObserver === 'undefined') return () => undefined;
+  let lastW = container.clientWidth;
+  const ro = new ResizeObserver((entries) => {
+    const w = Math.round(entries[0]?.contentRect?.width ?? container.clientWidth);
+    if (w > 100 && Math.abs(w - lastW) >= 16) {
+      lastW = w;
+      requestAnimationFrame(() => fitChartWithPadding(chart, pointCount));
+    }
+  });
+  ro.observe(container);
+  return () => ro.disconnect();
+}
+
 export function buildTvChartOptions(
   palette: TvChartPalette,
   height: number,
@@ -118,6 +163,8 @@ export function buildTvChartOptions(
       borderColor: palette.border,
       timeVisible: true,
       secondsVisible: false,
+      fixRightEdge: false,
+      minBarSpacing: 0.2,
     },
     crosshair: {
       vertLine: { color: palette.border, labelBackgroundColor: palette.surface },

@@ -144,14 +144,12 @@ export function ValidationStabilityPanel({
               {sensitivity.gridAxisLabel} · Median OOS: {fmtPct(sensitivity.medianOosReturnPct)}
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-12 tnum">
+            <div className="grid grid-cols-1 divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt sm:grid-cols-12 sm:divide-x sm:divide-y tnum">
               {sensitivity.cells.map((cell) => (
                 <div
                   key={cell.label}
-                  className={`rounded border p-2 sm:col-span-4 ${
-                    cell.isChampion
-                      ? 'border-tq-accent bg-tq-accent-soft'
-                      : 'border-tq-border bg-tq-surface-alt'
+                  className={`p-2 sm:col-span-4 ${
+                    cell.isChampion ? 'bg-tq-accent-soft' : ''
                   }`}
                 >
                   <div className="flex items-center justify-between text-[10px]">

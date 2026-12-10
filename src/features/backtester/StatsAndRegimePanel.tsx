@@ -51,8 +51,8 @@ export function StatsAndRegimePanel({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 tnum sm:grid-cols-4">
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+        <div className="grid grid-cols-2 divide-x divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt tnum sm:grid-cols-4 sm:divide-y-0">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Deflated Sharpe (DSR)</div>
             <div
               className={`mt-1 text-sm font-bold ${
@@ -74,7 +74,7 @@ export function StatsAndRegimePanel({
             </div>
           </div>
 
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Sample / MinBTL</div>
             <div
               className={`mt-1 text-sm font-bold ${
@@ -96,7 +96,7 @@ export function StatsAndRegimePanel({
             </div>
           </div>
 
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">CF 95% mVaR (Gauss)</div>
             <div className="mt-1 text-sm font-bold text-tq-neg">
               {statistics.cfModifiedVar95Pct.toFixed(2)}%
@@ -106,7 +106,7 @@ export function StatsAndRegimePanel({
             </div>
           </div>
 
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Bootstrap 99% ES CI</div>
             <div className="mt-1 text-xs font-bold text-tq-warn">
               [{statistics.bootstrapCvar99Ci.low.toFixed(2)}%, {statistics.bootstrapCvar99Ci.high.toFixed(2)}%]

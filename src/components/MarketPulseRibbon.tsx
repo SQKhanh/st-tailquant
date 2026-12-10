@@ -8,7 +8,7 @@ import { PRESET_TOKENS } from '@/domain/shared/presets';
 
 const DESK_NAMES: Record<DeskTabId, string> = {
   backtester: 'Desk 1 · Cohort Backtester',
-  lp: 'Desk 2 · CLMM Path & LVR',
+  lp: 'Desk 2 · CLMM Candle Replay & LVR',
   execution: 'Desk 3 · Jupiter Depth',
   wallet: 'Desk 4 · Wallet Forensics',
 };
@@ -47,77 +47,90 @@ export function MarketPulseRibbon({
   const solSpot = health?.services?.jupiter?.solOutUsdc
     ? `$${(health.services.jupiter.solOutUsdc * 10).toFixed(2)}`
     : null;
+  const rpcSlot = health?.services?.solanaRpc?.slot
+    ? `#${health.services.solanaRpc.slot.toLocaleString()}`
+    : null;
 
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-tq-border bg-tq-surface px-2.5 py-1.5 text-[11px]">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 tnum text-tq-muted">
-        <span className="inline-flex items-center gap-1.5 font-medium text-tq-ink">
-          <Clock className="h-3 w-3 text-tq-accent" />
-          <span data-testid="freshness-clock">Synced {ageSec}s ago</span>
-        </span>
-        <span className="hidden text-tq-border sm:inline">|</span>
-        <span className="hidden text-tq-muted sm:inline">{DESK_NAMES[activeTab]}</span>
-        {solSpot && (
-          <>
-            <span className="hidden text-tq-border md:inline">|</span>
-            <span className="hidden tnum text-tq-ink md:inline">
-              SOL <span className="font-semibold text-tq-accent">{solSpot}</span>
-            </span>
-          </>
-        )}
-        <div className="hidden items-center gap-1 border-l border-tq-border pl-2.5 lg:flex">
-          <span className="text-[10px] text-tq-muted">Audit Asset:</span>
-          {QUICK_BENCHMARKS.map((tk) => (
-            <button
-              key={tk.symbol}
-              type="button"
-              aria-label={`Audit ${tk.symbol} in Execution Desk`}
-              onClick={() => onQuickJumpAsset(tk.mint, tk.defaultPool)}
-              className="rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] font-medium text-tq-ink hover:border-tq-accent hover:text-tq-accent"
-            >
-              {tk.symbol}
-            </button>
-          ))}
+    <div className="border-b border-tq-border bg-tq-surface-alt text-[11px]">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-2.5 py-1 sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 tnum text-tq-muted">
+          <span className="inline-flex items-center gap-1.5 font-medium text-tq-ink">
+            <Clock className="h-3 w-3 text-tq-accent" />
+            <span data-testid="freshness-clock">Synced {ageSec}s ago</span>
+          </span>
+          <span className="hidden text-tq-border sm:inline">|</span>
+          <span className="hidden text-tq-muted md:inline">{DESK_NAMES[activeTab]}</span>
+          {solSpot && (
+            <>
+              <span className="hidden text-tq-border sm:inline">|</span>
+              <span className="tnum text-tq-ink">
+                SOL <span className="font-semibold text-tq-accent">{solSpot}</span>
+              </span>
+            </>
+          )}
+          {rpcSlot && (
+            <>
+              <span className="hidden text-tq-border xl:inline">|</span>
+              <span className="hidden tnum text-tq-muted xl:inline">
+                CG {health?.services?.coingecko?.ok ? 'LIVE' : '...'} · RPC {rpcSlot}
+              </span>
+            </>
+          )}
+          <div className="hidden items-center gap-1.5 border-l border-tq-border pl-2.5 lg:flex">
+            <span className="text-[10px] text-tq-muted">Jump Exec:</span>
+            {QUICK_BENCHMARKS.map((tk) => (
+              <button
+                key={tk.symbol}
+                type="button"
+                aria-label={`Audit ${tk.symbol} in Execution Desk`}
+                onClick={() => onQuickJumpAsset(tk.mint, tk.defaultPool)}
+                className="px-1 py-0.5 text-[10px] font-medium text-tq-ink hover:text-tq-accent"
+              >
+                {tk.symbol}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
 
-      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
-        <button
-          type="button"
-          onClick={onRefreshActiveDesk}
-          aria-label="Refresh active desk"
-          className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-[11px] font-medium text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:min-h-0"
-        >
-          <RefreshCw className="h-3 w-3 text-tq-accent" />
-          <span>Sync Now</span>
-          <kbd className="hidden rounded border border-tq-border px-1 tq-code text-[10px] text-tq-muted sm:inline">
-            R
-          </kbd>
-        </button>
+        <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+          <button
+            type="button"
+            onClick={onRefreshActiveDesk}
+            aria-label="Refresh active desk"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-tq-ink hover:bg-tq-surface hover:text-tq-accent lg:min-h-0"
+          >
+            <RefreshCw className="h-3 w-3 text-tq-accent" />
+            <span>Sync Now</span>
+            <kbd className="hidden rounded border border-tq-border px-1 tq-code text-[10px] text-tq-muted sm:inline">
+              R
+            </kbd>
+          </button>
 
-        <button
-          type="button"
-          aria-pressed={autoRefreshEnabled}
-          onClick={onToggleAutoRefresh}
-          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-medium lg:min-h-0 ${
-            autoRefreshEnabled
-              ? 'border-tq-accent bg-tq-accent-soft text-tq-accent'
-              : 'border-tq-border bg-tq-surface-alt text-tq-muted hover:text-tq-ink'
-          }`}
-        >
-          <Radio className={`h-3 w-3 ${autoRefreshEnabled ? 'text-tq-accent' : 'text-tq-muted'}`} />
-          <span>Auto-Refresh (30s): {autoRefreshEnabled ? 'ON' : 'OFF'}</span>
-        </button>
+          <button
+            type="button"
+            aria-pressed={autoRefreshEnabled}
+            onClick={onToggleAutoRefresh}
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded px-2 py-0.5 text-[11px] font-medium lg:min-h-0 ${
+              autoRefreshEnabled
+                ? 'bg-tq-accent-soft text-tq-accent'
+                : 'text-tq-muted hover:text-tq-ink'
+            }`}
+          >
+            <Radio className={`h-3 w-3 ${autoRefreshEnabled ? 'text-tq-accent' : 'text-tq-muted'}`} />
+            <span>Auto-Refresh (30s): {autoRefreshEnabled ? 'ON' : 'OFF'}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={onOpenShortcuts}
-          aria-label="Open keyboard shortcuts help"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-[11px] font-semibold text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:min-h-0 lg:min-w-0"
-        >
-          <Keyboard className="h-3.5 w-3.5 text-tq-accent" />
-          <span className="tq-code">?</span>
-        </button>
+          <button
+            type="button"
+            onClick={onOpenShortcuts}
+            aria-label="Open keyboard shortcuts help"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-tq-ink hover:text-tq-accent lg:min-h-0 lg:min-w-0"
+          >
+            <Keyboard className="h-3.5 w-3.5 text-tq-accent" />
+            <span className="tq-code">?</span>
+          </button>
+        </div>
       </div>
     </div>
   );

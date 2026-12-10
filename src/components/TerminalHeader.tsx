@@ -40,18 +40,6 @@ const TABS: Array<{
   { id: 'wallet', label: '4. Wallet Risk & Blink', mobileLabel: '4. Wallet', icon: ShieldCheck },
 ];
 
-function StatusSegment({ label, ok, detail }: { label: string; ok?: boolean; detail: string }) {
-  const dotColor =
-    ok === undefined ? 'bg-tq-muted' : ok ? 'bg-[var(--tq-pos)]' : 'bg-[var(--tq-neg)]';
-  return (
-    <div className="flex items-center gap-1.5 border-l border-tq-border pl-2.5 text-[11px]">
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${dotColor}`} aria-hidden="true" />
-      <span className="text-tq-muted">{label}</span>
-      <span className="tnum font-medium text-tq-ink">{detail}</span>
-    </div>
-  );
-}
-
 export function TerminalHeader({
   activeTab,
   setActiveTab,
@@ -65,13 +53,13 @@ export function TerminalHeader({
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-tq-border bg-tq-bg">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-2.5 py-1.5 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2">
           <div
-            className="hidden h-7 w-7 shrink-0 items-center justify-center rounded border border-tq-border bg-tq-surface min-[380px]:flex"
+            className="hidden h-6 w-6 shrink-0 items-center justify-center rounded border border-tq-border bg-tq-surface min-[380px]:flex"
             aria-hidden="true"
           >
-            <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+            <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5">
               <path
                 d="M4 17L9 11.5L13 14L20 6"
                 stroke="var(--tq-accent)"
@@ -93,42 +81,41 @@ export function TerminalHeader({
             <span className="font-display shrink-0 whitespace-nowrap text-sm font-bold text-tq-ink-strong sm:text-base">
               TailQuant
             </span>
-            <span className="tnum shrink-0 rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] font-semibold text-tq-accent">
-              v13.0
+            <span className="tnum shrink-0 rounded bg-tq-surface-alt px-1.5 py-0.5 text-[10px] font-semibold text-tq-accent">
+              v13.1
             </span>
             <span
-              className={`hidden h-1.5 w-1.5 shrink-0 rounded-[1px] min-[360px]:inline-block xl:hidden ${
+              className={`inline-block h-1.5 w-1.5 shrink-0 rounded-[1px] ${
                 health?.ok ? 'bg-[var(--tq-pos)]' : 'bg-[var(--tq-warn)]'
               }`}
               title={health?.ok ? 'CoinGecko + RPC + Jupiter Live' : 'Checking telemetry'}
             />
           </div>
 
-          <div className="hidden items-center gap-2.5 xl:flex">
-            <StatusSegment
-              label="CoinGecko"
-              ok={health?.services?.coingecko?.ok}
-              detail={health?.services?.coingecko?.ok ? 'Analyst LIVE' : '...'}
-            />
-            <StatusSegment
-              label="Solana RPC"
-              ok={health?.services?.solanaRpc?.ok}
-              detail={
-                health?.services?.solanaRpc?.slot
-                  ? `#${health.services.solanaRpc.slot.toLocaleString()}`
-                  : '...'
-              }
-            />
-            <StatusSegment
-              label="Jupiter"
-              ok={health?.services?.jupiter?.ok}
-              detail={
-                health?.services?.jupiter?.solOutUsdc
-                  ? `$${(health.services.jupiter.solOutUsdc * 10).toFixed(2)}`
-                  : '...'
-              }
-            />
-          </div>
+          <nav
+            aria-label="Quant Workbench Tabs Desktop"
+            className="ml-2 hidden items-center border-l border-tq-border pl-2 lg:flex"
+          >
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`flex items-center gap-1.5 border-b-2 px-2.5 py-1.5 text-xs font-semibold ${
+                    active
+                      ? 'border-tq-accent text-tq-ink-strong'
+                      : 'border-transparent text-tq-muted hover:text-tq-ink'
+                  }`}
+                >
+                  <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-tq-accent' : 'text-tq-muted'}`} />
+                  <span className="whitespace-nowrap">{t.label}</span>
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-1.5">
@@ -138,26 +125,26 @@ export function TerminalHeader({
             type="button"
             onClick={onStartTour}
             aria-label="Guided Tour"
-            className="hidden min-h-[44px] items-center gap-1.5 rounded border border-tq-border bg-tq-surface px-2.5 py-1 text-[11px] font-medium text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:inline-flex lg:min-h-0"
+            className="hidden items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-tq-muted hover:bg-tq-surface hover:text-tq-accent lg:inline-flex"
           >
             <Compass className="h-3.5 w-3.5 text-tq-accent" />
-            <span>Guided Tour</span>
+            <span>Tour</span>
           </button>
 
           <Link
             href="/brief"
             aria-label="60s Risk Brief"
-            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2 py-1 text-[11px] font-medium text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:min-h-0 sm:px-2.5"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2 py-1 text-[11px] font-medium text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:min-h-0 lg:border-transparent lg:bg-transparent sm:px-2"
           >
             <FileText className="h-3.5 w-3.5 text-tq-warn" />
-            <span className="hidden sm:inline">60s Risk Brief</span>
+            <span className="hidden sm:inline">60s Brief</span>
             <span className="sm:hidden">Brief</span>
           </Link>
 
           <Link
             href="/methodology"
             aria-label="Methodology and Formulas"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded border border-tq-border bg-tq-surface px-2 py-1 text-[11px] font-medium text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:min-h-0 lg:min-w-0 sm:px-2.5"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded border border-tq-border bg-tq-surface px-2 py-1 text-[11px] font-medium text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:min-h-0 lg:min-w-0 lg:border-transparent lg:bg-transparent sm:px-2"
           >
             <BookOpen className="h-3.5 w-3.5 text-tq-muted" />
             <span className="hidden sm:inline">Methodology</span>
@@ -165,7 +152,7 @@ export function TerminalHeader({
         </div>
       </div>
 
-      <div className="border-t border-tq-border bg-tq-surface-alt">
+      <div className="border-t border-tq-border bg-tq-surface-alt lg:hidden">
         <nav
           aria-label="Quant Workbench Tabs"
           className="mx-auto grid max-w-[1440px] grid-cols-4 divide-x divide-tq-border"
@@ -178,17 +165,13 @@ export function TerminalHeader({
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 border-b-2 px-1 py-1.5 text-center transition-colors lg:min-h-0 lg:py-2 sm:px-3 ${
+                className={`flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 border-b-2 px-1 py-1.5 text-center ${
                   active
                     ? 'border-tq-accent bg-tq-bg text-tq-ink-strong'
-                    : 'border-transparent text-tq-muted hover:bg-tq-surface hover:text-tq-ink'
+                    : 'border-transparent text-tq-muted hover:text-tq-ink'
                 }`}
               >
-                <Icon
-                  className={`hidden h-3.5 w-3.5 shrink-0 sm:block ${
-                    active ? 'text-tq-accent' : 'text-tq-muted'
-                  }`}
-                />
+                <Icon className={`hidden h-3.5 w-3.5 shrink-0 sm:block ${active ? 'text-tq-accent' : 'text-tq-muted'}`} />
                 <span className="truncate text-[10px] font-semibold leading-tight min-[360px]:text-[11px] sm:hidden">
                   {t.mobileLabel}
                 </span>

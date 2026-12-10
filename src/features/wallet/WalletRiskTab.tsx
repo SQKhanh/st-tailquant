@@ -147,9 +147,9 @@ export function WalletRiskTab({
   }, [scanWallet]);
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-md border border-tq-border bg-tq-surface p-3">
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-2.5">
+      <div className="rounded-md border border-tq-border bg-tq-surface p-2.5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-medium text-tq-muted">Sample Wallets:</span>
             {PRESET_WALLETS.map((w) => (
@@ -199,7 +199,7 @@ export function WalletRiskTab({
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded bg-tq-accent px-3 py-1.5 text-xs font-semibold text-black hover:opacity-90 disabled:opacity-50 sm:w-auto lg:min-h-0"
+              className="tq-btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold sm:w-auto lg:min-h-0"
             >
               <Wallet className="h-3.5 w-3.5" />
               {loading ? 'Scanning...' : 'Scan Wallet'}

@@ -12,7 +12,7 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
   const unroutable = tiers.filter((t) => t.unroutable || t.error || t.slippageBps === null);
   if (valid.length === 0) {
     return (
-      <div className="flex h-48 flex-col items-center justify-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-4 text-center text-xs text-tq-muted">
+      <div className="flex h-48 flex-col items-center justify-center gap-1 px-4 text-center text-xs text-tq-muted">
         <span>
           {unroutable.length > 0
             ? 'Unroutable on Jupiter at tested notionals.'
@@ -39,7 +39,7 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
   const barW = Math.min(72, (plotW / valid.length) * 0.52);
 
   return (
-    <div className="min-w-0 rounded border border-tq-border bg-tq-surface-alt p-2.5">
+    <div className="min-w-0 p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="font-semibold text-tq-ink">
           Jupiter Size-Induced Market Impact vs $100 Baseline (bps)

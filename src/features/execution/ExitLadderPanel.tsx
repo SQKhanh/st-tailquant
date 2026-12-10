@@ -40,7 +40,7 @@ export function ExitLadderPanel({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 divide-y divide-tq-border rounded-md border border-tq-border bg-tq-surface lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         <SlippageCurveChart tiers={curve} />
         <ExecutionFrontierChart rows={exitLadder} />
       </div>

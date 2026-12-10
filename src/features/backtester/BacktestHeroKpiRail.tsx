@@ -20,9 +20,10 @@ export function BacktestHeroKpiRail({
 }) {
   if (mode === 'single' && single) {
     return (
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 divide-x divide-y divide-tq-border">
         <MetricCard
           compact
+          flush
           label="Gross PnL (Pre-Cost)"
           value={fmtUsd(single.grossPnlUsd)}
           sub={fmtPct(single.grossReturnPct)}
@@ -34,6 +35,7 @@ export function BacktestHeroKpiRail({
         />
         <MetricCard
           compact
+          flush
           label="Fee + Slippage Drag"
           value={fmtNegUsd(single.totalCostDragUsd)}
           sub={`Fee ${fmtUsd(single.feeDragUsd)} · Slip ${fmtUsd(single.slippageDragUsd)} (${stressMultiplier}x)`}
@@ -45,6 +47,7 @@ export function BacktestHeroKpiRail({
         />
         <MetricCard
           compact
+          flush
           label="Net PnL (Realized)"
           value={fmtUsd(single.netPnlUsd)}
           sub={`${fmtPct(single.netReturnPct)} vs HODL ${fmtPct(bhBenchmark?.netReturnPct ?? single.underlyingReturnPct)}`}
@@ -56,6 +59,7 @@ export function BacktestHeroKpiRail({
         />
         <MetricCard
           compact
+          flush
           label="Max DD / 95% VaR"
           value={fmtNegPct(single.maxDrawdownPct, 2)}
           sub={`VaR ${fmtNegPct(single.var95Pct, 2)} · CVaR ${fmtNegPct(single.cvar99Pct, 2)}`}
@@ -67,6 +71,7 @@ export function BacktestHeroKpiRail({
         />
         <MetricCard
           compact
+          flush
           label="Sharpe / Sortino"
           value={fmtNum(single.sharpeRatio)}
           sub={`Sortino ${fmtNum(single.sortinoRatio)}`}
@@ -78,6 +83,7 @@ export function BacktestHeroKpiRail({
         />
         <MetricCard
           compact
+          flush
           label="Win Rate / Trades"
           value={`${single.winRatePct.toFixed(1)}%`}
           sub={`${single.tradeCount} trades · PF ${
@@ -91,9 +97,10 @@ export function BacktestHeroKpiRail({
 
   if (mode === 'basket' && basket) {
     return (
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 divide-x divide-y divide-tq-border">
         <MetricCard
           compact
+          flush
           label="Unbiased Cohort Return"
           value={fmtPct(basket.unbiasedNetReturnPct)}
           sub={`Gross ${fmtPct(basket.unbiasedGrossReturnPct)} (${basket.poolCount} pools)`}
@@ -101,6 +108,7 @@ export function BacktestHeroKpiRail({
         />
         <MetricCard
           compact
+          flush
           label="Survivor-Only Illusion"
           value={fmtPct(basket.survivorOnlyNetReturnPct)}
           sub={`Ignores ${basket.distressedCount} collapsed pools`}
@@ -108,6 +116,7 @@ export function BacktestHeroKpiRail({
         />
         <MetricCard
           compact
+          flush
           label="Survivorship Bias Gap"
           value={fmtPct(basket.survivorshipBiasGapPct)}
           sub={`Asset B&H Gap ${fmtPct(basket.assetSurvivorshipGapPct)}`}
@@ -119,6 +128,7 @@ export function BacktestHeroKpiRail({
         />
         <MetricCard
           compact
+          flush
           label="Dead & Collapsed Cohort"
           value={`${basket.distressedCount}/${basket.poolCount} (${basket.distressedRatePct.toFixed(0)}%)`}
           sub={
@@ -131,6 +141,7 @@ export function BacktestHeroKpiRail({
         <div className="col-span-2">
           <MetricCard
             compact
+            flush
             label="Total Basket Cost Drag"
             value={fmtNegUsd(basket.totalCostDragUsd)}
             sub={`Fee ${fmtUsd(basket.totalFeeDragUsd)} · Slippage ${fmtUsd(basket.totalSlippageDragUsd)}`}

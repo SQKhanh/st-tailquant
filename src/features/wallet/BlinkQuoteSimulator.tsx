@@ -200,7 +200,7 @@ export function BlinkQuoteSimulator({
                   if (v.valid) void runBlinkPostDryRun(v.clampedValue);
                 }}
                 disabled={dryRunning}
-                className="inline-flex min-h-[44px] items-center gap-1 rounded bg-tq-accent px-2.5 py-1 text-xs font-semibold text-black hover:opacity-90 disabled:opacity-50 lg:min-h-0"
+                className="tq-btn-primary inline-flex min-h-[44px] items-center gap-1 rounded px-2.5 py-1 text-xs font-semibold lg:min-h-0"
               >
                 <Play className="h-3 w-3" />
                 Build Tx
@@ -258,7 +258,7 @@ export function BlinkQuoteSimulator({
                     }}
                     className={`inline-flex min-h-[44px] items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold lg:min-h-0 ${
                       connectedWallet
-                        ? 'bg-tq-accent text-black hover:opacity-90 disabled:opacity-50'
+                        ? 'tq-btn-primary'
                         : 'cursor-not-allowed border border-tq-border bg-tq-elevated text-tq-muted opacity-65'
                     }`}
                   >

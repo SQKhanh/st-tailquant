@@ -13,7 +13,13 @@ import {
 import { RotateCcw } from 'lucide-react';
 import type { BacktestTrade, EquityPoint } from '@/domain/backtest/types';
 import { fmtPrice } from '@/domain/shared/format';
-import { buildTvChartOptions, normalizeUnixSec, useChartThemePalette } from './tvTheme';
+import {
+  buildTvChartOptions,
+  fitChartWithPadding,
+  normalizeUnixSec,
+  observeChartResizeFit,
+  useChartThemePalette,
+} from './tvTheme';
 
 export function PriceSignalsChart({
   equityCurve,
@@ -102,7 +108,8 @@ export function PriceSignalsChart({
       createSeriesMarkers(series, markers);
     }
 
-    chart.timeScale().fitContent();
+    fitChartWithPadding(chart, normalized.points.length);
+    const disconnectFit = observeChartResizeFit(container, chart, normalized.points.length);
 
     const byTime = new Map<number, { price: number; iso: string }>();
     normalized.points.forEach((p) => byTime.set(p.time, { price: p.price, iso: p.iso }));
@@ -120,6 +127,7 @@ export function PriceSignalsChart({
     seriesRef.current = series;
 
     return () => {
+      disconnectFit();
       chartRef.current = null;
       seriesRef.current = null;
       chart.remove();
@@ -158,7 +166,7 @@ export function PriceSignalsChart({
           </span>
           <button
             type="button"
-            onClick={() => chartRef.current?.timeScale().fitContent()}
+            onClick={() => fitChartWithPadding(chartRef.current, normalized.points.length)}
             aria-label="Fit spot signal chart"
             className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2 py-0.5 text-[10px] font-medium text-tq-muted hover:border-tq-accent hover:text-tq-ink lg:min-h-0"
           >

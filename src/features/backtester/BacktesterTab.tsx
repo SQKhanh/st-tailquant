@@ -7,9 +7,12 @@ import {
 } from '@/components/charts/EquityDrawdownChart';
 import { PriceSignalsChart } from '@/components/charts/PriceSignalsChart';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { SavedPresetsBar } from '@/components/ui/SavedPresetsBar';
 import { fmtPct, fmtUsd } from '@/domain/shared/format';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
+import { PRESET_POOLS } from '@/domain/shared/presets';
 import { BacktestHeroKpiRail } from './BacktestHeroKpiRail';
+import { BacktestParamGrid } from './BacktestParamGrid';
 import { CohortBreakdownTable } from './CohortBreakdownTable';
 import { CohortControls } from './CohortControls';
 import { StatsAndRegimePanel } from './StatsAndRegimePanel';
@@ -58,26 +61,10 @@ export function BacktesterTab({
   const bhBenchmark = single ? s.data?.benchmarks?.find((b) => b.strategy === 'buy_and_hold') : undefined;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <CohortControls
         mode={s.mode}
         setMode={s.setMode}
-        poolAddress={s.poolAddress}
-        setPoolAddress={s.setPoolAddress}
-        strategy={s.strategy}
-        setStrategy={s.setStrategy}
-        timeframe={s.timeframe}
-        setTimeframe={s.setTimeframe}
-        capital={s.capital}
-        setCapital={s.setCapital}
-        feeBps={s.feeBps}
-        setFeeBps={s.setFeeBps}
-        stopLossPct={s.stopLossPct}
-        setStopLossPct={s.setStopLossPct}
-        stressMultiplier={s.stressMultiplier}
-        setStressMultiplier={s.setStressMultiplier}
-        executionTiming={s.executionTiming}
-        setExecutionTiming={s.setExecutionTiming}
         customInput={s.customInput}
         setCustomInput={s.setCustomInput}
         customNote={s.customNote}
@@ -86,10 +73,9 @@ export function BacktesterTab({
         searchResults={s.searchResults}
         setSearchResults={s.setSearchResults}
         searching={s.searching}
-        loading={s.loading}
         onSearch={() => void s.handleSearch()}
         onAddCustomPool={s.addCustomCohortPool}
-        onRun={() => void s.runFetch(undefined, true)}
+        setPoolAddress={s.setPoolAddress}
         onExportCsv={s.handleExportCsv}
         onExportJson={s.handleExportJson}
         onExportBundle={s.handleExportBundle}
@@ -110,10 +96,11 @@ export function BacktesterTab({
 
       {s.error && <ErrorBanner message={s.error} onRetry={() => void s.runFetch()} />}
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-8">
+      {/* Chart-First 8/4 Asymmetric Workstation Stage */}
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
+        <div className="min-w-0 space-y-2.5 lg:col-span-8">
           <div className="rounded-md border border-tq-border bg-tq-surface p-3">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-tq-border pb-2">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-tq-border pb-1.5">
               <div>
                 <div className="text-[11px] font-medium text-tq-muted">
                   {s.mode === 'basket'
@@ -155,22 +142,100 @@ export function BacktesterTab({
 
             <EquityDrawdownChart data={chartData} mode={s.mode} loading={s.loading} />
           </div>
+
+          {s.mode === 'single' && single && (
+            <PriceSignalsChart equityCurve={single.equityCurve} trades={single.trades} poolName={single.poolName} />
+          )}
+
+          {s.mode === 'basket' && basket && (
+            <CohortBreakdownTable
+              basket={basket}
+              timeframe={s.data?.timeframe || '1d (90d)'}
+              onSelectPool={(addr) => {
+                s.setMode('single');
+                s.setPoolAddress(addr);
+              }}
+              onRemoveCustomPool={(addr) => s.setCustomPools((prev) => prev.filter((x) => x !== addr))}
+              onInspectLp={onInspectLp}
+              onAuditExecution={onAuditExecution}
+            />
+          )}
         </div>
 
-        <div data-tour="backtester-kpi" className="min-w-0 lg:col-span-4">
-          <BacktestHeroKpiRail
-            mode={s.mode}
-            single={single}
-            basket={basket}
-            bhBenchmark={bhBenchmark}
-            stressMultiplier={s.stressMultiplier}
-          />
-        </div>
+        {/* Unified Right Hairline Inspector Sidebar: KPIs + Parameters + Presets */}
+        <aside className="min-w-0 lg:col-span-4">
+          <div
+            data-tour="backtester-kpi"
+            className="divide-y divide-tq-border rounded-md border border-tq-border bg-tq-surface"
+          >
+            <BacktestHeroKpiRail
+              mode={s.mode}
+              single={single}
+              basket={basket}
+              bhBenchmark={bhBenchmark}
+              stressMultiplier={s.stressMultiplier}
+            />
+
+            <BacktestParamGrid
+              mode={s.mode}
+              strategy={s.strategy}
+              setStrategy={s.setStrategy}
+              timeframe={s.timeframe}
+              setTimeframe={s.setTimeframe}
+              executionTiming={s.executionTiming}
+              setExecutionTiming={s.setExecutionTiming}
+              capital={s.capital}
+              setCapital={s.setCapital}
+              feeBps={s.feeBps}
+              setFeeBps={s.setFeeBps}
+              stopLossPct={s.stopLossPct}
+              setStopLossPct={s.setStopLossPct}
+              stressMultiplier={s.stressMultiplier}
+              setStressMultiplier={s.setStressMultiplier}
+              loading={s.loading}
+              onRun={() => void s.runFetch(undefined, true)}
+            />
+
+            {s.mode === 'single' && (
+              <div className="p-2.5">
+                <div className="mb-1.5 text-[11px] font-medium text-tq-muted">Benchmark Pools</div>
+                <div className="flex flex-wrap gap-1">
+                  {PRESET_POOLS.map((pool) => (
+                    <button
+                      key={pool.address}
+                      type="button"
+                      onClick={() => {
+                        s.setPoolAddress(pool.address);
+                        s.setSearchQuery(pool.address);
+                      }}
+                      className={`min-h-[44px] rounded border px-2 py-0.5 text-[11px] font-medium lg:min-h-0 ${
+                        s.poolAddress === pool.address
+                          ? 'border-tq-accent bg-tq-accent-soft text-tq-accent'
+                          : 'border-tq-border bg-tq-surface-alt text-tq-muted hover:text-tq-ink'
+                      }`}
+                    >
+                      {pool.pair}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="px-3 pb-2.5">
+              <SavedPresetsBar
+                kind="pool"
+                currentValue={s.poolAddress}
+                defaultLabel={PRESET_POOLS.find((x) => x.address === s.poolAddress)?.pair}
+                onSelectValue={(val) => {
+                  s.setMode('single');
+                  s.setPoolAddress(val);
+                  s.setSearchQuery(val);
+                }}
+              />
+            </div>
+          </div>
+        </aside>
       </div>
-
-      {s.mode === 'single' && single && (
-        <PriceSignalsChart equityCurve={single.equityCurve} trades={single.trades} poolName={single.poolName} />
-      )}
 
       {s.mode === 'single' && s.data?.walkForward && s.data?.sensitivity && (
         <ValidationStabilityPanel
@@ -191,20 +256,6 @@ export function BacktesterTab({
           benchmarks={s.data?.benchmarks}
           activeStrategy={s.strategy}
           onSelectStrategy={s.setStrategy}
-        />
-      )}
-
-      {s.mode === 'basket' && basket && (
-        <CohortBreakdownTable
-          basket={basket}
-          timeframe={s.data?.timeframe || '1d (90d)'}
-          onSelectPool={(addr) => {
-            s.setMode('single');
-            s.setPoolAddress(addr);
-          }}
-          onRemoveCustomPool={(addr) => s.setCustomPools((prev) => prev.filter((x) => x !== addr))}
-          onInspectLp={onInspectLp}
-          onAuditExecution={onAuditExecution}
         />
       )}
     </div>

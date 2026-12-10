@@ -60,7 +60,7 @@ export function GuidedWalkthroughBanner({
           <button
             type="button"
             onClick={() => (isLast ? onClose() : onSelectStep(stepIdx + 1))}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded bg-tq-accent px-3 py-1.5 text-[11px] font-semibold text-black hover:opacity-90 lg:min-h-0 sm:px-2.5 sm:py-1"
+            className="tq-btn-primary inline-flex min-h-[44px] items-center gap-1 rounded px-3 py-1.5 text-[11px] font-semibold lg:min-h-0 sm:px-2.5 sm:py-1"
           >
             {isLast ? 'Finish Tour' : 'Next Desk'}
             {!isLast && <ArrowRight className="h-3 w-3" />}

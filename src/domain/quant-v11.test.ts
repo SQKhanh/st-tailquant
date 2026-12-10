@@ -390,8 +390,17 @@ describe('TailQuant v11.0 Mainnet Torture & Property-Based Quant Locks', () => {
     });
     expect(winRes.profitFactor).toBeNull();
 
-    // Greek homoglyph spam quarantined regardless of USD mark
-    for (const bad of ['MASΚ', 'LΑΥER', 'TITCΟIN', 'ΖBCN', 'FARTCΟIN']) {
+    // Greek homoglyph & Bidi Isolate spoof spam quarantined regardless of USD mark
+    for (const bad of [
+      'MASΚ',
+      'LΑΥER',
+      'TITCΟIN',
+      'ΖBCN',
+      'FARTCΟIN',
+      'USDC\u2067fake\u2069',
+      '\u2066USDC\u2069',
+      '\u061CUSDC',
+    ]) {
       expect(detectUnicodeConfusable(bad).flagged).toBe(true);
       expect(isPhantomAirdropMark('SpamMint111111111111111111111111111111111', 1.25, 900_000, bad)).toBe(true);
     }

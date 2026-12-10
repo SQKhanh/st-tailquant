@@ -50,8 +50,8 @@ export function LpPathFrontierPanel({
       </div>
 
       {replay && (
-        <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-6 tnum">
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+        <div className="mb-3 grid grid-cols-2 divide-x divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt md:grid-cols-6 md:divide-y-0 tnum">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">
               Active [{lowerPct >= 0 ? `+${lowerPct}%` : `${lowerPct}%`} / {upperPct >= 0 ? `+${upperPct}%` : `${upperPct}%`}]
             </div>
@@ -63,7 +63,7 @@ export function LpPathFrontierPanel({
             </div>
           </div>
 
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Empirical Fees Earned</div>
             <div className="mt-0.5 text-sm font-semibold text-tq-pos">
               {formatSignedUsd(replay.empiricalFeeEarnedUsd)}
@@ -71,7 +71,7 @@ export function LpPathFrontierPanel({
             <div className="text-[10px] text-tq-muted">0% when path OOR</div>
           </div>
 
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Realized Terminal IL</div>
             <div className={`mt-0.5 text-sm font-semibold ${replay.realizedIlUsd >= -0.01 ? 'text-tq-ink' : 'text-tq-neg'}`}>
               {formatSignedUsd(replay.realizedIlUsd)}
@@ -81,7 +81,7 @@ export function LpPathFrontierPanel({
             </div>
           </div>
 
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Rebalance Cost</div>
             <div className="mt-0.5 text-sm font-semibold text-tq-warn">
               -{fmtUsd(replay.rebalanceSlippageCostUsd)}
@@ -91,7 +91,7 @@ export function LpPathFrontierPanel({
             </div>
           </div>
 
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Init-Comp HODL</div>
             <div className="mt-0.5 text-sm font-semibold text-tq-ink">
               {fmtUsd(replay.initialHodlValueUsd)}
@@ -101,7 +101,7 @@ export function LpPathFrontierPanel({
             </div>
           </div>
 
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="p-2.5">
             <div className="text-[11px] font-medium text-tq-muted">Net vs Init HODL</div>
             <div className={`mt-0.5 text-sm font-semibold ${replay.netVsInitialHodlUsd >= 0 ? 'text-tq-pos' : 'text-tq-neg'}`}>
               {formatSignedUsd(replay.netVsInitialHodlUsd)}
@@ -114,8 +114,8 @@ export function LpPathFrontierPanel({
       )}
 
       {frontier && frontier.rows.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-          <div className="rounded border border-tq-border bg-tq-surface-alt p-3 lg:col-span-5">
+        <div className="grid grid-cols-1 divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          <div className="p-3 lg:col-span-5">
             <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-tq-muted">
               <Layers className="h-3.5 w-3.5 text-tq-info" />
               Range-Width Net Carry Frontier (Ann. %)
@@ -148,7 +148,7 @@ export function LpPathFrontierPanel({
             </svg>
           </div>
 
-          <div className="min-w-0 overflow-x-auto rounded border border-tq-border bg-tq-surface-alt p-2.5 lg:col-span-7">
+          <div className="min-w-0 overflow-x-auto p-2.5 lg:col-span-7">
             <table className="w-full text-left text-[11px] tnum">
               <thead className="border-b border-tq-border text-[10px] font-medium text-tq-muted">
                 <tr>

@@ -37,7 +37,7 @@ export function detectUnicodeConfusable(text: string): { flagged: boolean; reaso
   const hasMixedScriptLatin = /[A-Za-z]/.test(text) && /[\u0370-\u058F\u13A0-\u13FF\u2160-\u2188\uFF01-\uFF5E]/.test(text);
   const hasMathStyled = /[\u{1D400}-\u{1D7FF}]/u.test(text);
   const hasFullwidth = /[\uFF01-\uFF5E]/.test(text);
-  const hasInvisibleOrBidi = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/.test(text);
+  const hasInvisibleOrBidi = /[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF]/.test(text);
   const nfkcShifted = text.normalize('NFKC') !== text && (hasFullwidth || hasMathStyled);
   if (
     hasCyrillicOrArmenian ||

@@ -73,7 +73,7 @@ export function DepthMatrixPanel({
                 <tr
                   key={r.mint}
                   onClick={() => onSelectRow(r.mint, r.poolAddress)}
-                  className={`cursor-pointer transition hover:bg-tq-elevated/60 ${
+                  className={`cursor-pointer hover:bg-tq-elevated/60 ${
                     activeMint === r.mint ? 'bg-tq-accent-soft' : ''
                   }`}
                 >

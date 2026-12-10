@@ -320,7 +320,7 @@ describe('TailQuant v12.1 Wave 2 Quant Engines & Terminal Utilities', () => {
       outputs: { bestNetCarry: Number.POSITIVE_INFINITY, spotUsd: 60.12 },
     });
     expect(bundle.schema).toBe('tailquant.audit.v1');
-    expect(bundle.version).toBe('13.0.0');
+    expect(bundle.version).toBe('13.1.0');
     expect(bundle.commitSha).toBe('abcdef123456');
     expect(bundle.permalinkUrl).toContain('tab=execution');
 

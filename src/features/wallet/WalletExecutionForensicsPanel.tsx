@@ -118,8 +118,8 @@ export function WalletExecutionForensicsPanel({
 
       {!loading && !error && report && !report.hasNoSwaps && (
         <div className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4 tnum">
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+          <div className="grid grid-cols-2 divide-x divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt md:grid-cols-4 md:divide-y-0 tnum">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Realized DEX Volume</div>
               <div className="mt-0.5 text-base font-semibold text-tq-ink">
                 {fmtUsd(report.totalRealizedVolumeUsd)}
@@ -128,7 +128,7 @@ export function WalletExecutionForensicsPanel({
                 {report.totalSwapCount} fills ({report.benchmarkedSwapCount} benchmarked)
               </div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Hidden Shortfall</div>
               <div className={`mt-0.5 text-base font-semibold ${report.totalHiddenShortfallUsd > 0 ? 'text-tq-neg' : 'text-tq-pos'}`}>
                 {fmtUsd(report.totalHiddenShortfallUsd)}
@@ -137,7 +137,7 @@ export function WalletExecutionForensicsPanel({
                 Mean {report.meanShortfallBps.toFixed(1)} bps · Median {report.medianShortfallBps.toFixed(1)} bps
               </div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">Est. 4× TWAP Savings</div>
               <div className="mt-0.5 text-base font-semibold text-tq-pos">
                 {fmtUsd(report.estimatedTwap4xSavingsUsd)}
@@ -146,7 +146,7 @@ export function WalletExecutionForensicsPanel({
                 10× Split: {fmtUsd(report.estimatedTwap10xSavingsUsd)}
               </div>
             </div>
-            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+            <div className="p-2.5">
               <div className="text-[11px] font-medium text-tq-muted">OHLCV Audit Share</div>
               <div className="mt-0.5 text-base font-semibold text-tq-info">
                 {report.totalRealizedVolumeUsd > 0

@@ -53,7 +53,7 @@ export function ExecutionControlsBar({
 }: ExecutionControlsBarProps) {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-tq-border bg-tq-surface p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-tq-border bg-tq-surface px-2.5 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-[11px] font-medium text-tq-muted">Audit Asset:</span>
           {PRESET_TOKENS.map((t) => (
@@ -153,7 +153,7 @@ export function ExecutionControlsBar({
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded bg-tq-accent px-3 py-1.5 text-xs font-semibold text-black hover:opacity-90 disabled:opacity-50 lg:min-h-0"
+            className="tq-btn-primary inline-flex min-h-[44px] items-center gap-1 rounded px-3 py-1.5 text-xs font-semibold lg:min-h-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Audit

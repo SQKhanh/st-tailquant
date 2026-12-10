@@ -52,7 +52,7 @@ export function WalletOverviewSection({
               {report.spoofFilteredTokens
                 .map(
                   (t) =>
-                    `${t.symbol.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F]/g, '')} (${fmtUsd(t.phantomUsd, true)})`
+                    `${t.symbol.replace(/[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF]/g, '')} (${fmtUsd(t.phantomUsd, true)})`
                 )
                 .join(', ')}
             </span>
@@ -60,9 +60,13 @@ export function WalletOverviewSection({
         </div>
       )}
 
-      <div data-tour="wallet-kpi" className="grid grid-cols-2 gap-2.5 md:grid-cols-6">
+      <div
+        data-tour="wallet-kpi"
+        className="grid grid-cols-2 divide-x divide-y divide-tq-border rounded-md border border-tq-border bg-tq-surface md:grid-cols-6 md:divide-y-0"
+      >
         <MetricCard
           compact
+          flush
           label="Clean Paper NAV"
           value={fmtUsd(report.totalValueUsd)}
           sub={`SOL ${report.solBalance.toFixed(2)} (${report.totalTokenAccounts ?? report.pricedTokenCount} accounts)`}
@@ -70,6 +74,7 @@ export function WalletOverviewSection({
         />
         <MetricCard
           compact
+          flush
           label="True Exit Value"
           value={fmtUsd(report.trueExitValueUsd)}
           sub={
@@ -85,6 +90,7 @@ export function WalletOverviewSection({
         />
         <MetricCard
           compact
+          flush
           label="Concentration (HHI)"
           value={Math.round(report.hhiIndex).toLocaleString()}
           sub={report.concentrationRegime}
@@ -102,6 +108,7 @@ export function WalletOverviewSection({
         />
         <MetricCard
           compact
+          flush
           label="Empirical 30d β"
           value={report.portfolioBetaVsSol.toFixed(2)}
           sub={`Measured ${report.measuredBetaCoveragePct.toFixed(0)}% of NAV`}
@@ -115,6 +122,7 @@ export function WalletOverviewSection({
         />
         <MetricCard
           compact
+          flush
           label="Thin Exit Tokens"
           value={String(report.thinExitCount)}
           sub="Exit cost > 2% TVL"
@@ -122,6 +130,7 @@ export function WalletOverviewSection({
         />
         <MetricCard
           compact
+          flush
           label="Long-Tail Weight"
           value={`${report.buckets.longTailPct.toFixed(1)}%`}
           sub={`SOL ${report.buckets.solPct.toFixed(1)}% · Stables ${report.buckets.stablePct.toFixed(1)}%`}

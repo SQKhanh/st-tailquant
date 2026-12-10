@@ -23,6 +23,9 @@ body {
   --tq-muted-soft: #6e7681;
   --tq-accent: #10e0a8;
   --tq-accent-soft: rgba(16, 224, 168, 0.1);
+  --tq-cta-bg: #065f46;
+  --tq-cta-border: #10e0a8;
+  --tq-cta-fg: #ffffff;
   --tq-pos: #10e0a8;
   --tq-neg: #f43f5e;
   --tq-warn: #eab308;
@@ -49,6 +52,9 @@ body {
   --tq-muted-soft: #6b7280;
   --tq-accent: #047857;
   --tq-accent-soft: rgba(4, 120, 87, 0.08);
+  --tq-cta-bg: #047857;
+  --tq-cta-border: #065f46;
+  --tq-cta-fg: #ffffff;
   --tq-pos: #047857;
   --tq-neg: #be123c;
   --tq-warn: #a16207;
@@ -114,6 +120,23 @@ body {
   border: 1px solid var(--tq-border);
   background-color: var(--tq-surface-alt);
   border-radius: 4px;
+}
+
+.tq-btn-primary {
+  background-color: var(--tq-cta-bg);
+  color: var(--tq-cta-fg);
+  border: 1px solid var(--tq-cta-border);
+}
+
+.tq-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.tq-btn-primary:disabled {
+  background-color: var(--tq-elevated);
+  color: var(--tq-muted);
+  border-color: var(--tq-border);
+  cursor: not-allowed;
 }
 
 /* Adaptive Light Paper Mode fallbacks for any nested neutral text utilities */

@@ -49,7 +49,7 @@ describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Cachi
   it('returns /api/health with X-RateLimit-Reset headers and zero 503 negative CDN cache', async () => {
     mocks.getSystemHealthReport.mockResolvedValueOnce({
       ok: false,
-      version: '13.0.0',
+      version: '13.1.0',
       commitSha: 'local',
       upstashConfigured: false,
       cacheBackend: 'memory-lru',
@@ -68,7 +68,7 @@ describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Cachi
 
     mocks.getSystemHealthReport.mockResolvedValueOnce({
       ok: true,
-      version: '13.0.0',
+      version: '13.1.0',
       commitSha: 'local',
       upstashConfigured: false,
       cacheBackend: 'memory-lru',
@@ -89,7 +89,7 @@ describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Cachi
     expect(res.headers.get('X-RateLimit-Reset')).toBeTruthy();
     expect(res.headers.get('Cache-Control')).toContain('s-maxage=25');
     const json = (await res.json()) as { version: string; cacheBackend: string };
-    expect(json.version).toBe('13.0.0');
+    expect(json.version).toBe('13.1.0');
     expect(json.cacheBackend).toBe('memory-lru');
   });
 

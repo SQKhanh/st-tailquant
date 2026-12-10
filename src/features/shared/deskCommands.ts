@@ -113,7 +113,7 @@ export function downloadDeskAuditBundle<TData>(params: {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `tailquant-v13.0-${params.desk}-${params.filenameSlug}.json`;
+  a.download = `tailquant-v13.1-${params.desk}-${params.filenameSlug}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }

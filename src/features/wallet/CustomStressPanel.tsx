@@ -147,14 +147,14 @@ export function CustomStressPanel({
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 tnum md:grid-cols-4">
-        <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+      <div className="mt-3 grid grid-cols-2 divide-x divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt tnum md:grid-cols-4 md:divide-y-0">
+        <div className="p-2.5">
           <div className="text-[11px] font-medium text-tq-muted">Post-Stress Exit</div>
           <div className="mt-0.5 text-sm font-semibold text-tq-ink">
             {fmtUsd(outcome.postShockUsd)}
           </div>
         </div>
-        <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+        <div className="p-2.5">
           <div className="text-[11px] font-medium text-tq-muted">Net vs Paper NAV</div>
           <div
             className={`mt-0.5 text-sm font-semibold ${
@@ -165,13 +165,13 @@ export function CustomStressPanel({
             {fmtUsd(outcome.pnlVsPaperUsd)} ({fmtPct(outcome.pnlVsPaperPct)})
           </div>
         </div>
-        <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+        <div className="p-2.5">
           <div className="text-[11px] font-medium text-tq-muted">Drawdown vs True Exit</div>
           <div className="mt-0.5 text-sm font-semibold text-tq-neg">
             {fmtNegUsd(outcome.drawdownVsExitUsd)} ({outcome.drawdownVsExitPct.toFixed(1)}%)
           </div>
         </div>
-        <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+        <div className="p-2.5">
           <div className="text-[11px] font-medium text-tq-muted">Frozen Exit Haircut</div>
           <div className="mt-0.5 text-sm font-semibold text-tq-warn">
             {fmtNegUsd(outcome.thinExitHaircutUsd)}
