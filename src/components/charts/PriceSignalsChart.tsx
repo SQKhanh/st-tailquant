@@ -1,8 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AreaSeries,
+  createChart,
+  createSeriesMarkers,
+  type IChartApi,
+  type ISeriesApi,
+  type SeriesMarker,
+  type UTCTimestamp,
+} from 'lightweight-charts';
+import { RotateCcw } from 'lucide-react';
 import type { BacktestTrade, EquityPoint } from '@/domain/backtest/types';
 import { fmtPrice } from '@/domain/shared/format';
+import { buildTvChartOptions, normalizeUnixSec, useChartThemePalette } from './tvTheme';
 
 export function PriceSignalsChart({
   equityCurve,
@@ -13,123 +24,151 @@ export function PriceSignalsChart({
   trades: BacktestTrade[];
   poolName: string;
 }) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  if (!equityCurve || equityCurve.length < 2) return null;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<'Area'> | null>(null);
+  const palette = useChartThemePalette();
+  const [hoverPoint, setHoverPoint] = useState<{ price: number; iso: string } | null>(null);
 
-  const width = 820;
-  const height = 165;
-  const padL = 62;
-  const padR = 18;
-  const padT = 16;
-  const padB = 22;
-  const plotW = width - padL - padR;
-  const plotH = height - padT - padB;
+  const normalized = useMemo(() => {
+    if (!equityCurve || equityCurve.length < 2) {
+      return {
+        points: [] as Array<{ time: UTCTimestamp; price: number; iso: string }>,
+        tsToTime: new Map<number, UTCTimestamp>(),
+      };
+    }
+    let prev = -1;
+    const tsToTime = new Map<number, UTCTimestamp>();
+    const points: Array<{ time: UTCTimestamp; price: number; iso: string }> = [];
+    for (const pt of equityCurve) {
+      const t = normalizeUnixSec(pt.timestamp, prev);
+      prev = t;
+      tsToTime.set(pt.timestamp, t);
+      points.push({ time: t, price: pt.price, iso: pt.iso });
+    }
+    return { points, tsToTime };
+  }, [equityCurve]);
 
-  const prices = equityCurve.map((p) => p.price);
-  const minP = Math.min(...prices) * 0.992;
-  const maxP = Math.max(...prices) * 1.008;
-  const pRange = Math.max(1e-12, maxP - minP);
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || normalized.points.length < 2) return;
 
-  const xAt = (i: number) => padL + (i / Math.max(1, equityCurve.length - 1)) * plotW;
-  const yAt = (p: number) => padT + (1 - (p - minP) / pRange) * plotH;
+    const chart = createChart(
+      container,
+      buildTvChartOptions(palette, 196, {
+        rightPriceScale: {
+          borderColor: palette.border,
+          scaleMargins: { top: 0.14, bottom: 0.14 },
+        },
+        localization: {
+          priceFormatter: (v: number) => fmtPrice(v),
+        },
+      })
+    );
 
-  const pricePath = equityCurve
-    .map((pt, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yAt(pt.price).toFixed(1)}`)
-    .join(' ');
+    const series = chart.addSeries(AreaSeries, {
+      lineColor: palette.info,
+      topColor: palette.infoAreaTop,
+      bottomColor: palette.infoAreaBottom,
+      lineWidth: 2,
+      priceFormat: { type: 'custom', formatter: (v: number) => fmtPrice(v), minMove: 0.000001 },
+    });
 
-  const tsIndex = new Map<number, number>();
-  equityCurve.forEach((pt, idx) => tsIndex.set(pt.timestamp, idx));
+    series.setData(normalized.points.map((p) => ({ time: p.time, value: p.price })));
 
-  const activeIdx = hoverIdx !== null && equityCurve[hoverIdx] ? hoverIdx : equityCurve.length - 1;
-  const active = equityCurve[activeIdx];
+    const markers: SeriesMarker<UTCTimestamp>[] = [];
+    for (const tr of trades) {
+      const et = normalized.tsToTime.get(tr.entryTimestamp);
+      if (et !== undefined) {
+        markers.push({
+          time: et,
+          position: 'belowBar',
+          shape: 'arrowUp',
+          color: palette.pos,
+        });
+      }
+      const xt = normalized.tsToTime.get(tr.exitTimestamp);
+      if (xt !== undefined) {
+        markers.push({
+          time: xt,
+          position: 'aboveBar',
+          shape: 'arrowDown',
+          color: tr.exitReason === 'stop_loss' ? palette.neg : palette.info,
+        });
+      }
+    }
+    markers.sort((a, b) => (a.time as number) - (b.time as number));
+    if (markers.length > 0) {
+      createSeriesMarkers(series, markers);
+    }
+
+    chart.timeScale().fitContent();
+
+    const byTime = new Map<number, { price: number; iso: string }>();
+    normalized.points.forEach((p) => byTime.set(p.time, { price: p.price, iso: p.iso }));
+
+    chart.subscribeCrosshairMove((param) => {
+      if (!param.time || typeof param.time !== 'number') {
+        setHoverPoint(null);
+        return;
+      }
+      const match = byTime.get(param.time);
+      if (match) setHoverPoint(match);
+    });
+
+    chartRef.current = chart;
+    seriesRef.current = series;
+
+    return () => {
+      chartRef.current = null;
+      seriesRef.current = null;
+      chart.remove();
+    };
+    // Theme switches are handled live without clearing marker/timeState
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [normalized, trades]);
+
+  useEffect(() => {
+    chartRef.current?.applyOptions(buildTvChartOptions(palette, 196));
+    seriesRef.current?.applyOptions({
+      lineColor: palette.info,
+      topColor: palette.infoAreaTop,
+      bottomColor: palette.infoAreaBottom,
+    });
+  }, [palette]);
+
+  if (normalized.points.length < 2) return null;
+
+  const latest = normalized.points[normalized.points.length - 1];
+  const active = hoverPoint ?? latest;
 
   return (
-    <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="font-semibold text-tq-ink">
-            {poolName.includes('/') ? poolName.split('/')[0].trim() : poolName} Spot Price (USD)
-          </span>
-          <span className="inline-flex items-center gap-1 text-emerald-400">
-            <span className="text-[10px]">▲</span> Entry Fill
-          </span>
-          <span className="inline-flex items-center gap-1 text-cyan-400">
-            <span className="text-[10px]">▼</span> Signal Exit
-          </span>
-          <span className="inline-flex items-center gap-1 text-rose-400">
-            <span className="text-[10px]">▼</span> Stop-Loss
-          </span>
+    <div className="min-w-0 rounded border border-tq-border bg-tq-surface-alt p-2.5">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-semibold text-tq-ink">{poolName} Spot + Signals</span>
+          <span className="inline-flex items-center gap-1 text-tq-pos">▲ Entry</span>
+          <span className="inline-flex items-center gap-1 text-tq-info">▼ Signal Exit</span>
+          <span className="inline-flex items-center gap-1 text-tq-neg">▼ Stop-Loss</span>
         </div>
-        <div className="font-mono-num text-[11px] text-tq-muted">
-          {active.iso.slice(0, 16).replace('T', ' ')} | Close:{' '}
-          <span className="text-cyan-300">{fmtPrice(active.price)}</span>
+        <div className="flex items-center gap-2 tnum text-tq-muted">
+          <span>
+            {active.iso.slice(0, 16).replace('T', ' ')} |{' '}
+            <strong className="text-tq-ink">{fmtPrice(active.price)}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => chartRef.current?.timeScale().fitContent()}
+            aria-label="Fit spot signal chart"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2 py-0.5 text-[10px] font-medium text-tq-muted hover:border-tq-accent hover:text-tq-ink lg:min-h-0"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Fit
+          </button>
         </div>
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full max-w-full select-none overflow-hidden"
-        onMouseLeave={() => setHoverIdx(null)}
-        onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const relX = ((e.clientX - rect.left) / rect.width) * width;
-          const idx = Math.round(((relX - padL) / plotW) * (equityCurve.length - 1));
-          setHoverIdx(Math.max(0, Math.min(equityCurve.length - 1, idx)));
-        }}
-      >
-        {[0, 0.33, 0.66, 1].map((t) => {
-          const val = minP + t * pRange;
-          const y = yAt(val);
-          return (
-            <g key={t}>
-              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="var(--tq-chart-grid)" strokeWidth="1" />
-              <text
-                x={padL - 8}
-                y={y + 3}
-                textAnchor="end"
-                fill="var(--tq-muted)"
-                className="font-mono-num text-[10px]"
-              >
-                {fmtPrice(val)}
-              </text>
-            </g>
-          );
-        })}
-
-        <path d={pricePath} fill="none" stroke="var(--tq-info)" strokeWidth="1.8" />
-
-        {trades.map((tr) => {
-          const ei = tsIndex.get(tr.entryTimestamp);
-          const xi = tsIndex.get(tr.exitTimestamp);
-          return (
-            <g key={tr.id}>
-              {ei !== undefined && (
-                <polygon
-                  points={`${xAt(ei)},${yAt(tr.entryPrice) - 6} ${xAt(ei) - 4.5},${yAt(tr.entryPrice) + 3} ${xAt(ei) + 4.5},${yAt(tr.entryPrice) + 3}`}
-                  fill="var(--tq-pos)"
-                />
-              )}
-              {xi !== undefined && (
-                <polygon
-                  points={`${xAt(xi)},${yAt(tr.exitPrice) + 6} ${xAt(xi) - 4.5},${yAt(tr.exitPrice) - 3} ${xAt(xi) + 4.5},${yAt(tr.exitPrice) - 3}`}
-                  fill={tr.exitReason === 'stop_loss' ? 'var(--tq-neg)' : 'var(--tq-info)'}
-                />
-              )}
-            </g>
-          );
-        })}
-
-        <line
-          x1={xAt(activeIdx)}
-          x2={xAt(activeIdx)}
-          y1={padT}
-          y2={padT + plotH}
-          stroke="var(--tq-chart-axis)"
-          strokeDasharray="3 3"
-          strokeWidth="1"
-        />
-        <circle cx={xAt(activeIdx)} cy={yAt(active.price)} r="3.5" fill="var(--tq-info)" />
-      </svg>
+      <div ref={containerRef} className="h-[196px] w-full" aria-label="Interactive Price and Trade Signals Canvas" />
     </div>
   );
 }

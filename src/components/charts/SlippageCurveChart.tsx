@@ -12,14 +12,14 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
   const unroutable = tiers.filter((t) => t.unroutable || t.error || t.slippageBps === null);
   if (valid.length === 0) {
     return (
-      <div className="flex h-48 flex-col items-center justify-center gap-1 rounded-lg border border-tq-border bg-tq-surface-alt px-4 text-center text-xs text-tq-muted">
+      <div className="flex h-48 flex-col items-center justify-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-4 text-center text-xs text-tq-muted">
         <span>
           {unroutable.length > 0
             ? 'Unroutable on Jupiter at tested notionals.'
             : 'Waiting for live Jupiter quotes...'}
         </span>
         {unroutable[0]?.errorReason && (
-          <span className="text-[11px] text-rose-400">{unroutable[0].errorReason}</span>
+          <span className="text-[11px] text-tq-neg">{unroutable[0].errorReason}</span>
         )}
       </div>
     );
@@ -39,12 +39,12 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
   const barW = Math.min(72, (plotW / valid.length) * 0.52);
 
   return (
-    <div className="min-w-0 rounded-lg border border-tq-border bg-tq-surface-alt p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-tq-ink">
+    <div className="min-w-0 rounded border border-tq-border bg-tq-surface-alt p-2.5">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <span className="font-semibold text-tq-ink">
           Jupiter Size-Induced Market Impact vs $100 Baseline (bps)
         </span>
-        <span className="font-mono-num text-[11px] text-amber-400">
+        <span className="tnum text-tq-warn">
           Dashed line = 25 bps TWAP split threshold
           {unroutable.length > 0 ? ` · ${unroutable.length} unroutable` : ''}
         </span>
@@ -57,7 +57,7 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
           return (
             <g key={t}>
               <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="var(--tq-chart-grid)" strokeWidth="1" />
-              <text x={padL - 8} y={y + 3} textAnchor="end" fill="var(--tq-muted)" className="font-mono-num text-[10px]">
+              <text x={padL - 8} y={y + 3} textAnchor="end" fill="var(--tq-muted)" className="tnum text-[10px]">
                 {fmtNum(val, 0)}
               </text>
             </g>
@@ -83,11 +83,11 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
 
           return (
             <g key={t.orderUsd}>
-              <rect x={cx - barW / 2} y={y} width={barW} height={h} rx="3" fill={color} fillOpacity="0.88" />
-              <text x={cx} y={y - 6} textAnchor="middle" fill="var(--tq-ink)" className="font-mono-num text-[10px]">
+              <rect x={cx - barW / 2} y={y} width={barW} height={h} rx="2" fill={color} fillOpacity="0.88" />
+              <text x={cx} y={y - 6} textAnchor="middle" fill="var(--tq-ink)" className="tnum text-[10px]">
                 {t.slippageBps.toFixed(1)} bps
               </text>
-              <text x={cx} y={height - 12} textAnchor="middle" fill="var(--tq-muted)" className="font-mono-num text-[11px]">
+              <text x={cx} y={height - 12} textAnchor="middle" fill="var(--tq-muted)" className="tnum text-[11px]">
                 {fmtUsd(t.orderUsd, true)}
               </text>
             </g>

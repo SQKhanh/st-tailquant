@@ -28,7 +28,7 @@ export function QuantTooltip({
   label,
   summary,
   formula,
-  uppercaseLabel = true,
+  uppercaseLabel = false,
 }: {
   label: string;
   summary: string;
@@ -78,7 +78,7 @@ export function QuantTooltip({
         type="button"
         aria-label={`Explain ${label}`}
         onClick={(e) => e.stopPropagation()}
-        className="inline-flex min-h-[44px] min-w-[44px] -mx-2 -my-3 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:text-cyan-300 focus:text-cyan-300 focus:outline-none lg:m-0 lg:h-4 lg:w-4 lg:min-h-0 lg:min-w-0"
+        className="inline-flex min-h-[44px] min-w-[44px] -mx-2 -my-3 shrink-0 items-center justify-center rounded text-tq-muted transition hover:text-tq-accent focus:text-tq-accent focus:outline-none lg:m-0 lg:h-4 lg:w-4 lg:min-h-0 lg:min-w-0"
         {...getReferenceProps()}
       >
         <Info className="h-3 w-3" />
@@ -89,7 +89,7 @@ export function QuantTooltip({
           <div
             ref={setFloatingEl}
             style={floatingStyles}
-            className="z-50 max-w-[270px] rounded-lg border border-tq-border bg-tq-surface p-2.5 text-left shadow-2xl backdrop-blur"
+            className="z-50 max-w-[270px] rounded-md border border-tq-border bg-tq-surface p-2.5 text-left shadow-md"
             {...getFloatingProps()}
           >
             <FloatingArrow
@@ -104,7 +104,7 @@ export function QuantTooltip({
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-tq-muted">{summary}</p>
             {formula && (
-              <div className="mt-1.5 rounded border border-tq-border bg-tq-surface-alt px-2 py-1 font-mono-num text-[10px] text-cyan-300">
+              <div className="mt-1.5 rounded border border-tq-border bg-tq-surface-alt px-2 py-1 tq-code text-[10px] text-tq-accent">
                 {formula}
               </div>
             )}

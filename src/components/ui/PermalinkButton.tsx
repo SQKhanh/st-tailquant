@@ -43,9 +43,9 @@ export function PermalinkButton({
       type="button"
       onClick={() => void handleCopy()}
       aria-label="Copy Quant Permalink"
-      className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-xs font-medium text-cyan-300 hover:bg-cyan-500/20 lg:min-h-0"
+      className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs font-medium text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:min-h-0"
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Link2 className="h-3.5 w-3.5" />}
+      {copied ? <Check className="h-3.5 w-3.5 text-tq-pos" /> : <Link2 className="h-3.5 w-3.5" />}
       <span>{copied ? 'Copied!' : 'Permalink'}</span>
     </button>
   );

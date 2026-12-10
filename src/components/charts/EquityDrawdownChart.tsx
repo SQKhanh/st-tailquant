@@ -1,7 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AreaSeries,
+  HistogramSeries,
+  LineSeries,
+  LineStyle,
+  createChart,
+  type IChartApi,
+  type ISeriesApi,
+  type UTCTimestamp,
+} from 'lightweight-charts';
+import { RotateCcw } from 'lucide-react';
 import { fmtUsd } from '@/domain/shared/format';
+import { buildTvChartOptions, parseLabelToUtcSec, useChartThemePalette } from './tvTheme';
 
 export interface EquitySeriesPoint {
   label: string;
@@ -9,6 +21,10 @@ export interface EquitySeriesPoint {
   netEquity: number;
   survivorEquity?: number;
   drawdownPct: number;
+}
+
+interface NormalizedRow extends EquitySeriesPoint {
+  time: UTCTimestamp;
 }
 
 export function EquityDrawdownChart({
@@ -20,15 +36,144 @@ export function EquityDrawdownChart({
   mode: 'single' | 'basket';
   loading?: boolean;
 }) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const netRef = useRef<ISeriesApi<'Area'> | null>(null);
+  const grossRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const survRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const ddRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const palette = useChartThemePalette();
+  const [hoverPoint, setHoverPoint] = useState<NormalizedRow | null>(null);
 
-  if (!data || data.length < 2) {
+  const normalized = useMemo<NormalizedRow[]>(() => {
+    if (!data || data.length < 2) return [];
+    let prev = -1;
+    const rows: NormalizedRow[] = [];
+    for (let idx = 0; idx < data.length; idx += 1) {
+      const pt = data[idx];
+      const time = parseLabelToUtcSec(pt.label, idx, prev);
+      prev = time;
+      rows.push({ ...pt, time });
+    }
+    return rows;
+  }, [data]);
+
+  const hasSurvivor = mode === 'basket' && normalized.some((d) => d.survivorEquity !== undefined);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || normalized.length < 2) return;
+
+    const chart = createChart(
+      container,
+      buildTvChartOptions(palette, 286, {
+        rightPriceScale: {
+          borderColor: palette.border,
+          scaleMargins: { top: 0.08, bottom: 0.28 },
+        },
+        localization: {
+          priceFormatter: (v: number) => fmtUsd(v, true),
+        },
+      })
+    );
+
+    const netSeries = chart.addSeries(AreaSeries, {
+      lineColor: palette.pos,
+      topColor: palette.posAreaTop,
+      bottomColor: palette.posAreaBottom,
+      lineWidth: 2,
+    });
+    netSeries.setData(normalized.map((d) => ({ time: d.time, value: d.netEquity })));
+
+    const grossSeries = chart.addSeries(LineSeries, {
+      color: palette.muted,
+      lineWidth: 1,
+      lineStyle: LineStyle.Dotted,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    grossSeries.setData(normalized.map((d) => ({ time: d.time, value: d.grossEquity })));
+
+    let survSeries: ISeriesApi<'Line'> | null = null;
+    if (hasSurvivor) {
+      survSeries = chart.addSeries(LineSeries, {
+        color: palette.warn,
+        lineWidth: 2,
+        lineStyle: LineStyle.Dashed,
+        priceLineVisible: false,
+      });
+      survSeries.setData(
+        normalized
+          .filter((d) => d.survivorEquity !== undefined)
+          .map((d) => ({ time: d.time, value: d.survivorEquity as number }))
+      );
+    }
+
+    const ddSeries = chart.addSeries(HistogramSeries, {
+      priceScaleId: 'dd',
+      color: palette.negFill,
+      base: 0,
+      priceFormat: {
+        type: 'custom',
+        formatter: (v: number) => `${v.toFixed(1)}%`,
+        minMove: 0.1,
+      },
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
+    chart.priceScale('dd').applyOptions({
+      scaleMargins: { top: 0.76, bottom: 0.02 },
+      borderVisible: false,
+    });
+    ddSeries.setData(normalized.map((d) => ({ time: d.time, value: -Math.max(0, d.drawdownPct) })));
+
+    chart.timeScale().fitContent();
+
+    const byTime = new Map<number, NormalizedRow>();
+    normalized.forEach((row) => byTime.set(row.time, row));
+
+    chart.subscribeCrosshairMove((param) => {
+      if (!param.time || typeof param.time !== 'number') {
+        setHoverPoint(null);
+        return;
+      }
+      const match = byTime.get(param.time);
+      if (match) setHoverPoint(match);
+    });
+
+    chartRef.current = chart;
+    netRef.current = netSeries;
+    grossRef.current = grossSeries;
+    survRef.current = survSeries;
+    ddRef.current = ddSeries;
+
+    return () => {
+      chartRef.current = null;
+      netRef.current = null;
+      grossRef.current = null;
+      survRef.current = null;
+      ddRef.current = null;
+      chart.remove();
+    };
+    // Palette reactions handled below without rebuilding series state
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [normalized, hasSurvivor]);
+
+  useEffect(() => {
+    chartRef.current?.applyOptions(buildTvChartOptions(palette, 286));
+    netRef.current?.applyOptions({
+      lineColor: palette.pos,
+      topColor: palette.posAreaTop,
+      bottomColor: palette.posAreaBottom,
+    });
+    grossRef.current?.applyOptions({ color: palette.muted });
+    survRef.current?.applyOptions({ color: palette.warn });
+    ddRef.current?.applyOptions({ color: palette.negFill });
+  }, [palette]);
+
+  if (normalized.length < 2) {
     return (
-      <div
-        className={`flex h-72 items-center justify-center rounded-lg border border-tq-border bg-tq-surface-alt text-xs text-tq-muted ${
-          loading ? 'animate-pulse' : ''
-        }`}
-      >
+      <div className="flex h-72 items-center justify-center rounded border border-tq-border bg-tq-surface-alt text-xs text-tq-muted">
         {loading
           ? 'Loading live CoinGecko OHLCV & simulating strategy equity...'
           : 'Insufficient OHLCV points to render equity curve'}
@@ -36,142 +181,56 @@ export function EquityDrawdownChart({
     );
   }
 
-  const width = 820;
-  const topHeight = 186;
-  const ddHeight = 96;
-  const totalHeight = topHeight + ddHeight + 42;
-  const padL = 62;
-  const padR = 18;
-  const padT = 16;
-  const plotW = width - padL - padR;
-
-  const allEq = data.flatMap((d) =>
-    d.survivorEquity !== undefined
-      ? [d.grossEquity, d.netEquity, d.survivorEquity]
-      : [d.grossEquity, d.netEquity]
-  );
-  const minEq = Math.min(...allEq) * 0.992;
-  const maxEq = Math.max(...allEq) * 1.008;
-  const eqRange = Math.max(1, maxEq - minEq);
-  const peakObservedDd = Math.max(...data.map((d) => d.drawdownPct));
-  const maxDd = Math.max(8, peakObservedDd * 1.22);
-
-  const xAt = (i: number) => padL + (i / Math.max(1, data.length - 1)) * plotW;
-  const yEq = (v: number) => padT + (1 - (v - minEq) / eqRange) * (topHeight - padT - 14);
-  const ddTop = topHeight + 22;
-  const ddPlotH = ddHeight - 16;
-  const yDd = (dd: number) => ddTop + (Math.min(maxDd, Math.max(0, dd)) / maxDd) * ddPlotH;
-
-  const buildPath = (fn: (d: EquitySeriesPoint) => number) =>
-    data
-      .map((d, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yEq(fn(d)).toFixed(1)}`)
-      .join(' ');
-
-  const netPath = buildPath((d) => d.netEquity);
-  const grossPath = buildPath((d) => d.grossEquity);
-  const survivorPath =
-    mode === 'basket' && data[0].survivorEquity !== undefined
-      ? buildPath((d) => d.survivorEquity ?? d.netEquity)
-      : null;
-
-  const ddArea = [
-    `M${xAt(0).toFixed(1)},${ddTop}`,
-    ...data.map((d, i) => `L${xAt(i).toFixed(1)},${yDd(d.drawdownPct).toFixed(1)}`),
-    `L${xAt(data.length - 1).toFixed(1)},${ddTop}`,
-    'Z',
-  ].join(' ');
-
-  const activeIdx = hoverIdx !== null && data[hoverIdx] ? hoverIdx : data.length - 1;
-  const active = data[activeIdx];
+  const active = hoverPoint ?? normalized[normalized.length - 1];
 
   return (
-    <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="inline-flex items-center gap-1.5 text-emerald-400">
-            <span className="h-2 w-4 rounded-sm" style={{ backgroundColor: 'var(--tq-pos)' }} />
-            {mode === 'basket' ? 'Unbiased Net Equity (All Pools)' : 'Net Equity (After Fee & Slippage)'}
+    <div className="min-w-0 rounded border border-tq-border bg-tq-surface-alt p-2.5">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 font-medium text-tq-pos">
+            <span className="h-0.5 w-3.5 bg-[var(--tq-pos)]" />
+            {mode === 'basket' ? 'Unbiased Net Equity' : 'Net Equity'}
           </span>
           <span className="inline-flex items-center gap-1.5 text-tq-muted">
-            <span className="h-0.5 w-4 border-t-2 border-dashed" style={{ borderColor: 'var(--tq-muted)' }} />
-            Gross Equity (Zero Cost)
+            <span className="h-0.5 w-3.5 border-t border-dotted border-[var(--tq-muted)]" />
+            Gross
           </span>
-          {survivorPath && (
-            <span className="inline-flex items-center gap-1.5 text-amber-400">
-              <span className="h-0.5 w-4 border-t-2 border-dashed" style={{ borderColor: 'var(--tq-warn)' }} />
+          {hasSurvivor && (
+            <span className="inline-flex items-center gap-1.5 font-medium text-tq-warn">
+              <span className="h-0.5 w-3.5 border-t border-dashed border-[var(--tq-warn)]" />
               Survivor-Only Illusion
             </span>
           )}
-          <span className="inline-flex items-center gap-1.5 text-rose-400">
-            <span className="h-2 w-3 rounded-sm bg-rose-500/50" />
-            Underwater Drawdown
+          <span className="inline-flex items-center gap-1.5 text-tq-neg">
+            <span className="h-2 w-2.5 rounded-[1px] bg-[var(--tq-neg)] opacity-75" />
+            Underwater DD
           </span>
         </div>
-        <div className="font-mono-num text-[11px] text-tq-muted">
-          {active.label.slice(0, 16).replace('T', ' ')} | Net:{' '}
-          <span className="text-emerald-400">{fmtUsd(active.netEquity)}</span> | Gross:{' '}
-          <span className="text-tq-ink">{fmtUsd(active.grossEquity)}</span> | DD:{' '}
-          <span className="text-rose-400">-{active.drawdownPct.toFixed(2)}%</span>
+
+        <div className="flex flex-wrap items-center gap-2 tnum text-tq-muted">
+          <span>{active.label.slice(0, 16).replace('T', ' ')}</span>
+          <span>
+            Net <strong className="text-tq-pos">{fmtUsd(active.netEquity)}</strong>
+          </span>
+          <span>
+            Gross <strong className="text-tq-ink">{fmtUsd(active.grossEquity)}</strong>
+          </span>
+          <span>
+            DD <strong className="text-tq-neg">-{active.drawdownPct.toFixed(2)}%</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => chartRef.current?.timeScale().fitContent()}
+            aria-label="Fit equity chart view"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2 py-0.5 text-[10px] font-medium text-tq-muted hover:border-tq-accent hover:text-tq-ink lg:min-h-0"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Fit
+          </button>
         </div>
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${totalHeight}`}
-        className="w-full max-w-full select-none overflow-hidden"
-        onMouseLeave={() => setHoverIdx(null)}
-        onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const relX = ((e.clientX - rect.left) / rect.width) * width;
-          const idx = Math.round(((relX - padL) / plotW) * (data.length - 1));
-          setHoverIdx(Math.max(0, Math.min(data.length - 1, idx)));
-        }}
-      >
-        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
-          const val = minEq + t * eqRange;
-          const y = yEq(val);
-          return (
-            <g key={t}>
-              <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="var(--tq-chart-grid)" strokeWidth="1" />
-              <text x={padL - 8} y={y + 3} textAnchor="end" fill="var(--tq-muted)" className="font-mono-num text-[10px]">
-                {fmtUsd(val, true)}
-              </text>
-            </g>
-          );
-        })}
-
-        <line x1={padL} x2={width - padR} y1={ddTop} y2={ddTop} stroke="var(--tq-chart-axis)" strokeWidth="1" />
-        <text x={padL - 8} y={ddTop + 4} textAnchor="end" fill="var(--tq-muted)" className="font-mono-num text-[10px]">
-          0%
-        </text>
-        <text x={padL - 8} y={ddTop + ddPlotH} textAnchor="end" fill="var(--tq-neg)" className="font-mono-num text-[10px]">
-          -{maxDd.toFixed(1)}%
-        </text>
-
-        <path d={ddArea} fill="var(--tq-dd-fill)" stroke="var(--tq-neg)" strokeWidth="1.2" />
-        <path d={grossPath} fill="none" stroke="var(--tq-muted)" strokeWidth="1.5" strokeDasharray="4 4" />
-        {survivorPath && (
-          <path d={survivorPath} fill="none" stroke="var(--tq-warn)" strokeWidth="1.8" strokeDasharray="6 3" />
-        )}
-        <path d={netPath} fill="none" stroke="var(--tq-pos)" strokeWidth="2.2" />
-
-        <line
-          x1={xAt(activeIdx)}
-          x2={xAt(activeIdx)}
-          y1={padT}
-          y2={ddTop + ddHeight - 8}
-          stroke="var(--tq-chart-axis)"
-          strokeDasharray="3 3"
-          strokeWidth="1"
-        />
-        <circle
-          cx={xAt(activeIdx)}
-          cy={yEq(active.netEquity)}
-          r="4"
-          fill="var(--tq-pos)"
-          stroke="var(--tq-surface-alt)"
-          strokeWidth="1.5"
-        />
-      </svg>
+      <div ref={containerRef} className="h-[286px] w-full" aria-label="Interactive Equity & Drawdown Canvas" />
     </div>
   );
 }

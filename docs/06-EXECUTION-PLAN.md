@@ -122,3 +122,13 @@
 | **`[MAJOR #2]` LP Frontier** | Raised `activeEfficiencyForBand` cap (`110x` `<=5bps` / `60x` `>5bps`) restoring distinct `±2%..±20%` JitoSOL tiers | ✅ `quant-v12-1.test.ts` + Live `JitoSOL/SOL` 4-band check |
 | **`[MAJOR #3]` `$5M NVDAx`** | `recommendTwapSplits` returns `unroutable: true, recommendedSliceSlippageBps: null`; `ExitLadderPanel` prints `N/A (Unroutable)` | ✅ `quant-v12-1.test.ts` + Live Desk 3 `$5.00M NVDAx` Playwright |
 | **`[MAJOR #4]` + `TQ-V121-04..05` + Minors** | Dynamic 3-distinct wallet merge (`3 wallets merged`), `refreshEpoch` joint recovery, `useId()` sliders, `Out of Range` badge, capture `/` focus lock, `sm:hidden` `320px` Frontier cards, `publicnode` RPC failover + non-degraded cache | ✅ `npm run check:arch` (`95/95`), `npm run build`, `48/48` Playwright |
+
+---
+
+## `TailQuant v13.0` — Flagship Workstation Design Overhaul (`Carbon Obsidian + TradingView Canvas + 0/0 Slop`)
+
+| Pillar | Deliverables | Verification Gate |
+|---|---|---|
+| **Palette, Typography & Zero Slop** | Switched `globals.css` & `layout.tsx` to **Carbon Obsidian (`#07090c/#0d1117/#10e0a8`)** + **Alabaster Financial Paper (`#f6f7f9/#ffffff/#047857`)**, **`IBM_Plex_Sans` + `.tnum`** UI numerals & **`.tq-code`** `IBM_Plex_Mono` strictly scoped to pubkeys/hashes/equations; eliminated `Inter`, uppercase kickers, glowing dots, `rounded-xl` nesting mismatches, and multi-hue box confetti. | ✅ `kill_ai_slop_scan.mjs src` = **`0 groups, 0 hits`** (down from `545` across `17` groups) |
+| **Compact Command Shell + `MarketPulseRibbon`** | Consolidated `TerminalHeader.tsx` + `TerminalCommandStrip.tsx` into a ~`82px` sticky workstation bar with geometric SVG monogram mark, segmented `2px` underline Desk tabs, and slim `MarketPulseRibbon.tsx` (`Synced Xs ago`, `/api/health` SOL benchmark, quick-jump asset audit chips). | ✅ `48/48` Dual-Theme 6-Viewport (`>= 44px` mobile tap targets, `0` clipping) |
+| **TradingView `lightweight-charts@5.4.0` Canvases & Asymmetric Hero Stages** | Upgraded `EquityDrawdownChart.tsx` (Net/Gross/Survivor + Underwater DD Histogram Canvas) and `PriceSignalsChart.tsx` (`createSeriesMarkers` triangles); built **`TvLpReplayChart.tsx`** inside Desk 2 `8/4` Hero Stage with **`0ms` live-sliding `Lower`/`Upper` CLMM `createPriceLine` barriers**; modularized `BacktestHeroKpiRail.tsx` (`<= 300` LOC/file). | ✅ `npm run check:arch` (`187` modules, `95/95` Vitest), `npm run build` (`22` routes), Live API & Playwright Canvas verified |

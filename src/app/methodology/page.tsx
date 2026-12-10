@@ -80,16 +80,16 @@ export default function MethodologyPage() {
   ];
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-tq-bg text-slate-200">
+    <div className="min-h-screen overflow-x-hidden bg-tq-bg text-tq-ink">
       <div className="mx-auto max-w-5xl px-3 py-6 sm:px-4 sm:py-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-tq-border pb-4">
           <div className="flex min-w-0 items-center gap-3">
-            <BookOpen className="h-6 w-6 shrink-0 text-cyan-400" />
+            <BookOpen className="h-6 w-6 shrink-0 text-tq-accent" />
             <div className="min-w-0">
-              <h1 className="break-words text-lg font-bold text-white sm:text-xl">
-                TailQuant v12.2 — Mathematical Methodology &amp; Verification
+              <h1 className="font-display break-words text-xl font-bold text-tq-ink-strong sm:text-2xl">
+                TailQuant v13.0 — Mathematical Methodology &amp; Verification
               </h1>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-tq-muted">
                 Full formula transparency, non-custodial security controls &amp; explicit model boundaries
               </p>
             </div>
@@ -98,14 +98,14 @@ export default function MethodologyPage() {
             <ThemeToggle />
             <Link
               href="/brief"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 lg:min-h-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded border border-tq-border bg-tq-surface px-3 py-1.5 text-xs font-semibold text-tq-warn hover:border-tq-accent lg:min-h-0"
             >
               <Activity className="h-3.5 w-3.5" />
               60s Risk Brief
             </Link>
             <Link
               href="/"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-tq-border bg-tq-surface px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:border-emerald-500/50 lg:min-h-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded border border-tq-border bg-tq-surface px-3 py-1.5 text-xs font-semibold text-tq-pos hover:border-tq-accent lg:min-h-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Terminal
@@ -113,17 +113,17 @@ export default function MethodologyPage() {
           </div>
         </div>
 
-        <div className="space-y-4">
-          <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5">
-            <h2 className="mb-3 inline-flex items-center gap-2 text-sm font-bold text-emerald-300">
+        <div className="space-y-3.5">
+          <section className="rounded-md border border-tq-border border-l-2 border-l-[var(--tq-accent)] bg-tq-surface p-4 sm:p-5">
+            <h3 className="mb-3 inline-flex items-center gap-2 text-sm font-bold text-tq-pos">
               <Lock className="h-4 w-4" />
               Can You Trust These Numbers? · Verification &amp; Security Ledger
-            </h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            </h3>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {auditChecks.map((item) => (
-                <div key={item.claim} className="rounded-lg border border-tq-border bg-tq-surface-alt p-3">
-                  <div className="text-xs font-semibold text-white">{item.claim}</div>
-                  <div className="mt-1 text-[11px] text-slate-300">{item.proof}</div>
+                <div key={item.claim} className="rounded border border-tq-border bg-tq-surface-alt p-3">
+                  <div className="text-xs font-semibold text-tq-ink-strong">{item.claim}</div>
+                  <div className="mt-1 text-[11px] text-tq-muted">{item.proof}</div>
                 </div>
               ))}
             </div>
@@ -132,16 +132,16 @@ export default function MethodologyPage() {
           {formulas.map((f) => (
             <section
               key={f.title}
-              className="rounded-xl border border-tq-border bg-tq-surface p-5"
+              className="rounded-md border border-tq-border bg-tq-surface p-4 sm:p-5"
             >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="min-w-0 break-words text-sm font-bold text-emerald-300">{f.title}</h2>
-                <span className="min-w-0 break-words [overflow-wrap:anywhere] font-mono-num text-[11px] text-slate-400">{f.source}</span>
+                <h3 className="min-w-0 break-words text-sm font-bold text-tq-pos">{f.title}</h3>
+                <span className="min-w-0 break-words [overflow-wrap:anywhere] tq-code text-[11px] text-tq-muted">{f.source}</span>
               </div>
-              <ul className="space-y-1.5 font-mono-num text-xs text-slate-300">
+              <ul className="space-y-1.5 tq-code text-xs text-tq-ink">
                 {f.equations.map((eq) => (
                   <li key={eq} className="flex min-w-0 items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-tq-info" />
                     <span className="min-w-0 break-words [overflow-wrap:anywhere]">{eq}</span>
                   </li>
                 ))}
@@ -149,30 +149,30 @@ export default function MethodologyPage() {
             </section>
           ))}
 
-          <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-5">
-            <h2 className="mb-2 inline-flex items-center gap-2 text-sm font-bold text-amber-300">
+          <section className="rounded-md border border-tq-border border-l-2 border-l-[var(--tq-warn)] bg-tq-surface p-4 sm:p-5">
+            <h3 className="mb-2 inline-flex items-center gap-2 text-sm font-bold text-tq-warn">
               <ShieldAlert className="h-4 w-4" />
               Explicit Model Assumptions &amp; Risk Boundaries
-            </h2>
-            <ul className="list-disc space-y-1.5 pl-5 text-xs text-slate-300">
+            </h3>
+            <ul className="list-disc space-y-1.5 pl-5 text-xs text-tq-muted">
               {limitations.map((lim) => (
                 <li key={lim}>{lim}</li>
               ))}
             </ul>
           </section>
 
-          <section className="rounded-xl border border-tq-border bg-tq-surface p-5 text-xs text-slate-300">
-            <h2 className="mb-2 inline-flex items-center gap-2 text-sm font-bold text-white">
-              <Database className="h-4 w-4 text-emerald-400" />
+          <section className="rounded-md border border-tq-border bg-tq-surface p-4 text-xs text-tq-muted sm:p-5">
+            <h3 className="mb-2 inline-flex items-center gap-2 text-sm font-bold text-tq-ink-strong">
+              <Database className="h-4 w-4 text-tq-pos" />
               Data Attribution &amp; Unit Test Reproducibility
-            </h2>
+            </h3>
             <p className="mb-2">
               All historical candles, inactive coin directories, trade prints, top holder distributions, derivatives funding, token prices, wallet balances/PnL, and tokenized equity feeds are served strictly server-side from{' '}
               <a
                 href="https://www.coingecko.com/en/api"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-[44px] items-center font-semibold text-emerald-400 hover:underline lg:inline lg:min-h-0"
+                className="inline-flex min-h-[44px] items-center font-semibold text-tq-pos hover:underline lg:inline lg:min-h-0"
               >
                 CoinGecko API (Analyst Plan)
               </a>{' '}
@@ -182,7 +182,7 @@ export default function MethodologyPage() {
             <div className="mb-3">
               <BrandAttribution showDisclaimer={true} />
             </div>
-            <p className="break-words font-mono-num text-[11px] text-slate-400">
+            <p className="break-words tq-code text-[11px] text-tq-muted">
               Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (95 Vitest specs across 15 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
             </p>
           </section>

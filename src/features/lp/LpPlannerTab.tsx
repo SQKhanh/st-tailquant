@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { ImpermanentLossChart } from '@/components/charts/ImpermanentLossChart';
+import { TvLpReplayChart } from '@/components/charts/TvLpReplayChart';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { MetricCard } from '@/components/ui/MetricCard';
 import { fmtNegPct, fmtPct } from '@/domain/shared/format';
@@ -28,7 +29,7 @@ export function LpPlannerTab({
   const s = useLpState(selectedMintOverride, initialPermalink);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <LpControlsBar
         mint={s.mint}
         setMint={s.setMint}
@@ -58,58 +59,101 @@ export function LpPlannerTab({
 
       {s.data && (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <MetricCard
-              label="Realized Vol (Ann.)"
-              value={`${s.data.volatility.annualizedVolPct.toFixed(1)}%`}
-              sub={`Daily σ ${s.data.volatility.dailyVolPct.toFixed(2)}% (${s.data.volatility.ohlcvBars}h bars)`}
-              tone="amber"
-            />
-            <MetricCard
-              label="Range Fee APR"
-              value={s.topCleanEval ? `${s.topCleanEval.effectiveRangeFeeAprPct.toFixed(1)}%` : '—'}
-              sub={s.topCleanEval ? `${s.topCleanEval.clmmEfficiencyMultiplier.toFixed(2)}x CLMM · ${s.topCleanEval.timeInRangeProbPct.toFixed(0)}% in-range` : ''}
-              tone="emerald"
-            />
-            <MetricCard
-              label="1st-Passage Breach"
-              value={s.topCleanEval ? `${s.topCleanEval.firstPassageTouchProbPct.toFixed(0)}% Touch` : '—'}
-              sub={
-                s.topCleanEval
-                  ? `Terminal ${s.topCleanEval.terminalOutOfRangeProbPct.toFixed(0)}% (↓${s.topCleanEval.lowerBreachProbPct.toFixed(0)}% ↑${s.topCleanEval.upperBreachProbPct.toFixed(0)}%)`
-                  : '—'
-              }
-              tone="rose"
-              tooltip={{
-                label: 'Continuous First-Passage Touch vs Terminal Breach',
-                summary:
-                  'Reflection Principle barrier probability guarantees Continuous Path Touch Prob ≥ Terminal Expiry Breach Prob under GBM diffusion.',
-                formula: 'P_touch(τ) ≥ P_terminal(τ)',
-              }}
-            />
-            <MetricCard
-              label="LVR-Adjusted Edge"
-              value={s.topCleanEval ? fmtPct(s.topCleanEval.netClmmEdgeAfterLvrPct) : '—'}
-              sub={
-                s.topCleanEval
-                  ? `LVR ${fmtNegPct(s.topCleanEval.expectedLvrCostPct)} · Rebal ${fmtNegPct(s.topCleanEval.rebalanceDragPct)}`
-                  : '$0'
-              }
-              tone={(s.topCleanEval?.netClmmEdgeAfterLvrPct ?? 0) >= 0 ? 'emerald' : 'rose'}
-              tooltip={{
-                label: 'Milionis LVR & Sigma-Coupled Rebalance Cost',
-                summary:
-                  'Separates ongoing Loss-Versus-Rebalancing (σ² arbitrage bleed) from discrete range-reset gas/slippage drag.',
-                formula: 'Net_LVR = Fees − LVR(σ²,√t) − Rebal_Drag',
-              }}
-            />
-            <MetricCard
-              label="Top-10 Whales"
-              value={s.data.whaleHolders ? `${s.data.whaleHolders.top10Pct.toFixed(1)}%` : 'N/A'}
-              sub={s.data.whaleHolders ? `Top 1 wallet: ${s.data.whaleHolders.top1Pct.toFixed(1)}%` : 'CoinGecko /top_holders'}
-              tone={(s.data.whaleHolders?.top10Pct ?? 0) > 50 ? 'rose' : 'cyan'}
-              className="col-span-2 md:col-span-1"
-            />
+          {/* Asymmetric 8/4 Hero: Live Interactive Path Replay Canvas + CLMM Carry Inspector */}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-8">
+              <div className="rounded-md border border-tq-border bg-tq-surface p-3">
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-tq-border pb-2">
+                  <div>
+                    <div className="text-[11px] font-medium text-tq-muted">
+                      Live Range Replay &amp; Net Carry Verdict ({s.data.referencePool.name})
+                    </div>
+                    <h2 className="font-display tnum text-2xl font-bold text-tq-ink-strong sm:text-[26px]">
+                      {s.topCleanEval
+                        ? `${s.topCleanEval.effectiveRangeFeeAprPct.toFixed(1)}% Range APR · Net Edge ${fmtPct(s.topCleanEval.netClmmEdgeAfterLvrPct)}`
+                        : 'Evaluating CLMM Path...'}
+                    </h2>
+                  </div>
+                  <div className="tnum text-xs text-tq-muted">
+                    Band{' '}
+                    <span className="font-semibold text-tq-warn">{s.lowerRatio.toFixed(2)}x</span> –{' '}
+                    <span className="font-semibold text-tq-pos">{s.upperRatio.toFixed(2)}x</span>
+                  </div>
+                </div>
+
+                <TvLpReplayChart
+                  bars={s.data.ohlcvBars}
+                  lowerPct={s.lowerPct}
+                  upperPct={s.upperPct}
+                  horizonDays={s.horizonDays}
+                  pairLabel={`${s.data.referencePool.name} (${s.horizonDays}d Pair Ratio vs Band)`}
+                />
+              </div>
+            </div>
+
+            <div className="min-w-0 lg:col-span-4">
+              <div className="grid grid-cols-2 gap-2">
+                <MetricCard
+                  compact
+                  label="Realized Vol (Ann.)"
+                  value={`${s.data.volatility.annualizedVolPct.toFixed(1)}%`}
+                  sub={`Daily σ ${s.data.volatility.dailyVolPct.toFixed(2)}% (${s.data.volatility.ohlcvBars}h)`}
+                  tone="amber"
+                />
+                <MetricCard
+                  compact
+                  label="Range Fee APR"
+                  value={s.topCleanEval ? `${s.topCleanEval.effectiveRangeFeeAprPct.toFixed(1)}%` : '—'}
+                  sub={
+                    s.topCleanEval
+                      ? `${s.topCleanEval.clmmEfficiencyMultiplier.toFixed(2)}x CLMM · ${s.topCleanEval.timeInRangeProbPct.toFixed(0)}% in-range`
+                      : ''
+                  }
+                  tone="emerald"
+                />
+                <MetricCard
+                  compact
+                  label="1st-Passage Breach"
+                  value={s.topCleanEval ? `${s.topCleanEval.firstPassageTouchProbPct.toFixed(0)}% Touch` : '—'}
+                  sub={
+                    s.topCleanEval
+                      ? `Term ${s.topCleanEval.terminalOutOfRangeProbPct.toFixed(0)}% (↓${s.topCleanEval.lowerBreachProbPct.toFixed(0)}% ↑${s.topCleanEval.upperBreachProbPct.toFixed(0)}%)`
+                      : '—'
+                  }
+                  tone="rose"
+                  tooltip={{
+                    summary:
+                      'Reflection Principle barrier probability guarantees Continuous Path Touch Prob ≥ Terminal Expiry Breach Prob under GBM diffusion.',
+                    formula: 'P_touch(τ) ≥ P_terminal(τ)',
+                  }}
+                />
+                <MetricCard
+                  compact
+                  label="LVR-Adjusted Edge"
+                  value={s.topCleanEval ? fmtPct(s.topCleanEval.netClmmEdgeAfterLvrPct) : '—'}
+                  sub={
+                    s.topCleanEval
+                      ? `LVR ${fmtNegPct(s.topCleanEval.expectedLvrCostPct)} · Rebal ${fmtNegPct(s.topCleanEval.rebalanceDragPct)}`
+                      : '$0'
+                  }
+                  tone={(s.topCleanEval?.netClmmEdgeAfterLvrPct ?? 0) >= 0 ? 'emerald' : 'rose'}
+                  tooltip={{
+                    summary:
+                      'Separates ongoing Loss-Versus-Rebalancing (σ² arbitrage bleed) from discrete range-reset gas/slippage drag.',
+                    formula: 'Net_LVR = Fees − LVR(σ²,√t) − Rebal_Drag',
+                  }}
+                />
+                <div className="col-span-2">
+                  <MetricCard
+                    compact
+                    label="Top-10 Whales"
+                    value={s.data.whaleHolders ? `${s.data.whaleHolders.top10Pct.toFixed(1)}%` : 'N/A'}
+                    sub={s.data.whaleHolders ? `Top 1 wallet: ${s.data.whaleHolders.top1Pct.toFixed(1)}%` : 'CoinGecko /top_holders'}
+                    tone={(s.data.whaleHolders?.top10Pct ?? 0) > 50 ? 'rose' : 'cyan'}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
 
           {s.topCleanEval && (

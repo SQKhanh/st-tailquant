@@ -35,7 +35,7 @@ export function ExecutionTab({
     s.data?.curve?.[s.data.curve.length - 1];
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="min-w-0 space-y-3">
       <ExecutionControlsBar
         selectedMint={s.selectedMint}
         customMint={s.customMint}
@@ -82,14 +82,16 @@ export function ExecutionTab({
 
       {s.data && (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
             <MetricCard
+              compact
               label={`CoinGecko Ref (${s.data.symbol})`}
               value={fmtPrice(s.data.referencePriceUsd)}
               sub={`Jup $100: ${fmtPrice(s.data.baselineJupiterPriceUsd)} (${s.data.crossVenueBasisBps >= 0 ? '+' : ''}${s.data.crossVenueBasisBps.toFixed(1)} bps)`}
               tone="cyan"
             />
             <MetricCard
+              compact
               label={`${fmtUsd(s.orderUsd, true)} Single Impact`}
               value={
                 tierMax && !tierMax.error && !tierMax.unroutable && tierMax.slippageBps !== null
@@ -108,6 +110,7 @@ export function ExecutionTab({
               }
             />
             <MetricCard
+              compact
               label="Optimal TWAP Split"
               value={
                 s.data.twapRecommendation.unroutable ||
@@ -130,6 +133,7 @@ export function ExecutionTab({
               }
             />
             <MetricCard
+              compact
               label="Est. Savings vs 1× Clip"
               value={fmtUsd(s.data.twapRecommendation.estimatedSavedUsd)}
               sub={`Pacing σ(1h) ${s.data.pacing.hourlyVolPct.toFixed(2)}%`}

@@ -70,11 +70,11 @@ export function WalletExecutionForensicsPanel({
   }, [loadForensics, refreshEpoch]);
 
   return (
-    <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="min-w-0 rounded-md border border-tq-border bg-tq-surface p-3.5">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Microscope className="h-4 w-4 text-cyan-400" />
-          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-tq-ink">
+          <Microscope className="h-4 w-4 text-tq-info" />
+          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-tq-ink">
             Realized Execution-Quality Forensics (Historical Swaps vs CoinGecko 1m/1h Arrival)
             <QuantTooltip
               label="Implementation Shortfall on Real Wallet Swaps"
@@ -92,7 +92,7 @@ export function WalletExecutionForensicsPanel({
                 buildWalletForensicsCsv(report)
               )
             }
-            className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-cyan-300 hover:border-cyan-500/50 lg:min-h-0"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-tq-info hover:border-tq-accent lg:min-h-0"
           >
             <Download className="h-3.5 w-3.5" />
             Export Forensics CSV
@@ -101,7 +101,7 @@ export function WalletExecutionForensicsPanel({
       </div>
 
       {loading && (
-        <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-4 font-mono-num text-xs text-tq-muted">
+        <div className="rounded border border-tq-border bg-tq-surface-alt p-3.5 tnum text-xs text-tq-muted">
           Auditing historical onchain DEX swaps against 1m/1h CoinGecko arrival candles...
         </div>
       )}
@@ -109,18 +109,18 @@ export function WalletExecutionForensicsPanel({
       {!loading && error && <ErrorBanner message={error} onRetry={() => void loadForensics()} />}
 
       {!loading && !error && report && report.hasNoSwaps && (
-        <div className="rounded-lg border border-tq-border bg-tq-surface-alt px-3.5 py-3 text-xs text-tq-muted">
+        <div className="rounded border border-tq-border bg-tq-surface-alt px-3.5 py-2.5 text-xs text-tq-muted">
           <strong className="text-tq-ink">No Indexed DEX Swap History:</strong> 0 recent DEX fills indexed for{' '}
-          <code className="text-cyan-300">{address.slice(0, 8)}...</code> (custodial vault / program authority or inactive trader). Select{' '}
+          <code className="tq-code text-tq-info">{address.slice(0, 8)}...</code> (custodial vault / program authority or inactive trader). Select{' '}
           <strong>Active Whale Trader ($5M PnL)</strong> above to inspect live shortfall forensics.
         </div>
       )}
 
       {!loading && !error && report && !report.hasNoSwaps && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 font-mono-num">
-            <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
-              <div className="text-[10px] uppercase text-tq-muted">Realized DEX Volume</div>
+        <div className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4 tnum">
+            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+              <div className="text-[11px] font-medium text-tq-muted">Realized DEX Volume</div>
               <div className="mt-0.5 text-base font-semibold text-tq-ink">
                 {fmtUsd(report.totalRealizedVolumeUsd)}
               </div>
@@ -128,27 +128,27 @@ export function WalletExecutionForensicsPanel({
                 {report.totalSwapCount} fills ({report.benchmarkedSwapCount} benchmarked)
               </div>
             </div>
-            <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
-              <div className="text-[10px] uppercase text-tq-muted">Hidden Shortfall</div>
-              <div className={`mt-0.5 text-base font-semibold ${report.totalHiddenShortfallUsd > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+              <div className="text-[11px] font-medium text-tq-muted">Hidden Shortfall</div>
+              <div className={`mt-0.5 text-base font-semibold ${report.totalHiddenShortfallUsd > 0 ? 'text-tq-neg' : 'text-tq-pos'}`}>
                 {fmtUsd(report.totalHiddenShortfallUsd)}
               </div>
               <div className="text-[10px] text-tq-muted">
                 Mean {report.meanShortfallBps.toFixed(1)} bps · Median {report.medianShortfallBps.toFixed(1)} bps
               </div>
             </div>
-            <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
-              <div className="text-[10px] uppercase text-tq-muted">Est. 4× TWAP Savings</div>
-              <div className="mt-0.5 text-base font-semibold text-emerald-400">
+            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+              <div className="text-[11px] font-medium text-tq-muted">Est. 4× TWAP Savings</div>
+              <div className="mt-0.5 text-base font-semibold text-tq-pos">
                 {fmtUsd(report.estimatedTwap4xSavingsUsd)}
               </div>
               <div className="text-[10px] text-tq-muted">
                 10× Split: {fmtUsd(report.estimatedTwap10xSavingsUsd)}
               </div>
             </div>
-            <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
-              <div className="text-[10px] uppercase text-tq-muted">OHLCV Audit Share</div>
-              <div className="mt-0.5 text-base font-semibold text-cyan-300">
+            <div className="rounded border border-tq-border bg-tq-surface-alt p-2.5">
+              <div className="text-[11px] font-medium text-tq-muted">OHLCV Audit Share</div>
+              <div className="mt-0.5 text-base font-semibold text-tq-info">
                 {report.totalRealizedVolumeUsd > 0
                   ? `${((report.benchmarkedVolumeUsd / report.totalRealizedVolumeUsd) * 100).toFixed(0)}%`
                   : '0%'}
@@ -161,11 +161,11 @@ export function WalletExecutionForensicsPanel({
 
           {report.worstFills.length > 0 && (
             <div className="overflow-x-auto">
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-tq-muted">
+              <div className="mb-1.5 text-[11px] font-semibold text-tq-muted">
                 Worst 5 Executed Fills (Ranked by Hidden Shortfall $)
               </div>
-              <table className="w-full text-left font-mono-num text-xs">
-                <thead className="border-b border-tq-border text-[10px] uppercase text-tq-muted">
+              <table className="w-full text-left tnum text-xs">
+                <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
                   <tr>
                     <th className="py-1.5 pr-2">Timestamp</th>
                     <th className="py-1.5 pr-2">Pool / DEX</th>
@@ -176,7 +176,7 @@ export function WalletExecutionForensicsPanel({
                     <th className="py-1.5 text-right">4× TWAP Saved</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-tq-border/60">
+                <tbody className="divide-y divide-tq-border">
                   {report.worstFills.map((f) => (
                     <tr key={`${f.txHash}-${f.poolAddress}`}>
                       <td className="py-1.5 pr-2 text-[11px] text-tq-muted">
@@ -184,19 +184,19 @@ export function WalletExecutionForensicsPanel({
                       </td>
                       <td className="py-1.5 pr-2 font-sans text-tq-ink">
                         <span className="font-semibold">{f.poolName}</span>{' '}
-                        <span className="text-[10px] uppercase text-cyan-300">{f.poolDex}</span>
+                        <span className="text-[10px] text-tq-info">{f.poolDex}</span>
                       </td>
-                      <td className={`py-1.5 pr-2 uppercase ${f.kind === 'buy' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {f.kind}
+                      <td className={`py-1.5 pr-2 font-semibold ${f.kind === 'buy' ? 'text-tq-pos' : 'text-tq-neg'}`}>
+                        {f.kind.toUpperCase()}
                       </td>
                       <td className="py-1.5 pr-2 text-right text-tq-ink">{fmtUsd(f.volumeUsd)}</td>
                       <td className="py-1.5 pr-2 text-right text-tq-muted">
                         {fmtPrice(f.fillPriceUsd)} / {fmtPrice(f.benchmarkPriceUsd)}
                       </td>
-                      <td className={`py-1.5 pr-2 text-right font-semibold ${f.shortfallBps > 15 ? 'text-rose-400' : 'text-amber-300'}`}>
+                      <td className={`py-1.5 pr-2 text-right font-semibold ${f.shortfallBps > 15 ? 'text-tq-neg' : 'text-tq-warn'}`}>
                         {f.shortfallBps.toFixed(1)} bps ({fmtUsd(f.shortfallUsd)})
                       </td>
-                      <td className="py-1.5 text-right text-emerald-400">
+                      <td className="py-1.5 text-right text-tq-pos">
                         {fmtUsd(f.estimatedSaved4xUsd)}
                       </td>
                     </tr>
@@ -208,11 +208,11 @@ export function WalletExecutionForensicsPanel({
 
           {report.byVenue.length > 0 && (
             <div className="overflow-x-auto">
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-tq-muted">
+              <div className="mb-1.5 text-[11px] font-semibold text-tq-muted">
                 Execution Cost Breakdown by DEX Venue
               </div>
-              <table className="w-full text-left font-mono-num text-xs">
-                <thead className="border-b border-tq-border text-[10px] uppercase text-tq-muted">
+              <table className="w-full text-left tnum text-xs">
+                <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
                   <tr>
                     <th className="py-1.5 pr-2">DEX Venue</th>
                     <th className="py-1.5 pr-2 text-right">Swaps</th>
@@ -221,16 +221,16 @@ export function WalletExecutionForensicsPanel({
                     <th className="py-1.5 text-right">Est. 10× TWAP Saved</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-tq-border/60">
+                <tbody className="divide-y divide-tq-border">
                   {report.byVenue.map((v) => (
                     <tr key={v.poolDex}>
-                      <td className="py-1.5 pr-2 font-sans font-semibold uppercase text-tq-ink">{v.poolDex}</td>
+                      <td className="py-1.5 pr-2 font-sans font-semibold text-tq-ink">{v.poolDex}</td>
                       <td className="py-1.5 pr-2 text-right text-tq-muted">{v.swapCount}</td>
                       <td className="py-1.5 pr-2 text-right text-tq-ink">{fmtUsd(v.volumeUsd)}</td>
-                      <td className="py-1.5 pr-2 text-right text-amber-300">
+                      <td className="py-1.5 pr-2 text-right text-tq-warn">
                         {v.avgShortfallBps.toFixed(1)} bps ({fmtUsd(v.shortfallUsd)})
                       </td>
-                      <td className="py-1.5 text-right text-emerald-400">{fmtUsd(v.estimatedSaved10xUsd)}</td>
+                      <td className="py-1.5 text-right text-tq-pos">{fmtUsd(v.estimatedSaved10xUsd)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -14,11 +14,11 @@ interface CorrelationApiResponse {
 }
 
 function cellTone(v: number, isDiag: boolean): string {
-  if (isDiag) return 'bg-tq-elevated text-slate-200 font-bold';
-  if (v >= 0.72) return 'bg-rose-500/20 text-rose-300 font-semibold';
-  if (v >= 0.4) return 'bg-amber-500/15 text-amber-300';
-  if (v <= -0.15) return 'bg-emerald-500/20 text-emerald-300 font-semibold';
-  return 'bg-tq-surface-alt text-slate-300';
+  if (isDiag) return 'bg-tq-elevated text-tq-ink-strong font-bold';
+  if (v >= 0.72) return 'bg-tq-surface-alt text-tq-neg font-semibold';
+  if (v >= 0.4) return 'bg-tq-surface-alt text-tq-warn';
+  if (v <= -0.15) return 'bg-tq-accent-soft text-tq-pos font-semibold';
+  return 'bg-tq-surface-alt text-tq-ink';
 }
 
 export function CorrelationMatrixPanel() {
@@ -66,11 +66,11 @@ export function CorrelationMatrixPanel() {
   const grid = matrix ? (metric === 'pearson' ? matrix.pearsonMatrix : matrix.spearmanMatrix) : [];
 
   return (
-    <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="min-w-0 rounded-md border border-tq-border bg-tq-surface p-3.5">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
-            <GitCompareArrows className="h-4 w-4 text-emerald-400" />
+          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-tq-ink">
+            <GitCompareArrows className="h-4 w-4 text-tq-accent" />
             Cross-Asset &amp; RWA Crash-Tail Correlation Matrix
             <QuantTooltip
               label="Pearson vs Spearman & SOL Q25 Crash-Tail Dependence"
@@ -79,15 +79,15 @@ export function CorrelationMatrixPanel() {
             />
           </h3>
           {matrix && (
-            <p className="mt-0.5 font-mono-num text-[11px] text-slate-400">
+            <p className="mt-0.5 tnum text-[11px] text-tq-muted">
               Best Crash Diversifier:{' '}
-              <strong className="text-emerald-400">{matrix.bestDiversifierSymbol}</strong> · Highest Contagion:{' '}
-              <strong className="text-rose-400">{matrix.highestContagionSymbol}</strong>
+              <strong className="text-tq-pos">{matrix.bestDiversifierSymbol}</strong> · Highest Contagion:{' '}
+              <strong className="text-tq-neg">{matrix.highestContagionSymbol}</strong>
             </p>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5 tnum text-[11px]">
           {([30, 60, 90] as const).map((d) => (
             <button
               key={d}
@@ -95,8 +95,8 @@ export function CorrelationMatrixPanel() {
               onClick={() => handleDaysChange(d)}
               className={`min-h-[44px] min-w-[44px] rounded border px-2.5 py-1 transition lg:min-h-0 lg:min-w-0 sm:px-2 ${
                 days === d
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
+                  ? 'border-tq-accent bg-tq-accent-soft font-semibold text-tq-accent'
+                  : 'border-tq-border bg-tq-surface-alt text-tq-muted hover:text-tq-ink'
               }`}
             >
               {d}d
@@ -105,7 +105,7 @@ export function CorrelationMatrixPanel() {
           <button
             type="button"
             onClick={() => setMetric(metric === 'pearson' ? 'spearman' : 'pearson')}
-            className="min-h-[44px] rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-cyan-300 transition hover:bg-cyan-500/25 lg:min-h-0"
+            className="min-h-[44px] rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 font-medium text-tq-info transition hover:border-tq-accent lg:min-h-0"
           >
             {metric === 'pearson' ? 'Pearson (ρ)' : 'Spearman Rank'}
           </button>
@@ -116,7 +116,7 @@ export function CorrelationMatrixPanel() {
               void loadMatrix(days);
             }}
             aria-label="Reload correlation matrix"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded border border-tq-border bg-tq-surface-alt p-1.5 text-slate-300 hover:text-white lg:min-h-0 lg:min-w-0"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded border border-tq-border bg-tq-surface-alt p-1.5 text-tq-ink hover:border-tq-accent lg:min-h-0 lg:min-w-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -124,22 +124,22 @@ export function CorrelationMatrixPanel() {
       </div>
 
       {error && (
-        <div className="mb-3 rounded border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-300">
+        <div className="mb-3 rounded border border-tq-border border-l-2 border-l-[var(--tq-neg)] bg-tq-surface-alt px-3 py-2 text-xs text-tq-neg">
           {error}
         </div>
       )}
 
       {loading && !matrix ? (
-        <div className="h-44 animate-pulse rounded-lg border border-tq-border bg-tq-surface-alt p-4 text-xs text-slate-400">
+        <div className="flex h-36 items-center justify-center rounded border border-tq-border bg-tq-surface-alt p-4 text-xs text-tq-muted">
           Computing {days}d daily log-return Pearson, Spearman &amp; SOL Q25 crash-tail matrix...
         </div>
       ) : (
         matrix && (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <div className="overflow-x-auto">
-              <table className="w-full border-separate border-spacing-1 text-center font-mono-num text-[11px]">
+              <table className="w-full border-separate border-spacing-1 text-center tnum text-[11px]">
                 <thead>
-                  <tr className="text-[10px] text-slate-400">
+                  <tr className="text-[10px] text-tq-muted">
                     <th className="py-1 pr-2 text-left">Asset</th>
                     {matrix.symbols.map((sym) => (
                       <th key={sym} className="px-1 py-1 font-semibold">
@@ -151,11 +151,11 @@ export function CorrelationMatrixPanel() {
                 <tbody>
                   {matrix.symbols.map((rowSym, i) => (
                     <tr key={rowSym}>
-                      <td className="pr-2 text-left font-sans font-semibold text-slate-200">{rowSym}</td>
+                      <td className="pr-2 text-left font-sans font-semibold text-tq-ink">{rowSym}</td>
                       {grid[i]?.map((val, j) => (
                         <td
                           key={`${rowSym}-${matrix.symbols[j]}`}
-                          className={`rounded px-1.5 py-1 ${cellTone(val, i === j)}`}
+                          className={`rounded border border-tq-border/60 px-1.5 py-1 ${cellTone(val, i === j)}`}
                         >
                           {val.toFixed(2)}
                         </td>
@@ -167,50 +167,54 @@ export function CorrelationMatrixPanel() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left font-mono-num text-xs">
-                <thead className="border-b border-tq-border text-[10px] uppercase text-slate-400">
+              <table className="w-full text-left tnum text-xs">
+                <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
                   <tr>
                     <th className="py-1.5 pr-2">Asset vs SOL</th>
                     <th className="py-1.5 pr-2 text-right">
-                      <span className="normal-case">
-                        {metric === 'pearson' ? 'Full ρ (P)' : 'Full ρ (S)'}
-                      </span>
+                      {metric === 'pearson' ? 'Full ρ (P)' : 'Full ρ (S)'}
                     </th>
                     <th className="py-1.5 pr-2 text-right">Crash Q25</th>
-                    <th className="py-1.5 pr-2 text-right">
-                      <span className="normal-case">Crash β</span>
-                    </th>
+                    <th className="py-1.5 pr-2 text-right">Crash β</th>
                     <th className="py-1.5 text-right">Regime</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-tq-border">
                   {matrix.crashTailRows.map((row) => (
                     <tr key={row.symbol}>
-                      <td className="py-1.5 pr-2 font-sans font-semibold text-slate-200">
+                      <td className="py-1.5 pr-2 font-sans font-semibold text-tq-ink">
                         {row.symbol}
                         {row.isRwa && (
-                          <span className="ml-1.5 rounded bg-cyan-500/15 px-1 py-0.5 text-[9px] text-cyan-300">
+                          <span className="ml-1.5 rounded border border-tq-border bg-tq-surface-alt px-1 py-0.5 text-[9px] text-tq-info">
                             RWA
                           </span>
                         )}
                       </td>
-                      <td className="py-1.5 pr-2 text-right text-slate-300">
+                      <td className="py-1.5 pr-2 text-right text-tq-ink">
                         {(metric === 'pearson' ? row.fullPearson : row.fullSpearman).toFixed(2)}
                       </td>
-                      <td className={`py-1.5 pr-2 text-right font-semibold ${row.crashTailCorr <= 0.2 ? 'text-emerald-400' : row.crashTailCorr >= 0.65 ? 'text-rose-400' : 'text-amber-300'}`}>
+                      <td
+                        className={`py-1.5 pr-2 text-right font-semibold ${
+                          row.crashTailCorr <= 0.2
+                            ? 'text-tq-pos'
+                            : row.crashTailCorr >= 0.65
+                              ? 'text-tq-neg'
+                              : 'text-tq-warn'
+                        }`}
+                      >
                         {row.crashTailCorr.toFixed(2)}
                       </td>
-                      <td className="py-1.5 pr-2 text-right text-slate-300">{row.crashTailBeta.toFixed(2)}</td>
+                      <td className="py-1.5 pr-2 text-right text-tq-ink">{row.crashTailBeta.toFixed(2)}</td>
                       <td className="py-1.5 text-right">
                         <span
-                          className={`inline-block rounded border px-1.5 py-0.5 text-[9px] font-semibold ${
+                          className={`inline-block rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[9px] font-semibold ${
                             row.verdict === 'TRUE_DIVERSIFIER'
-                              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                              ? 'text-tq-pos'
                               : row.verdict === 'MILD_HEDGE'
-                                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                                ? 'text-tq-warn'
                                 : row.verdict === 'LOW_BETA_COMOVEMENT'
-                                  ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
-                                  : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                                  ? 'text-tq-info'
+                                  : 'text-tq-neg'
                           }`}
                         >
                           {row.verdict === 'LOW_BETA_COMOVEMENT'

@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/GuidedWalkthroughBanner';
 import { QuantTooltipGroup } from '@/components/ui/QuantTooltip';
 import { ShortcutHelpModal } from '@/components/ui/ShortcutHelpModal';
-import { TerminalCommandStrip } from '@/components/ui/TerminalCommandStrip';
+import { MarketPulseRibbon } from '@/components/MarketPulseRibbon';
 import {
   parsePermalinkSearchParams,
   type TailQuantPermalinkState,
@@ -200,14 +200,16 @@ export function TailQuantTerminal() {
           />
         )}
 
-        <main className="mx-auto w-full min-w-0 max-w-[1440px] overflow-x-clip px-3 py-4 sm:px-4 sm:py-5">
-          <TerminalCommandStrip
+        <main className="mx-auto w-full min-w-0 max-w-[1440px] overflow-x-clip px-2.5 py-3 sm:px-4 sm:py-4">
+          <MarketPulseRibbon
             activeTab={activeTab}
+            health={health}
             lastSyncedAtMs={lastSyncedAtMs}
             autoRefreshEnabled={autoRefreshEnabled}
             onToggleAutoRefresh={() => setAutoRefreshEnabled((v) => !v)}
             onRefreshActiveDesk={() => dispatchDeskCommand(activeTab, 'refresh')}
             onOpenShortcuts={() => setShortcutHelpOpen(true)}
+            onQuickJumpAsset={(mint, pool) => routeToExecution(mint, { pool, direction: 'buy' })}
           />
 
           <div className={activeTab === 'backtester' ? 'min-w-0' : 'hidden'}>
@@ -270,10 +272,10 @@ export function TailQuantTerminal() {
 
         <ShortcutHelpModal open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} />
 
-        <footer className="border-t border-tq-border/80 bg-tq-surface-alt py-4 text-xs text-tq-muted">
+        <footer className="border-t border-tq-border bg-tq-surface-alt py-3.5 text-xs text-tq-muted">
           <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
-            <span className="font-mono-num text-[11px] text-tq-ink">
-              TailQuant v12.2 — Institutional Solana DEX Quant &amp; Risk Terminal
+            <span className="tnum text-[11px] font-medium text-tq-ink">
+              TailQuant v13.0 — Institutional Solana DEX Quant &amp; Risk Workstation
             </span>
             <BrandAttribution />
           </div>

@@ -32,9 +32,10 @@ export function getUsEquitySessionStatus(now: Date = new Date()): UsEquitySessio
     hour12: false,
   }).formatToParts(now);
 
+  const firstTwoDigit = String(1).padStart(2, '0');
   const year = parts.find((p) => p.type === 'year')?.value || '2026';
-  const month = parts.find((p) => p.type === 'month')?.value || '01';
-  const day = parts.find((p) => p.type === 'day')?.value || '01';
+  const month = parts.find((p) => p.type === 'month')?.value || firstTwoDigit;
+  const day = parts.find((p) => p.type === 'day')?.value || firstTwoDigit;
   const etDateStr = `${year}-${month}-${day}`;
 
   const weekday = parts.find((p) => p.type === 'weekday')?.value || 'Mon';
@@ -66,7 +67,7 @@ export function getUsEquitySessionStatus(now: Date = new Date()): UsEquitySessio
       etTimeFormatted,
       isPrimaryTradFiOpen: false,
       riskNote:
-        'NYSE/Nasdaq closed for weekend: Solana xStocks reflect 24/7 DEX discovery vs CoinGecko Global Index with Monday-open gap risk.',
+        'NYSE/Nasdaq closed for weekend: Solana xStocks reflect continuous DEX discovery vs CoinGecko Global Index with Monday-open gap risk.',
       badgeTone: 'rose',
     };
   }

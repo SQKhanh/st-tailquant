@@ -1,37 +1,32 @@
-# TailQuant v2.0 — 3-Minute Demo Script (English)
+# TailQuant v13.0 — 3-Minute Demo Script (English)
 
 > **Target Track:** Long Tail: Trading & Financial Markets with CoinGecko Data (`#1 = $3,000 USDC`)  
-> **Core Thesis:** *"Are the numbers right, and is the risk handled?"* — Institutional Solana Quant Workstation powered by CoinGecko Analyst API, Solana Mainnet RPC, Jupiter v1, and Solana Actions/Blinks v2.1.3.
+> **Core Thesis:** *"Are the numbers right, and is the risk visible?"* — Institutional Solana Quant & Risk Workstation powered by CoinGecko Analyst API, Solana Mainnet RPC, Jupiter v1, Solana Actions/Blinks v2.1.3, and interactive TradingView `lightweight-charts`.
 
 ---
 
-## [0:00 – 0:25] Hook & Workstation Telemetry
-- **On Screen:** Open `TailQuant` live (`https://st-tailquant.vercel.app`). Point to top telemetry strip: **CoinGecko Analyst: LIVE**, **Solana RPC Slot**, **Jupiter v1 live SOL quote**.
+## [0:00 – 0:25] Hook & Workstation Command Shell
+- **On Screen:** Open `TailQuant` live (`https://st-tailquant.vercel.app`) on its Carbon Obsidian workstation interface. Point to top single-line live status telemetry: **CoinGecko Analyst LIVE**, **Solana RPC Slot**, **Jupiter Quote**, `Synced Xs ago`, quick-jump benchmarks (`SOL`, `JUP`, `BONK`, `RAY`, `NVDAx`), keyboard shortcuts (`1–4`, `/`, `R`, `E`, `?`), and instant **Obsidian Dark / Alabaster Paper Light** toggle.
 - **Narration:**
-  > "Most DeFi backtesters lie by omission. They cherry-pick surviving blue-chips, ignore liquidity-adjusted slippage, and quote fake LP APRs without volatility-adjusted impermanent loss.
-  > **TailQuant v2.0** is an institutional Solana quant workstation built on CoinGecko Analyst data, Solana Mainnet RPC, and Jupiter v1 with one standard: **prove every number mathematically, and stress-test every tail risk.**"
+  > "Most DeFi analytics tools either dress up cherry-picked surviving pools as alpha or drown users in stacked forms before showing a single live number.
+  > **TailQuant v13.0** puts interactive institutional risk proofs above the fold on live CoinGecko Analyst data, Solana Mainnet JSON-RPC, and Jupiter Swap v1 — answering one question across four desks: **are the numbers right, and is the tail risk visible?**"
 
-## [0:25 – 1:15] Tab 1 — Multi-Horizon Backtester, 3-Strategy Matrix & Survivorship Basket
-- **On Screen:** Switch horizon to **`1d × 90 bars (90d)`** on `SOL / USDC`, toggle **`2x` Slippage Stress**, and point to:
-  1. Synchronized **Price + Entry/Exit Signals SVG Chart** + **Equity & Underwater Drawdown Chart**
-  2. **All-3-Strategy Side-by-Side Matrix** showing Gross, Drag, Net, Max DD, **95% VaR**, and **99% CVaR**
-  3. Click **Survivorship-Bias-Free Basket (6 Live Pools)**.
+## [0:25 – 1:15] Desk 1 — Survivorship-Free Cohort, Walk-Forward DSR & TradingView Equity Canvas
+- **On Screen:** Show the asymmetric **8/4 Hero Stage**: live interactive **TradingView `lightweight-charts` Equity Curve + Underwater Drawdown Histogram** contrasting **Unbiased Live+Dead Cohort** against **Survivor-Only Illusion**, paired with **Pool-Level Cohort Breakdown** (including delisted CoinGecko tokens carried through terminal NAV). Toggle **`Single Pool Audit`** to show **Buy/Signal-Exit/Stop-Loss price markers**, **60/40 Walk-Forward IS/OOS**, **3×3 Sensitivity Plateau**, **Deflated Sharpe Ratio (`DSR`)**, **`MinBTL`**, and **4-Moment Cornish-Fisher `mVaR/mES`**.
 - **Narration:**
-  > "Across 90 days of real CoinGecko OHLCV, you see every buy and stop-loss fill on price alongside our Equity & Underwater Drawdown curves, historical 95% VaR, 99% CVaR, and all 3 rules benchmarked under a 2x illiquidity shock.
-  > Switching to **Survivorship-Bias-Free Basket** tests 6 live Solana pools simultaneously—mixing blue-chips with trending and micro-cap long-tail pools capped at 10% of pool reserve—exposing the exact gap between the survivor-only illusion and unbiased reality. You can export the full CSV trade log or JSON decision audit in one click."
+  > "Desk 1 runs the exact same strategy across both live Solana pools and CoinGecko's inactive delisted directory, carrying terminal NAV forward so collapsed tokens are never erased. On our interactive canvas you can zoom, scrub, and measure the exact Survivorship Illusion Gap — then inspect 60/40 Out-of-Sample stability, Bailey–López de Prado Deflated Sharpe, and Cornish-Fisher tail risk on any single pool or custom-injected address."
 
-## [1:15 – 1:55] Tab 2 — Concentrated LP Risk Lab & Price-Shock Simulator
-- **On Screen:** Switch to **LP Risk Lab** (`JUP`), drag the **Simulated Spot Price Move slider (`-40%` -> `+50%`)**, highlight **Top-10 Whale Control** (`/top_holders`) and **Turnover vs Required Breakeven Hurdle** (`Clears IL` vs `IL > Fees`).
+## [1:15 – 1:55] Desk 2 — Interactive 720h CLMM Path Replay, Breach Risk & LVR Reality
+- **On Screen:** Switch to **Desk 2 (LP Planner)** (`SOL`, then `JitoSOL` or `NVDAx`). Drag the **`CLMM Lower` / `CLMM Upper` range sliders** (or click `±1% Ultra`, `-20% / +25% Balanced`, `+10% / +40% 100% Base`) and watch the **TradingView 720h Pair-Ratio Path Replay** dashed barriers shift instantaneously over real CoinGecko hourly candles, exposing **Out-Of-Range (`0% Fees`)** zones, **Continuous 1st-Passage Touch Probability**, **Yang-Zhang (14×) Volatility vs Break-Even `σ*`**, **`0.5×` Delta-Hedged Carry**, and the **-40% Toxic Conversion Simulator**.
 - **Narration:**
-  > "In the **LP Risk Lab**, we measure annualized realized volatility directly from CoinGecko 168-hour candles, check top-10 whale concentration, and compute exact constant-product (`2√r/(1+r) - 1`) and CLMM range impermanent loss. Dragging the spot-shock slider immediately shows USD outcomes for HODL vs CPMM vs CLMM—and our cross-DEX table flags which Raydium, Orca, or Meteora pools actually clear their breakeven turnover hurdle versus spoofed-TVL traps."
+  > "Slide the CLMM bounds and TailQuant immediately overlays your live Lower and Upper thresholds onto real CoinGecko 720-hour pair-ratio history — showing every out-of-range hour where fee accrual drops to zero. We pair Yang-Zhang volatility with Reflection Principle barrier touch probabilities, Milionis Loss-Versus-Rebalancing bleed, break-even volatility `σ*`, and delta-hedged funding carry."
 
-## [1:55 – 2:30] Tab 3 — Execution Slippage, Perp Funding/Basis & RWA Arbitrage
-- **On Screen:** Switch to **Execution, Perps & RWA** (`WIF`), point to `$100..$25K` slippage curve (**10 TWAP clips saving $448+**), type a custom stress order size, scroll to **Perpetual Funding, OI & Solana DEX Spot-Basis Monitor** (`/derivatives`), and **Tokenized Stocks & RWA Board** (`NVDAx` cross-checked on Solana).
+## [1:55 – 2:30] Desk 3 — Live Depth Matrix, Cash-and-Carry Scanner & Lazy RWA Q25 Correlation
+- **On Screen:** Switch to **Desk 3 (Execution Auditor)**: inspect the **5-Asset Live Jupiter Depth Matrix (`SOL · WIF · BONK · JUP · NVDAx`)**, **Almgren-Chriss 90% Drift Cones**, **Cross-Venue Cash-and-Carry Net Yield Scanner** (`/api/execution/carry`), **Multi-DEX Dislocation Audit**, **Lazy RWA Crash-Tail Correlation Matrix (`SOL Q25` Beta, `Pearson` vs `Spearman Rank`)**, and **Tokenized Equities Monitor (`NVDAx` + US Equity Session Gate)**.
 - **Narration:**
-  > "Before routing size on `WIF`, Jupiter quotes reveal 194 bps slippage at $25K—and TailQuant recommends a 10-clip TWAP saving over $440. Just below, we pull CoinGecko `/derivatives` across Binance, OKX, and Bybit to detect funding and Solana DEX spot-basis divergence, audit 300 live prints, and track Tokenized Stocks like `NVDAx` against global spot."
+  > "Desk 3 audits real Jupiter Swap v1 routes side-by-side at size against CoinGecko reference prices, Almgren-Chriss timing cones, multi-venue perp funding vs round-trip execution cost, and whether tokenized US equities like `NVDAx` hold zero correlation during SOL's worst 25% crash days."
 
-## [2:30 – 3:00] Tab 4 — Wallet Stress Tests & Live Blink Builder
-- **On Screen:** Switch to **Wallet Risk & Blink** (`Jupiter v6 Authority`), show **HHI 4,967**, `CASH (1:1) SETTLEMENT` stablecoins, **Portfolio Macro Stress Tests**, and click **`Dry-Run $100 Swap Tx`** on the interactive **Solana Blink v2.1.3** builder.
+## [2:30 – 3:00] Desk 4 — Wallet Integrity, Multi-Wallet Rollup, Realized Shortfall Forensics & Blinks
+- **On Screen:** Switch to **Desk 4 (`AW4jYy...` Whale Trader or `1111...` Thin Vault)**: highlight **Anti-Spoof Unicode Homoglyph & Zero-Vol Quarantine**, **Clean Paper NAV vs True Exit Value**, **Multi-Wallet DAO Treasury Rollup (`1–3` Wallets Merging Before HHI + Stress Sliders)**, **Realized Execution-Quality Forensics**, and click **`Dry-Run $100 Swap Tx`** on the **Solana Actions / Blinks v2.1.3** builder (plus `/brief` 60-second Executive Risk Memo).
 - **Narration:**
-  > "Finally, paste any Solana wallet to read live SPL and Token-2022 balances from Mainnet RPC, score HHI concentration, run Flash Crash and 2x Liquidity Freeze stress tests, and dry-run a live slippage-audited **Solana Blink** swap transaction via Jupiter.
-  > 16 unit tests, 100% live data, zero fake alpha. Thank you!"
+  > "Finally, Desk 4 reads live Mainnet RPC token balances with anti-spoof quarantine, merges multi-signer treasuries before computing HHI, audits historical DEX fills for implementation shortfall, and constructs slippage-checked non-custodial Solana Blink transactions. 95 Vitest specs, strict Nonce CSP, zero mocked data. Thank you!"

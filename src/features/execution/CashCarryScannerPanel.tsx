@@ -15,11 +15,11 @@ interface CarryApiResponse {
 }
 
 const STATUS_BADGE: Record<CashAndCarryRow['status'], { label: string; cls: string }> = {
-  POSITIVE_CARRY: { label: 'NET POSITIVE', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
-  SUB_FRICTION: { label: 'SUB-FRICTION', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
-  NEGATIVE_CARRY: { label: 'NEG FUNDING', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
-  NO_PERP: { label: 'NO PERP', cls: 'bg-slate-700/40 text-slate-300 border-slate-600/40' },
-  UNROUTABLE: { label: 'UNROUTABLE', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
+  POSITIVE_CARRY: { label: 'NET POSITIVE', cls: 'text-tq-pos border-tq-accent bg-tq-accent-soft' },
+  SUB_FRICTION: { label: 'SUB-FRICTION', cls: 'text-tq-warn border-tq-border bg-tq-surface-alt' },
+  NEGATIVE_CARRY: { label: 'NEG FUNDING', cls: 'text-tq-neg border-tq-border bg-tq-surface-alt' },
+  NO_PERP: { label: 'NO PERP', cls: 'text-tq-muted border-tq-border bg-tq-surface-alt' },
+  UNROUTABLE: { label: 'UNROUTABLE', cls: 'text-tq-neg border-tq-border bg-tq-surface-alt' },
 };
 
 export function CashCarryScannerPanel({
@@ -87,12 +87,12 @@ export function CashCarryScannerPanel({
   }, [loadCarry, refreshEpoch]);
 
   return (
-    <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="min-w-0 rounded-md border border-tq-border bg-tq-surface p-3.5">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <TrendingUp className="h-4 w-4 text-emerald-400" />
-            <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-tq-ink">
+            <TrendingUp className="h-4 w-4 text-tq-pos" />
+            <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-tq-ink">
               Cross-Venue Cash-and-Carry Net Yield Scanner
               <QuantTooltip
                 label="Spot + 1x Short Perp Carry Net of Round-Trip Slippage"
@@ -101,14 +101,14 @@ export function CashCarryScannerPanel({
               />
             </h3>
             {scan && (
-              <span className="rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 font-mono-num text-[10px] text-cyan-300">
+              <span className="rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 tnum text-[10px] text-tq-info">
                 {scan.routableCount}/{scan.rows.length} Routable · {scan.positiveCount} Positive
               </span>
             )}
           </div>
           <p className="mt-1 text-[11px] text-tq-muted">
-            Assumes <span className="font-mono-num text-tq-ink">10 bps</span> perp round-trip taker (5 bps × 2) + live Jupiter v1 entry/exit quotes at{' '}
-            <span className="font-mono-num text-emerald-400">{fmtUsd(orderUsd, true)}</span>.
+            Assumes <span className="tnum font-medium text-tq-ink">10 bps</span> perp round-trip taker (5 bps × 2) + live Jupiter v1 entry/exit quotes at{' '}
+            <span className="tnum font-semibold text-tq-pos">{fmtUsd(orderUsd, true)}</span>.
           </p>
         </div>
 
@@ -116,9 +116,9 @@ export function CashCarryScannerPanel({
           type="button"
           onClick={() => void loadCarry(undefined, true)}
           disabled={loading}
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs font-medium text-tq-ink hover:border-cyan-500/50 disabled:opacity-50 lg:min-h-0"
+          className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs font-medium text-tq-ink hover:border-tq-accent disabled:opacity-50 lg:min-h-0"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-tq-accent' : ''}`} />
           Rescan Carry
         </button>
       </div>
@@ -128,7 +128,7 @@ export function CashCarryScannerPanel({
       {scan && (
         <div className="max-h-80 overflow-x-auto overflow-y-auto">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 bg-tq-surface text-[11px] uppercase text-tq-muted">
+            <thead className="sticky top-0 bg-tq-surface text-[11px] font-medium text-tq-muted">
               <tr className="border-b border-tq-border">
                 <th className="py-2 pr-3">Asset / Perp</th>
                 <th className="py-2 pr-3 text-right">Spot Ref</th>
@@ -139,7 +139,7 @@ export function CashCarryScannerPanel({
                 <th className="py-2 text-right">Regime</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono-num">
+            <tbody className="divide-y divide-tq-border tnum">
               {scan.rows.map((r) => {
                 const badge = STATUS_BADGE[r.status];
                 const isSelected = r.mint === activeMint;
@@ -148,14 +148,14 @@ export function CashCarryScannerPanel({
                     key={r.mint}
                     onClick={() => r.status !== 'UNROUTABLE' && onSelectMint?.(r.mint)}
                     className={`transition-colors ${
-                      r.status !== 'UNROUTABLE' ? 'cursor-pointer hover:bg-slate-800/40' : ''
-                    } ${isSelected ? 'bg-emerald-500/10' : ''}`}
+                      r.status !== 'UNROUTABLE' ? 'cursor-pointer hover:bg-tq-elevated/50' : ''
+                    } ${isSelected ? 'bg-tq-accent-soft' : ''}`}
                   >
                     <td className="py-2 pr-3 font-sans">
                       <div className="flex items-center gap-1.5 font-semibold text-tq-ink">
                         <span>{r.symbol}</span>
                         {r.perpProxyNote && (
-                          <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[9px] font-medium text-cyan-300">
+                          <span className="rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[9px] font-medium text-tq-info">
                             {r.perpProxyNote}
                           </span>
                         )}
@@ -172,8 +172,8 @@ export function CashCarryScannerPanel({
                         r.annualizedFundingPct === null
                           ? 'text-tq-muted'
                           : r.annualizedFundingPct >= 0
-                            ? 'text-emerald-400'
-                            : 'text-rose-400'
+                            ? 'text-tq-pos'
+                            : 'text-tq-neg'
                       }`}
                     >
                       {r.annualizedFundingPct !== null
@@ -182,9 +182,9 @@ export function CashCarryScannerPanel({
                     </td>
                     <td className="py-2 pr-3 text-right">
                       {r.status === 'UNROUTABLE' ? (
-                        <span className="text-rose-400">UNROUTABLE</span>
+                        <span className="text-tq-neg">UNROUTABLE</span>
                       ) : r.roundTripSlippageBps !== null ? (
-                        <span className="text-amber-300">
+                        <span className="text-tq-warn">
                           {fmtNum(r.roundTripSlippageBps, 1)} bps ({fmtUsd(r.roundTripSlippageUsd ?? 0)})
                         </span>
                       ) : (
@@ -196,8 +196,8 @@ export function CashCarryScannerPanel({
                         r.netAnnualizedCarryPct === null
                           ? 'text-tq-muted'
                           : r.netAnnualizedCarryPct > 0
-                            ? 'text-emerald-400'
-                            : 'text-rose-400'
+                            ? 'text-tq-pos'
+                            : 'text-tq-neg'
                       }`}
                     >
                       {r.netAnnualizedCarryPct !== null

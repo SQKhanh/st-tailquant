@@ -147,13 +147,11 @@ export function WalletRiskTab({
   }, [scanWallet]);
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-3">
+      <div className="rounded-md border border-tq-border bg-tq-surface p-3">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-              Sample Wallets:
-            </span>
+            <span className="mr-1 text-[11px] font-medium text-tq-muted">Sample Wallets:</span>
             {PRESET_WALLETS.map((w) => (
               <button
                 key={w.address}
@@ -164,10 +162,10 @@ export function WalletRiskTab({
                   setInputAddr(w.address);
                 }}
                 title={w.description}
-                className={`min-h-[44px] rounded border px-2.5 py-1 text-xs font-medium lg:min-h-0 ${
+                className={`min-h-[44px] rounded border px-2.5 py-1 text-xs font-medium lg:min-h-0 lg:py-0.5 ${
                   address === w.address
-                    ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                    : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
+                    ? 'border-tq-accent bg-tq-accent-soft text-tq-accent'
+                    : 'border-tq-border bg-tq-surface-alt text-tq-muted hover:text-tq-ink'
                 }`}
               >
                 {w.label}
@@ -196,12 +194,12 @@ export function WalletRiskTab({
               onChange={(e) => setInputAddr(e.target.value)}
               placeholder="Paste Solana wallet..."
               aria-label="Solana wallet address"
-              className="col-span-2 min-h-[44px] w-full min-w-0 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 placeholder:text-slate-500 sm:min-w-[260px] sm:flex-1 lg:min-h-0 lg:w-64 lg:flex-initial"
+              className="col-span-2 min-h-[44px] w-full min-w-0 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 tq-code text-xs text-tq-ink placeholder:text-tq-muted sm:min-w-[260px] sm:flex-1 lg:min-h-0 lg:w-64 lg:flex-initial lg:py-1.5"
             />
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 sm:w-auto lg:min-h-0"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded bg-tq-accent px-3 py-1.5 text-xs font-semibold text-black hover:opacity-90 disabled:opacity-50 sm:w-auto lg:min-h-0"
             >
               <Wallet className="h-3.5 w-3.5" />
               {loading ? 'Scanning...' : 'Scan Wallet'}
@@ -213,7 +211,7 @@ export function WalletRiskTab({
                   void connectedWallet.disconnect();
                   setConnectedWallet(null);
                 }}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/15 px-2.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25 sm:w-auto lg:min-h-0"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded border border-tq-accent bg-tq-accent-soft px-2.5 py-1.5 text-xs font-semibold text-tq-accent hover:opacity-90 sm:w-auto lg:min-h-0"
               >
                 <Unplug className="h-3.5 w-3.5" />
                 {connectedWallet.walletName} Connected
@@ -223,7 +221,7 @@ export function WalletRiskTab({
                 type="button"
                 onClick={() => void handleConnectWallet()}
                 disabled={connecting}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50 sm:w-auto lg:min-h-0"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs font-medium text-tq-info hover:border-tq-accent disabled:opacity-50 sm:w-auto lg:min-h-0"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 {connecting ? 'Connecting...' : 'Connect Wallet'}
@@ -232,9 +230,9 @@ export function WalletRiskTab({
             <button
               type="button"
               onClick={exportWalletBundle}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-slate-200 hover:border-emerald-500/50 sm:w-auto lg:min-h-0"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-tq-ink hover:border-tq-accent sm:w-auto lg:min-h-0"
             >
-              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              <Download className="h-3.5 w-3.5 text-tq-accent" />
               Export Bundle
             </button>
             <PermalinkButton state={{ tab: 'wallet', address }} syncUrl={Boolean(isActive)} />
@@ -253,7 +251,10 @@ export function WalletRiskTab({
         />
 
         {inputWarning && (
-          <div role="alert" className="rounded border border-rose-500/50 bg-rose-500/15 px-3 py-2 text-[11px] font-medium text-rose-300">
+          <div
+            role="alert"
+            className="mt-2 rounded border border-tq-border border-l-2 border-l-[var(--tq-neg)] bg-tq-surface-alt px-3 py-2 text-[11px] font-medium text-tq-neg"
+          >
             {inputWarning}
           </div>
         )}

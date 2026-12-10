@@ -51,18 +51,18 @@ export function SavedPresetsBar({
   };
 
   return (
-    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-tq-border/70 pt-2.5 text-[11px]">
-      <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-tq-muted">
-        <Bookmark className="h-3 w-3 text-amber-400" />
+    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-tq-border pt-2.5 text-[11px]">
+      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-tq-muted">
+        <Bookmark className="h-3 w-3 text-tq-muted" />
         Saved ({presets.length}/{MAX_SAVED_PRESETS}):
       </span>
 
       {presets.map((p) => (
         <div
           key={p.id}
-          className={`inline-flex items-center rounded-md border ${
+          className={`inline-flex items-center rounded border ${
             currentValue === p.value
-              ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+              ? 'border-tq-accent bg-tq-accent-soft text-tq-accent'
               : 'border-tq-border bg-tq-surface-alt text-tq-ink'
           }`}
         >
@@ -70,7 +70,7 @@ export function SavedPresetsBar({
             type="button"
             onClick={() => onSelectValue(p.value)}
             title={`${p.label} (${p.value})`}
-            className="min-h-[44px] px-2 py-1 text-left text-[11px] font-medium hover:text-cyan-300 lg:min-h-0"
+            className="min-h-[44px] px-2 py-1 text-left text-[11px] font-medium hover:text-tq-accent lg:min-h-0"
           >
             {p.label}
           </button>
@@ -78,7 +78,7 @@ export function SavedPresetsBar({
             type="button"
             onClick={() => handleDelete(p.id)}
             aria-label={`Delete saved preset ${p.label}`}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border-l border-tq-border/70 px-1.5 text-tq-muted hover:text-rose-400 lg:min-h-0 lg:min-w-0"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border-l border-tq-border px-1.5 text-tq-muted hover:text-tq-neg lg:min-h-0 lg:min-w-0"
           >
             <Trash2 className="h-3 w-3" />
           </button>
@@ -98,12 +98,12 @@ export function SavedPresetsBar({
         <button
           type="button"
           onClick={handleSave}
-          className="inline-flex min-h-[44px] items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/20 lg:min-h-0"
+          className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[11px] font-semibold text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:min-h-0"
         >
-          <BookmarkPlus className="h-3.5 w-3.5" />
+          <BookmarkPlus className="h-3.5 w-3.5 text-tq-accent" />
           Save Current
         </button>
-        {feedback && <span className="font-mono-num text-[10px] text-emerald-400">{feedback}</span>}
+        {feedback && <span className="tnum text-[10px] font-medium text-tq-pos">{feedback}</span>}
       </div>
     </div>
   );

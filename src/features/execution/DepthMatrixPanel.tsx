@@ -25,11 +25,11 @@ export function DepthMatrixPanel({
   onSelectRow: (mint: string, poolAddress: string) => void;
 }) {
   return (
-    <div data-tour="execution-matrix" className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div data-tour="execution-matrix" className="min-w-0 rounded-md border border-tq-border bg-tq-surface p-3.5">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
-            <Layers className="h-3.5 w-3.5 text-cyan-400" />
+          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-tq-ink">
+            <Layers className="h-3.5 w-3.5 text-tq-info" />
             Multi-Asset Live Depth &amp; Optimal Execution Matrix (Solana Benchmarks)
             <QuantTooltip
               label="Multi-Asset Depth Matrix"
@@ -38,16 +38,16 @@ export function DepthMatrixPanel({
             />
           </h3>
           {matrix && (
-            <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
+            <span className="rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 tnum text-[10px] font-semibold text-tq-pos">
               Best Depth: {matrix.bestSymbol} · Dispersion {fmtNum(matrix.dispersionBps, 1)} bps
             </span>
           )}
         </div>
-        <span className="text-[11px] text-slate-400">Click any row to open full TWAP &amp; Replay audit</span>
+        <span className="text-[11px] text-tq-muted">Click any row to open full TWAP &amp; Replay audit</span>
       </div>
 
       {loading ? (
-        <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-4 font-mono-num text-xs text-slate-400">
+        <div className="rounded border border-tq-border bg-tq-surface-alt p-3.5 tnum text-xs text-tq-muted">
           Querying live Jupiter Swap v1 depth curves &amp; CoinGecko 1h OHLCV across 5 Solana markets...
         </div>
       ) : error ? (
@@ -55,7 +55,7 @@ export function DepthMatrixPanel({
       ) : matrix && matrix.rows.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-tq-border text-[11px] uppercase text-slate-400">
+            <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
               <tr>
                 <th className="py-2 pr-3">#</th>
                 <th className="py-2 pr-3">Asset</th>
@@ -68,66 +68,64 @@ export function DepthMatrixPanel({
                 <th className="py-2 text-right">Fillability</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70 font-mono-num">
+            <tbody className="divide-y divide-tq-border tnum">
               {matrix.rows.map((r) => (
                 <tr
                   key={r.mint}
                   onClick={() => onSelectRow(r.mint, r.poolAddress)}
-                  className={`cursor-pointer transition hover:bg-slate-800/40 ${
-                    activeMint === r.mint ? 'bg-emerald-500/10' : ''
+                  className={`cursor-pointer transition hover:bg-tq-elevated/60 ${
+                    activeMint === r.mint ? 'bg-tq-accent-soft' : ''
                   }`}
                 >
-                  <td className="py-2 pr-3 text-slate-500">{r.rank}</td>
+                  <td className="py-2 pr-3 text-tq-muted">{r.rank}</td>
                   <td className="py-2 pr-3 font-sans">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-white">{r.symbol}</span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+                      <span className="font-semibold text-tq-ink-strong">{r.symbol}</span>
+                      <span className="rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] text-tq-muted">
                         {r.badge}
                       </span>
                     </div>
                   </td>
-                  <td className="py-2 pr-3 text-right text-slate-300">{fmtUsd(r.reserveUsd, true)}</td>
-                  <td className="py-2 pr-3 text-right text-slate-200">{fmtPrice(r.referencePriceUsd)}</td>
+                  <td className="py-2 pr-3 text-right text-tq-ink">{fmtUsd(r.reserveUsd, true)}</td>
+                  <td className="py-2 pr-3 text-right text-tq-ink">{fmtPrice(r.referencePriceUsd)}</td>
                   <td
                     className={`py-2 pr-3 text-right font-semibold ${
-                      r.singleClipImpactBps === null || r.status === 'UNROUTABLE'
-                        ? 'text-rose-400'
-                        : r.singleClipImpactBps >= 5_000
-                          ? 'text-rose-400'
-                          : r.singleClipImpactBps < 25
-                            ? 'text-emerald-400'
-                            : r.singleClipImpactBps < 75
-                              ? 'text-amber-400'
-                              : 'text-rose-400'
+                      r.singleClipImpactBps === null || r.status === 'UNROUTABLE' || r.singleClipImpactBps >= 5_000
+                        ? 'text-tq-neg'
+                        : r.singleClipImpactBps < 25
+                          ? 'text-tq-pos'
+                          : r.singleClipImpactBps < 75
+                            ? 'text-tq-warn'
+                            : 'text-tq-neg'
                     }`}
                   >
                     {r.singleClipImpactBps === null || r.status === 'UNROUTABLE'
                       ? 'UNROUTABLE'
                       : `${fmtNum(r.singleClipImpactBps, 1)} bps`}
                   </td>
-                  <td className="py-2 pr-3 text-right text-cyan-300">
+                  <td className="py-2 pr-3 text-right text-tq-info">
                     {r.optimalTwapImpactBps === null
                       ? 'UNROUTABLE'
                       : `${r.optimalSlices}× (${fmtNum(r.optimalTwapImpactBps, 1)} bps)`}
                   </td>
-                  <td className="py-2 pr-3 text-right text-emerald-400">
+                  <td className="py-2 pr-3 text-right text-tq-pos">
                     {r.singleClipImpactBps === null
                       ? '—'
                       : r.savingsUsd > 0.05
                         ? fmtUsd(r.savingsUsd)
                         : '$0.00'}
                   </td>
-                  <td className="py-2 pr-3 text-right whitespace-nowrap text-amber-300">
+                  <td className="py-2 pr-3 text-right whitespace-nowrap text-tq-warn">
                     {r.almgrenDrift90Usd > 0.05 ? `±${fmtUsd(r.almgrenDrift90Usd)}` : '$0.00'}
                   </td>
                   <td className="py-2 text-right font-sans">
                     <span
-                      className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                      className={`whitespace-nowrap rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] font-semibold ${
                         r.fillabilityTier === 'INSTITUTIONAL_DEEP'
-                          ? 'bg-emerald-500/15 text-emerald-300'
+                          ? 'text-tq-pos'
                           : r.fillabilityTier === 'MODERATE_TWAP'
-                            ? 'bg-amber-500/15 text-amber-300'
-                            : 'bg-rose-500/20 text-rose-300'
+                            ? 'text-tq-warn'
+                            : 'text-tq-neg'
                       }`}
                     >
                       {r.fillabilityTier === 'UNROUTABLE'

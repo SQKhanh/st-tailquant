@@ -9,7 +9,7 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
   if (validRows.length === 0) return null;
 
   const width = 640;
-  const height = 228;
+  const height = 220;
   const padL = 62;
   const padR = 24;
   const padT = 30;
@@ -17,10 +17,8 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
-  const maxCost = Math.max(
-    10,
-    ...validRows.map((r) => Math.max(r.worstCase90CostUsd, r.totalSlippageCostUsd))
-  ) * 1.15;
+  const maxCost =
+    Math.max(10, ...validRows.map((r) => Math.max(r.worstCase90CostUsd, r.totalSlippageCostUsd))) * 1.15;
   const yAt = (v: number) => padT + (1 - Math.max(0, v) / maxCost) * plotH;
   const row1x = validRows.find((r) => r.clips === 1) ?? validRows[0];
   const yBaseline = yAt(row1x.totalSlippageCostUsd);
@@ -43,18 +41,18 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
     .join(' ');
 
   return (
-    <div className="min-w-0 rounded-lg border border-tq-border bg-tq-surface-alt p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-tq-ink">
+    <div className="min-w-0 rounded border border-tq-border bg-tq-surface-alt p-2.5">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <span className="font-semibold text-tq-ink">
           Almgren-Chriss Execution Frontier: Expected Impact vs 90% Price Drift Cone
         </span>
         <div className="flex flex-wrap items-center gap-3 text-[10px]">
-          <span className="inline-flex items-center gap-1 text-emerald-400">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--tq-pos)' }} />
+          <span className="inline-flex items-center gap-1 text-tq-pos">
+            <span className="h-2 w-2 rounded-[1px] bg-[var(--tq-pos)]" />
             Expected Slippage
           </span>
-          <span className="inline-flex items-center gap-1 text-cyan-300">
-            <span className="h-2.5 w-3 rounded-sm border border-cyan-500/40" style={{ backgroundColor: 'var(--tq-cone-fill)' }} />
+          <span className="inline-flex items-center gap-1 text-tq-info">
+            <span className="h-2.5 w-3 rounded-[1px] border border-tq-border" style={{ backgroundColor: 'var(--tq-cone-fill)' }} />
             90% Almgren Drift Cone
           </span>
         </div>
@@ -67,7 +65,7 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
           return (
             <g key={t}>
               <line x1={padL} x2={width - padR} y1={y} y2={y} stroke="var(--tq-chart-grid)" strokeWidth="1" />
-              <text x={padL - 8} y={y + 3} textAnchor="end" fill="var(--tq-muted)" className="font-mono-num text-[10px]">
+              <text x={padL - 8} y={y + 3} textAnchor="end" fill="var(--tq-muted)" className="tnum text-[10px]">
                 {fmtUsd(val, true)}
               </text>
             </g>
@@ -105,29 +103,31 @@ export function ExecutionFrontierChart({ rows }: { rows: ExitLadderRow[] }) {
                 strokeDasharray="2 2"
                 strokeWidth="1.2"
               />
-              <circle
-                cx={cx}
-                cy={yExp}
-                r="5.5"
+              <rect
+                x={cx - 4.5}
+                y={yExp - 4.5}
+                width="9"
+                height="9"
+                rx="1.5"
                 fill={r.clips === 1 ? 'var(--tq-warn)' : 'var(--tq-pos)'}
                 stroke="var(--tq-surface-alt)"
-                strokeWidth="2"
+                strokeWidth="1.5"
               />
               <rect
                 x={cx - pillW / 2}
                 y={labelY - 10}
                 width={pillW}
                 height={16}
-                rx="4"
+                rx="3"
                 fill="var(--tq-surface)"
                 fillOpacity="0.96"
                 stroke={r.clips === 1 ? 'var(--tq-warn)' : 'var(--tq-border)'}
                 strokeWidth="1"
               />
-              <text x={cx} y={labelY + 1.5} textAnchor="middle" fill="var(--tq-ink)" className="font-mono-num text-[10.5px] font-semibold">
+              <text x={cx} y={labelY + 1.5} textAnchor="middle" fill="var(--tq-ink)" className="tnum text-[10.5px] font-semibold">
                 {costStr}
               </text>
-              <text x={cx} y={height - 12} textAnchor="middle" fill="var(--tq-muted)" className="font-mono-num text-[11px]">
+              <text x={cx} y={height - 12} textAnchor="middle" fill="var(--tq-muted)" className="tnum text-[11px]">
                 {r.clips}× ({r.scheduleDurationHours === 0 ? 'Now' : `${r.scheduleDurationHours}h`})
               </text>
             </g>

@@ -1,55 +1,56 @@
 import type { Metadata } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
 import { headers } from 'next/headers';
+import Script from 'next/script';
 import { ANTI_FOUC_SCRIPT } from '@/domain/shared/csp';
 import './globals.css';
 
-const inter = Inter({
+const plexSans = IBM_Plex_Sans({
   subsets: ['latin'],
-  variable: '--font-inter',
-  display: 'swap',
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-sans',
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const plexMono = IBM_Plex_Mono({
   subsets: ['latin'],
-  variable: '--font-mono',
-  display: 'swap',
+  weight: ['400', '500', '600'],
+  variable: '--font-mono', // deslop-ignore 34 -- Scoped exclusively to Solana pubkeys, hashes, and math formulas via .tq-code
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://st-tailquant.vercel.app'),
-  title: 'TailQuant v12.2 | Institutional Solana DEX Quant & Risk Terminal',
+  title: 'TailQuant v13.0 — Institutional Solana DEX Quant & Risk Workstation',
   description:
-    'Survivorship-Bias-Free Solana DEX Backtester (DSR, MinBTL, Cornish-Fisher mVaR/ES), Yang-Zhang + Empirical LP Frontier, Cash-and-Carry Scanner, Multi-Wallet Rollup & Monotonic Stress.',
+    'Survivorship-Bias-Free Solana DEX Backtester, Interactive TradingView CLMM Impermanent-Loss Lab, Jupiter Execution Slippage Auditor, and Non-Custodial Wallet Risk Scanner powered by live CoinGecko Analyst API telemetry.',
   openGraph: {
-    title: 'TailQuant v12.2 | Institutional Solana DEX Quant & Risk Terminal',
+    title: 'TailQuant v13.0 — Institutional Solana DEX Quant & Risk Workstation',
     description:
-      'Are the numbers right, and is the risk visible? DSR, Cornish-Fisher mVaR, Empirical LP Frontier, Cross-Venue Cash-and-Carry Carry, Multi-Wallet DAO Rollup & Interactive Stress.',
+      'Audit survivorship illusion gaps, live interactive CLMM breach probabilities vs LVR, multi-asset execution depth, and onchain wallet concentration with zero mocked telemetry.',
     type: 'website',
     siteName: 'TailQuant',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'TailQuant v12.2 | Institutional Solana DEX Quant & Risk Terminal',
+    title: 'TailQuant v13.0 — Institutional Solana DEX Quant & Risk Workstation',
     description:
-      'Unbiased Solana DEX Backtester, CLMM Breach Lab, Multi-Asset Jupiter Depth Matrix & Wallet Scanner powered by CoinGecko API.',
+      'CoinGecko Analyst + Solana RPC + Jupiter v1 + Solana Actions/Blinks quant risk terminal.',
   },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const hdrs = await headers();
-  const nonce = hdrs.get('x-nonce') || undefined;
+  const nonce = (await headers()).get('x-nonce') || undefined;
 
   return (
     <html
       lang="en"
+      className={`${plexSans.variable} ${plexMono.variable} dark`}
+      data-theme="dark"
       suppressHydrationWarning
-      className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <head>
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: ANTI_FOUC_SCRIPT }} />
-      </head>
-      <body className="min-h-screen bg-tq-bg text-tq-ink selection:bg-emerald-500/30 selection:text-emerald-200">
+      <body className="min-h-screen bg-tq-bg text-tq-ink selection:bg-tq-accent-soft selection:text-tq-accent">
+        <Script id="tq-anti-fouc" strategy="beforeInteractive" nonce={nonce}>
+          {ANTI_FOUC_SCRIPT}
+        </Script>
         {children}
       </body>
     </html>

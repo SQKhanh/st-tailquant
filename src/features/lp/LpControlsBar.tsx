@@ -55,12 +55,10 @@ export function LpControlsBar({
   };
 
   return (
-    <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="rounded-md border border-tq-border bg-tq-surface p-3">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-            Token Presets:
-          </span>
+          <span className="mr-1 text-[11px] font-medium text-tq-muted">Token Presets:</span>
           {PRESET_TOKENS.map((t) => (
             <button
               key={t.mint}
@@ -70,10 +68,10 @@ export function LpControlsBar({
                 setCustomMint(t.mint);
                 setMint(t.mint);
               }}
-              className={`min-h-[44px] rounded border px-2.5 py-1 text-xs font-medium lg:min-h-0 ${
+              className={`min-h-[44px] rounded border px-2.5 py-1 text-xs font-medium lg:min-h-0 lg:py-0.5 ${
                 mint === t.mint
-                  ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                  : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
+                  ? 'border-tq-accent bg-tq-accent-soft text-tq-accent'
+                  : 'border-tq-border bg-tq-surface-alt text-tq-muted hover:text-tq-ink'
               }`}
             >
               {t.symbol}
@@ -99,11 +97,11 @@ export function LpControlsBar({
             value={customMint}
             onChange={(e) => setCustomMint(e.target.value)}
             placeholder="Paste SPL mint address..."
-            className="min-h-[44px] w-full min-w-0 flex-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 sm:w-56 lg:min-h-0"
+            className="min-h-[44px] w-full min-w-0 flex-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 tq-code text-xs text-tq-ink placeholder:text-tq-muted sm:w-56 lg:min-h-0"
           />
           <button
             type="submit"
-            className="min-h-[44px] rounded-md bg-cyan-500/20 px-3 py-1 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/30 lg:min-h-0"
+            className="min-h-[44px] rounded border border-tq-border bg-tq-elevated px-3 py-1 text-xs font-semibold text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:min-h-0"
           >
             Load Mint
           </button>
@@ -113,15 +111,15 @@ export function LpControlsBar({
       {(mintWarning || capitalWarning) && (
         <div
           role="alert"
-          className="mb-3 rounded border border-rose-500/50 bg-rose-500/15 px-3 py-2 text-[11px] font-medium text-rose-300"
+          className="mb-2.5 rounded border border-tq-border border-l-2 border-l-[var(--tq-neg)] bg-tq-surface-alt px-3 py-2 text-[11px] font-medium text-tq-neg"
         >
           {[mintWarning, capitalWarning].filter(Boolean).join(' · ')}
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-5">
         <div>
-          <label htmlFor="lp-deposit-input" className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
+          <label htmlFor="lp-deposit-input" className="mb-1 block text-[11px] font-medium text-tq-muted">
             LP Deposit ($)
           </label>
           <input
@@ -133,25 +131,27 @@ export function LpControlsBar({
             step={1000}
             aria-invalid={Boolean(capitalWarning)}
             onChange={(e) => handleCapitalChange(e.target.value)}
-            className={`min-h-[44px] w-full rounded-md border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 lg:min-h-0 ${
-              capitalWarning ? 'border-rose-500 ring-1 ring-rose-500/50' : 'border-tq-border'
+            className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2.5 py-1 tnum text-xs text-tq-ink lg:min-h-0 lg:py-1.5 ${
+              capitalWarning ? 'border-[var(--tq-neg)] ring-1 ring-[var(--tq-neg)]' : 'border-tq-border'
             }`}
           />
         </div>
+
         <div>
-          <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">Horizon (Days)</label>
+          <label className="mb-1 block text-[11px] font-medium text-tq-muted">Horizon (Days)</label>
           <select
             value={horizonDays}
             onChange={(e) => setHorizonDays(Number(e.target.value))}
-            className="min-h-[44px] w-full rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 font-mono-num text-xs text-slate-200 lg:min-h-0"
+            className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 tnum text-xs text-tq-ink lg:min-h-0 lg:py-1.5"
           >
             <option value={7}>7 Days</option>
             <option value={30}>30 Days</option>
             <option value={90}>90 Days</option>
           </select>
         </div>
+
         <div>
-          <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
+          <label className="mb-1 block text-[11px] font-medium text-tq-muted tnum">
             CLMM Lower ({lowerPct >= 0 ? `+${lowerPct}%` : `${lowerPct}%`})
           </label>
           <input
@@ -165,11 +165,13 @@ export function LpControlsBar({
               setLowerPct(next);
               if (upperPct <= next) setUpperPct(next + 5);
             }}
-            className="h-11 min-h-[44px] w-full cursor-pointer accent-cyan-400 lg:h-auto lg:min-h-0"
+            style={{ accentColor: 'var(--tq-warn)' }}
+            className="h-11 min-h-[44px] w-full cursor-pointer lg:h-auto lg:min-h-0"
           />
         </div>
+
         <div>
-          <label className="mb-1 block text-[11px] uppercase tracking-wider text-slate-400">
+          <label className="mb-1 block text-[11px] font-medium text-tq-muted tnum">
             CLMM Upper ({upperPct >= 0 ? `+${upperPct}%` : `${upperPct}%`})
           </label>
           <input
@@ -183,15 +185,17 @@ export function LpControlsBar({
               setUpperPct(next);
               if (lowerPct >= next) setLowerPct(next - 5);
             }}
-            className="h-11 min-h-[44px] w-full cursor-pointer accent-cyan-400 lg:h-auto lg:min-h-0"
+            style={{ accentColor: 'var(--tq-accent)' }}
+            className="h-11 min-h-[44px] w-full cursor-pointer lg:h-auto lg:min-h-0"
           />
         </div>
+
         <div className="col-span-2 flex flex-wrap items-end justify-between gap-2 md:col-span-1">
           <button
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 lg:min-h-0"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded bg-tq-accent px-3 py-1.5 text-xs font-semibold text-black hover:opacity-90 disabled:opacity-50 lg:min-h-0"
           >
             <Calculator className="h-3.5 w-3.5" />
             {loading ? 'Refreshing...' : 'Refresh Live Data'}
@@ -199,8 +203,8 @@ export function LpControlsBar({
         </div>
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px]">
-        <span className="uppercase tracking-wider text-slate-400">Range Presets:</span>
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span className="font-medium text-tq-muted">Range Presets:</span>
         {[
           { label: '±1% Ultra', l: -1, u: 1 },
           { label: '-20% / +25% Balanced', l: DEFAULT_LP_RANGE.lowerPct, u: DEFAULT_LP_RANGE.upperPct },
@@ -214,23 +218,24 @@ export function LpControlsBar({
               setLowerPct(rp.l);
               setUpperPct(rp.u);
             }}
-            className={`min-h-[44px] rounded border px-2 py-0.5 font-mono-num lg:min-h-0 ${
+            className={`min-h-[44px] rounded border px-2 py-0.5 tnum text-[11px] lg:min-h-0 ${
               lowerPct === rp.l && upperPct === rp.u
-                ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                : 'border-tq-border bg-tq-surface-alt text-slate-400 hover:text-slate-200'
+                ? 'border-tq-accent bg-tq-accent-soft font-medium text-tq-accent'
+                : 'border-tq-border bg-tq-surface-alt text-tq-muted hover:text-tq-ink'
             }`}
           >
             {rp.label}
           </button>
         ))}
+
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           {onExportBundle && (
             <button
               type="button"
               onClick={onExportBundle}
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-md border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[11px] text-slate-200 hover:border-emerald-500/50 lg:min-h-0"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[11px] text-tq-ink hover:border-tq-accent lg:min-h-0"
             >
-              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              <Download className="h-3.5 w-3.5 text-tq-accent" />
               Export Bundle
             </button>
           )}

@@ -1,85 +1,50 @@
-# 04 — Institutional Terminal UX Contract & Dual-Theme Spec (`TailQuant v12.1`)
+# 04 — Institutional Workstation UX Contract & Dual-Theme Spec (`TailQuant v13.0`)
 
-> **Design North Star:** Bloomberg Dark Terminal (Night / Execution Desk, **strict default on first load regardless of OS light mode**) paired with Institutional Research Paper Light Mode — **WCAG 2.1 AA contrast, `<= 115px` Mobile Header with `>= 44px` tap targets everywhere, official SVG Combination Marks (`public/brand/*.svg`), zero silent input clamping, pre-connect `Sign & Send` CTA, and 60s Cross-Desk Handoffs.**
+> **Design North Star:** **Carbon Obsidian** Dark Workstation (`#07090c` / `#0d1117` with `#10e0a8` Acid Mint single accent, **strict default on first load regardless of OS light mode**) paired with **Alabaster Financial Paper** Light Mode (`#f6f7f9` / `#ffffff` with `#047857`) — **`IBM Plex Sans` tabular `.tnum` + `IBM Plex Mono` strictly scoped to `.tq-code` addresses/formulas, zero AI-slop signals (`kill_ai_slop_scan` = `0/0`), interactive TradingView `lightweight-charts` `<canvas>` visuals (`fitContent`, wheel zoom, live `0ms` CLMM barrier lines), `<= 84px` desktop sticky header (`>= 44px` mobile tap targets), official SVG Combination Marks (`public/brand/*.svg`), zero silent clamping, pre-connect `Sign & Send` CTA, and 60s Cross-Desk Handoffs.**
 
 ---
 
-## 1. Information Architecture (`IA v12.1`)
+## 1. Information Architecture (`IA v13.0`)
 
 ```text
-TailQuant Shell (Header: Brand + v12.1 + Freshness/Auto-Refresh(30s) + ShortcutBadge(?) + ThemeToggle + /brief + /methodology · 48/48 6-Viewport Clean)
-├── [Tab 1] DEX Backtester       -> Strategy/Cohort + Saved Presets + Permalink + Unified Audit Bundle JSON + DSR/CF-VaR
-├── [Tab 2] LP Planner           -> Strict >= $100 Guard + Permalink + Empirical Path Replay & Range-Width Frontier + CPMM/CLMM Shock
-├── [Tab 3] Execution Auditor    -> 5-Asset Depth Matrix + Cash-and-Carry Net Yield Scanner + Multi-DEX Dislocation + Lazy RWA Correlation
-├── [Tab 4] Wallet Risk & Blink  -> 1–3 Wallet Treasury Rollup + Custom Stress Sliders + Realized Execution Forensics + Saved Presets + Blink
+TailQuant Shell (Unified Top Bar: Architectural SVG Mark + v13.0 + Flat Telemetry + Segmented Hairline Tabs + MarketPulseRibbon)
+├── [Tab 1] DEX Backtester       -> Compact Cohort Controls + 8/4 Hero Stage (TradingView Equity/Underwater Canvas + KPI Rail) + Signal Markers + Walk-Forward + DSR/CF-mVaR
+├── [Tab 2] LP Planner           -> Controls + 8/4 Hero Stage (TradingView Live 720h Pair-Ratio Path Replay w/ 0ms Sliding Lower/Upper Price Lines) + IL Curve + Yang-Zhang/σ* + Frontier
+├── [Tab 3] Execution Auditor    -> 5-Asset Depth Matrix + Headline Verdict KPIs + Slippage/Almgren-Chriss Frontier + Cash-and-Carry Scanner + Lazy Q25 RWA Correlation
+├── [Tab 4] Wallet Risk & Blink  -> Anti-Spoof Quarantine + Paper vs True Exit KPIs + 1–3 Wallet Treasury Rollup + Custom Stress Sliders + Execution Forensics + Blink Builder
 ├── /brief                       -> Unified /api/brief Memo + Direct Deep-Link Handoffs (`/?tab=...`)
-└── /methodology                 -> Equations, Risk Boundaries & Unit Spec Verification
+└── /methodology                 -> Equations, Risk Boundaries & Unit Spec Verification (`v13.0`)
 ```
 
-### Header, Tap Target (`WCAG 2.5.5`), Keyboard Shortcuts & Official SVG Brand Spec (`v12.1`)
-- **Multi-Viewport Layout (`320×568` to `1440×900`):** Full untruncated `TailQuant` brand wordmark + `v12.1` badge + `Copy Permalink` on Desks 1–4 + `JSON Audit Bundle` export + `?` Shortcut Help trigger; **`48/48`** checks (`6` viewports × `Dark/Light` × `4` tabs) keep every header action `right <= vw`, `scrollWidth === vw`, `overflow-x-clip`, and `>= 44px` touch targets on `320px`/`390px`/`768px`.
-- **Keyboard Shortcuts (`TailQuantTerminal.tsx`):** `1–4` switch Desks, `/` focuses the active Desk's primary search/mint/wallet input, `R` triggers active Desk live refresh, `E` exports CSV/JSON Audit Bundle, and `?` toggles the compact shortcut legend. Listener strictly ignores events when focus is inside `<input>`, `<textarea>`, `<select>`, `[contenteditable]`, or when `ctrlKey` / `altKey` / `metaKey` is held.
-- **Opt-In Auto-Refresh & Freshness Clock:** Default `OFF` `Auto-Refresh (30s)` pill pauses safely when `document.hidden` is true and ticks cleanly (`Synced Xs ago`) on Desk refreshes.
-- **Tap Targets (`< sm`):** Every interactive button, `<Link>`, `<select>`, range slider `<input type="range">`, `?` tooltip trigger, and link across Tabs 1–4, `/brief`, and `/methodology` enforces `min-h-[44px]` (`h-11` on sliders, `min-w-[44px]` on icon controls) on mobile (`sm:min-h-0` desktop).
-- **Theme Toggle Consistency:** Single `ThemeToggle` pill displays target theme (`"Light"` in Dark Void mode, `"Dark"` in Light Paper mode) with static `aria-label="Toggle Light Paper theme"` and `aria-pressed={theme === 'light'}` (`false` in Dark Void default, `true` in Light Paper), instant `0ms` paint without transition wash.
-- **Official Brand Attribution (`BrandAttribution.tsx`):** Loads all 4 official SVGs in `public/brand/{coingecko-api,geckoterminal}-{dark,light}.svg` via eager Next `<Image unoptimized>` + CSS theme selectors with clickable links to `https://www.coingecko.com/en/api` & `https://www.geckoterminal.com`.
+### Header, Tap Target (`WCAG 2.5.5`), Keyboard Shortcuts & Zero-Slop Rules (`v13.0`)
+- **Multi-Viewport Layout (`320×568` to `1440×900`):** Consolidated 2-row sticky command header (`~82px` desktop) + slim `MarketPulseRibbon` inside `<main>` holding `Synced Xs ago` (`data-testid="freshness-clock"`), quick asset audit shortcuts (`PRESET_TOKENS`), `Sync Now R`, `Auto-Refresh (30s): OFF`, and `?` shortcuts trigger; **`48/48`** checks (`6` viewports × `Dark/Light` × `4` tabs) keep `right <= vw`, `scrollWidth === vw`, `overflow-x-clip`, and `>= 44px` touch targets on `<= 768px`.
+- **Keyboard Shortcuts (`TailQuantTerminal.tsx`):** `1–4` switch Desks, `/` focuses the active Desk's primary search/mint/wallet input, `R` refreshes the active Desk, `E` exports CSV/JSON Audit Bundle, and `?` toggles the shortcut reference modal cleanly.
+- **Zero-Slop Craftsmanship:** `node kill_ai_slop_scan.mjs src` verifies **0 slop hits across all 35 anti-pattern groups** (no Inter font, no `uppercase tracking-wider` kickers, no glowing halo dots, no `amber/rose/emerald` tinted card boxes, no `rounded-xl`/`rounded-full` nesting mismatches, no `<circle r>` SVG blobs, and `.tq-code` monospace reserved strictly for Base58 pubkeys, mints, signatures, formulas & keyboard badges).
 
 ---
 
 ## 2. Semantic Dual-Theme Engine (`Anti-FOUC` + `Tailwind CSS v4`)
 
 ### 2.1 Pre-Hydration Anti-FOUC Mechanism (`src/app/layout.tsx`)
-To guarantee zero light/dark flash on hard navigation or reload without adding external runtime bloat:
-1. `<html lang="en" suppressHydrationWarning>` sets default dark class/attribute while blocking `<head>` inline script runs before first paint:
-   ```js
-   try {
-     var saved = localStorage.getItem('tq-theme');
-     var theme = saved === 'light' ? 'light' : 'dark';
-     document.documentElement.setAttribute('data-theme', theme);
-     document.documentElement.classList.toggle('dark', theme === 'dark');
-   } catch (e) {}
-   ```
-   *(Institutional Bloomberg Dark Void `'dark'` is ALWAYS the default on first load regardless of OS light-mode preference; explicit user click persists across reloads via `localStorage('tq-theme')` and updates `data-theme` in `0ms`.)*
-2. `globals.css` configures Tailwind CSS v4 `@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));` + `@theme inline` runtime CSS variable bindings so Tailwind utility classes (`bg-tq-bg`, `bg-tq-surface`, `text-tq-ink`, `border-tq-border`) resolve dynamically without CSS rebuilds.
+1. `<html lang="en" suppressHydrationWarning>` sets default dark class/attribute while nonce+SHA256 `ANTI_FOUC_SCRIPT` applies `localStorage('tq-theme') === 'light' ? 'light' : 'dark'` prior to first paint.
+2. `globals.css` binds Tailwind CSS v4 `@theme inline` tokens (`--color-tq-*`) to CSS custom properties so React components AND **TradingView `lightweight-charts` `<canvas>` charts** react instantaneously in `0ms` via `useChartThemePalette()` (`useSyncExternalStore` + `MutationObserver` on `data-theme`) with zero synchronous `setState` in `useEffect`.
 
-### 2.2 Semantic Color Token Contract & WCAG 2.1 AA Contrast Matrix (`>= 4.5:1`)
+### 2.2 Semantic Color Token Contract (`Carbon Obsidian` ↔ `Alabaster Paper`)
 
-| Token Variable | Dark Mode (`Bloomberg Void`) | Light Mode (`Research Paper`) | Min Contrast Ratio Verified | Semantic Role |
-|---|---|---|---|---|
-| `--tq-bg` | `#090d16` | `#f8fafc` *(Slate 50 Paper)* | Canvas base | Primary viewport backdrop |
-| `--tq-surface` | `#111827` | `#ffffff` *(Pure Sheet)* | Subtle border separation | Primary deck cards & tables |
-| `--tq-surface-alt` | `#0b101b` | `#f1f5f9` *(Cool Slate 100)* | Nested visual depth | Chart canvases, form inputs, table nested boxes |
-| `--tq-border` | `#1e293b` | `#cbd5e1` *(Slate 300)* | Crisp UI edge (`>= 3:1` structural) | Card, grid, and input hairline borders |
-| `--tq-ink` | `#f1f5f9` | `#0f172a` *(Slate 900 Ink)* | Dark `>16:1` · Light `>17:1` | Headlines, table asset symbols, key metrics |
-| `--tq-ink-muted` | `#94a3b8` | `#475569` *(Slate 600)* | Dark `6.5:1` · Light `7.1:1` (`AAA`) | Column headers, secondary metadata, formulas |
-| `--tq-pos` | `#34d399` | `#047857` *(Emerald 700)* | Dark `10.1:1` · Light `5.4:1` (`AA`) | Net alpha, clears LVR/IL, `#1` depth, positive DSR |
-| `--tq-neg` | `#fb7185` | `#be123c` *(Rose 700)* | Dark `7.0:1` · Light `6.3:1` (`AA`) | Loss, drawdown, LVR bleed, `DEAD / DELISTED`, breach halt |
-| `--tq-warn` | `#fbbf24` | `#b45309` *(Amber 700)* | Dark `11.0:1` · Light `5.0:1` (`AA`) | Slippage drag, Almgren drift, Anti-Spoof shield, off-hours |
-| `--tq-info` | `#22d3ee` | `#0e7490` *(Cyan 700)* | Dark `10.2:1` · Light `5.3:1` (`AA`) | Benchmarks, Yang-Zhang vol, `30d β`, `INJECTED` badges |
+| Token Variable | Dark Mode (`Carbon Obsidian`) | Light Mode (`Alabaster Paper`) | Semantic Role |
+|---|---|---|---|
+| `--tq-bg` | `#07090c` | `#f6f7f9` | Primary viewport backdrop |
+| `--tq-surface` | `#0d1117` | `#ffffff` | Primary desk panels & tables |
+| `--tq-surface-alt` | `#090c10` | `#eff2f6` | Recessed chart canvases & table headers |
+| `--tq-elevated` | `#141b23` | `#e5eaf0` | Interactive hover states |
+| `--tq-border` | `#1f2835` | `#d7dde5` | `1px` crisp architectural dividers |
+| `--tq-accent` | `#10e0a8` *(Acid Mint)* | `#047857` *(Deep Mint)* | Active Desk underline, primary CTA, CLMM Upper line |
+| `--tq-ink` / `--tq-ink-strong` | `#e6edf3` / `#ffffff` | `#111827` / `#030712` | High-contrast prose & display numbers (`IBM Plex Sans`) |
+| `--tq-muted` | `#8b949e` | `#4b5563` | Column headers & subtitles |
+| `--tq-pos` / `--tq-neg` / `--tq-warn` / `--tq-info` | `#10e0a8` / `#f43f5e` / `#eab308` / `#38bdf8` | `#047857` / `#be123c` / `#a16207` / `#0369a1` | Semantic P&L, drawdown/breach, drag/warning, benchmark series |
 
 ---
 
-## 3. Adaptive SVG Charts, Heatmaps & Tooltips in Dual-Theme
-
-All custom components in `src/components/charts/` MUST eliminate hardcoded `#1e293b` grids and `#090d16` tooltip pills in favor of CSS variable strokes/fills or centralized theme helpers in `ChartPrimitives.tsx`:
-
-1. **Gridlines & Zero Baselines (`--tq-chart-grid` / `--tq-chart-axis`):**
-   - Horizontal gridlines use `stroke="var(--tq-chart-grid)"` (`#1e293b` Dark / `#e2e8f0` Light — never harsh black bars on white paper).
-   - Axis numeric labels use `fill="var(--tq-ink-muted)"` (passing `>= 4.6:1` WCAG AA contrast on BOTH `#0b101b` and `#f1f5f9`!).
-2. **Chart Polylines, Drift Cones & Bars:**
-   - **Equity & Drawdown:** Net Equity uses `stroke="var(--tq-pos)"` (`#10b981` Dark / `#047857` Light); Gross dashed line uses `var(--tq-ink-muted)`; Survivor illusion uses `var(--tq-warn)`; Underwater drawdown fill uses `rgba(244, 63, 94, 0.24)` Dark vs `rgba(190, 18, 60, 0.16)` Light.
-   - **Almgren-Chriss Execution Frontier Pills:** `<rect>` floating value pills bind `fill="var(--tq-surface)"` + `stroke="var(--tq-border)"` and `<text>` binds `fill="var(--tq-ink)"` so labels remain **100% opaque and razor sharp** in Light mode instead of dark smudges!
-   - **3×3 Sensitivity & Crash-Tail Correlation Heatmaps:** Cell tint backgrounds (`emerald-500/15` vs `rose-500/15` in Dark; `emerald-100/80` vs `rose-100/80` in Light) pair with `--tq-pos` / `--tq-neg` text (`>= 5.0:1` contrast across all 9 / `7×7` cells).
-3. **Floating Tooltips (`QuantTooltip.tsx`) & Print PDF Parity:**
-   - Tooltip popovers bind `bg-[var(--tq-surface)] border-[var(--tq-border)] text-[var(--tq-ink)] shadow-xl` with `<FloatingArrow fill="var(--tq-surface)" stroke="var(--tq-border)" />`.
-   - **`@media print`:** Automatically forces `:root` light-paper token overrides when printing from Dark Mode, guaranteeing spotless ink-on-white printouts without writing duplicate CSS rules.
-
----
-
-## 4. Quantitative Typography, Numerics & Safety Invariants (Retained & Enforced)
-
-1. **`tabular-nums` (`.font-mono-num`)** mandatory on every number, price, bps, HHI, DSR, MinBTL, Volatility, Correlation, Beta, and trade timestamp.
-2. **Lowercase Greek Symbols (`β`, `σ`, `σ*`, `ρ`, `γ`):** Containers ALWAYS keep mathematical Greek symbols inside `normal-case` spans (`textTransform: 'none'`).
-3. **Zero Signed-Zero (`-0.00%` / `-$0.00`)** & **`whitespace-nowrap`** on signed numbers (`±$...`).
-4. **No Literal Markdown Backticks (`/...`)** in JSX prose — always semantic `<code>` styled with `--tq-surface-alt`.
-5. **No Zombie Metrics Under Errors** + client Base58 pre-validation (`0` browser console 400 noise).
+## 3. Interactive TradingView `lightweight-charts@5.4.0` Canvases & Safety Invariants
+1. **Strict CSP Canvas Isolation (`src/components/charts/tvTheme.ts`):** Pure HTML5 `<canvas>` rendering with `attributionLogo: false`, strict monotonic ascending `UTCTimestamp` normalization via `for` loops (zero React Compiler closure mutation warnings), `Fit` zoom-reset triggers, wheel zoom, crosshair HUDs, and clean `chart.remove()` on unmount.
+2. **Tabular Numerals & Greek Integrity:** `.tnum` (`font-variant-numeric: tabular-nums`) on `IBM Plex Sans` across all numeric columns and KPIs; lowercase mathematical Greek (`β`, `σ`, `σ*`, `ρ`, `γ`); zero signed-zero (`-$0.00`/`-0.00%`); no literal markdown backticks in JSX; client Base58 pre-validation.

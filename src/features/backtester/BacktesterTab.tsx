@@ -7,9 +7,9 @@ import {
 } from '@/components/charts/EquityDrawdownChart';
 import { PriceSignalsChart } from '@/components/charts/PriceSignalsChart';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
-import { MetricCard } from '@/components/ui/MetricCard';
-import { fmtNegPct, fmtNegUsd, fmtNum, fmtPct, fmtUsd } from '@/domain/shared/format';
+import { fmtPct, fmtUsd } from '@/domain/shared/format';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
+import { BacktestHeroKpiRail } from './BacktestHeroKpiRail';
 import { CohortBreakdownTable } from './CohortBreakdownTable';
 import { CohortControls } from './CohortControls';
 import { StatsAndRegimePanel } from './StatsAndRegimePanel';
@@ -56,8 +56,9 @@ export function BacktesterTab({
   }, [s.mode, single, basket]);
 
   const bhBenchmark = single ? s.data?.benchmarks?.find((b) => b.strategy === 'buy_and_hold') : undefined;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <CohortControls
         mode={s.mode}
         setMode={s.setMode}
@@ -109,145 +110,67 @@ export function BacktesterTab({
 
       {s.error && <ErrorBanner message={s.error} onRetry={() => void s.runFetch()} />}
 
-      <div data-tour="backtester-kpi">
-        {s.mode === 'single' && single && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-              <MetricCard
-                label="Gross PnL (Pre-Cost)"
-                value={fmtUsd(single.grossPnlUsd)}
-                sub={fmtPct(single.grossReturnPct)}
-                tone={single.grossPnlUsd >= 0 ? 'emerald' : 'rose'}
-                tooltip={{
-                  summary: 'Mark-to-market strategy gain before swap fees or AMM slippage.',
-                  formula: 'Gross_PnL = ∑ Size_k × (Exit_k / Entry_k − 1)',
-                }}
-              />
-              <MetricCard
-                label="Fee + Slippage Drag"
-                value={fmtNegUsd(single.totalCostDragUsd)}
-                sub={`Fee ${fmtUsd(single.feeDragUsd)} · Slip ${fmtUsd(single.slippageDragUsd)} (${s.stressMultiplier}x)`}
-                tone="amber"
-                tooltip={{
-                  summary: 'Pool swap fees plus dynamic AMM orderbook impact capped at 10% of TVL.',
-                  formula: 'Slip_bps = min(2500, (2 + 10000 × Size/TVL) × Stress)',
-                }}
-              />
-              <MetricCard
-                label="Net PnL (Realized)"
-                value={fmtUsd(single.netPnlUsd)}
-                sub={`${fmtPct(single.netReturnPct)} vs HODL ${fmtPct(bhBenchmark?.netReturnPct ?? single.underlyingReturnPct)}`}
-                tone={single.netPnlUsd >= 0 ? 'emerald' : 'rose'}
-                tooltip={{
-                  summary: 'Realized PnL after deducting swap fees and slippage on every trade.',
-                  formula: 'Net_PnL = Gross_PnL − Fee_Drag − Slippage_Drag',
-                }}
-              />
-              <MetricCard
-                label="Max DD / 95% VaR"
-                value={fmtNegPct(single.maxDrawdownPct, 2)}
-                sub={`VaR ${fmtNegPct(single.var95Pct, 2)} · CVaR ${fmtNegPct(single.cvar99Pct, 2)}`}
-                tone={single.maxDrawdownPct > 15 ? 'rose' : 'slate'}
-                tooltip={{
-                  summary: 'Peak-to-trough drawdown, 95% VaR, and 99% Expected Shortfall.',
-                  formula: 'CVaR = mean(worst 3% negative bar returns) ≥ VaR',
-                }}
-              />
-              <MetricCard
-                label="Sharpe / Sortino"
-                value={fmtNum(single.sharpeRatio)}
-                sub={`Sortino ${fmtNum(single.sortinoRatio)}`}
-                tone={single.sharpeRatio >= 1 ? 'emerald' : 'slate'}
-                tooltip={{
-                  summary: 'Annualized return per unit of total (Sharpe) or downside (Sortino) vol.',
-                  formula: 'Sharpe = (μ / σ) × √periods_yr | >1.0 Strong',
-                }}
-              />
-              <MetricCard
-                label="Win Rate / Trades"
-                value={`${single.winRatePct.toFixed(1)}%`}
-                sub={`${single.tradeCount} trades · PF ${
-                  single.profitFactor === null ? '∞ (0 Losses)' : fmtNum(single.profitFactor)
-                }`}
-                tone="slate"
-              />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-8">
+          <div className="rounded-md border border-tq-border bg-tq-surface p-3">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-tq-border pb-2">
+              <div>
+                <div className="text-[11px] font-medium text-tq-muted">
+                  {s.mode === 'basket'
+                    ? 'Equal-Weighted Survivorship Illusion Verdict'
+                    : `${single?.poolName ?? 'Pool'} Realized Audit Verdict`}
+                </div>
+                <h2 className="font-display tnum text-2xl font-bold text-tq-ink-strong sm:text-[26px]">
+                  {s.mode === 'basket' && basket
+                    ? `Gap ${fmtPct(basket.survivorshipBiasGapPct)} (${fmtPct(basket.unbiasedNetReturnPct)} Net)`
+                    : single
+                      ? `${fmtUsd(single.netPnlUsd)} (${fmtPct(single.netReturnPct)})`
+                      : 'Running Cohort Telemetry...'}
+                </h2>
+              </div>
+
+              {s.mode === 'single' && s.data?.pool?.baseMint && (onInspectLp || onAuditExecution) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {onInspectLp && (
+                    <button
+                      type="button"
+                      onClick={() => onInspectLp(s.data!.pool!.baseMint)}
+                      className="min-h-[44px] rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[11px] font-medium text-tq-info hover:border-tq-accent lg:min-h-0"
+                    >
+                      Stress {s.data.pool.baseSymbol} in LP Planner →
+                    </button>
+                  )}
+                  {onAuditExecution && (
+                    <button
+                      type="button"
+                      onClick={() => onAuditExecution(s.data!.pool!.baseMint, s.data!.pool!.address)}
+                      className="min-h-[44px] rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[11px] font-medium text-tq-pos hover:border-tq-accent lg:min-h-0"
+                    >
+                      Audit {s.data.pool.baseSymbol} Execution Depth →
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
-            {(onInspectLp || onAuditExecution) && s.data?.pool?.baseMint && (
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                {onInspectLp && (
-                  <button
-                    type="button"
-                    onClick={() => onInspectLp(s.data!.pool!.baseMint)}
-                    className="min-h-[44px] rounded border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20 lg:min-h-0"
-                  >
-                    Stress {s.data.pool.baseSymbol} in LP Planner →
-                  </button>
-                )}
-                {onAuditExecution && (
-                  <button
-                    type="button"
-                    onClick={() => onAuditExecution(s.data!.pool!.baseMint, s.data!.pool!.address)}
-                    className="min-h-[44px] rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 lg:min-h-0"
-                  >
-                    Audit {s.data.pool.baseSymbol} Execution Depth →
-                  </button>
-                )}
-              </div>
-            )}
+            <EquityDrawdownChart data={chartData} mode={s.mode} loading={s.loading} />
           </div>
-        )}
+        </div>
 
-        {s.mode === 'basket' && basket && (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <MetricCard
-              label="Unbiased Cohort Return"
-              value={fmtPct(basket.unbiasedNetReturnPct)}
-              sub={`Gross ${fmtPct(basket.unbiasedGrossReturnPct)} across ${basket.poolCount} pools`}
-              tone={basket.unbiasedNetReturnPct >= 0 ? 'emerald' : 'rose'}
-            />
-            <MetricCard
-              label="Survivor-Only Illusion"
-              value={fmtPct(basket.survivorOnlyNetReturnPct)}
-              sub={`Ignoring ${basket.distressedCount} dead/collapsed pools`}
-              tone="amber"
-            />
-            <MetricCard
-              label="Survivorship Bias Gap"
-              value={fmtPct(basket.survivorshipBiasGapPct)}
-              sub={`Asset B&H Gap ${fmtPct(basket.assetSurvivorshipGapPct)}`}
-              tone={basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
-              tooltip={{
-                label: 'Equal-Weighted Cohort Reconciliation',
-                summary: `Survivor Asset Avg (${fmtPct(basket.survivorAssetReturnPct)}) minus Unbiased Cohort Asset Avg (${fmtPct(basket.unbiasedAssetReturnPct)}) = Asset B&H Gap (${fmtPct(basket.assetSurvivorshipGapPct)}). Dead tokens carry forward terminal NAV through latest bar.`,
-                formula: 'Gap = Mean(SURVIVOR) − Mean(ALL Cohort)',
-              }}
-            />
-            <MetricCard
-              label="Dead & Collapsed Cohort"
-              value={`${basket.distressedCount}/${basket.poolCount} (${basket.distressedRatePct.toFixed(0)}%)`}
-              sub={
-                basket.totalInactiveSolanaTracked
-                  ? `${basket.deadDelistedCount} CG delisted · ${basket.totalInactiveSolanaTracked.toLocaleString()} SOL inactive`
-                  : `${basket.deadDelistedCount} delisted + collapsed`
-              }
-              tone="rose"
-            />
-            <MetricCard
-              label="Total Basket Cost Drag"
-              value={fmtNegUsd(basket.totalCostDragUsd)}
-              sub={`Fee ${fmtUsd(basket.totalFeeDragUsd)} · Slip ${fmtUsd(basket.totalSlippageDragUsd)}`}
-              tone="amber"
-            />
-          </div>
-        )}
+        <div data-tour="backtester-kpi" className="min-w-0 lg:col-span-4">
+          <BacktestHeroKpiRail
+            mode={s.mode}
+            single={single}
+            basket={basket}
+            bhBenchmark={bhBenchmark}
+            stressMultiplier={s.stressMultiplier}
+          />
+        </div>
       </div>
 
       {s.mode === 'single' && single && (
         <PriceSignalsChart equityCurve={single.equityCurve} trades={single.trades} poolName={single.poolName} />
       )}
-
-      <EquityDrawdownChart data={chartData} mode={s.mode} loading={s.loading} />
 
       {s.mode === 'single' && s.data?.walkForward && s.data?.sensitivity && (
         <ValidationStabilityPanel

@@ -9,6 +9,20 @@ import type {
 } from '@/domain/backtest/types';
 import { fmtNum, fmtPct } from '@/domain/shared/format';
 
+function verdictTextColor(risk: WalkForwardValidationReport['overfitRisk']) {
+  if (risk === 'N_A') return 'text-tq-muted';
+  if (risk === 'HIGH_OVERFIT') return 'text-tq-neg';
+  if (risk === 'MODERATE') return 'text-tq-warn';
+  return 'text-tq-pos';
+}
+
+function fragilityTextColor(status: ParameterSensitivitySummary['fragilityStatus']) {
+  if (status === 'N_A') return 'text-tq-muted';
+  if (status === 'FRAGILE' || status === 'UNPROFITABLE') return 'text-tq-neg';
+  if (status === 'MODERATE') return 'text-tq-warn';
+  return 'text-tq-pos';
+}
+
 export function ValidationStabilityPanel({
   walkForward,
   sensitivity,
@@ -18,30 +32,12 @@ export function ValidationStabilityPanel({
   sensitivity: ParameterSensitivitySummary;
   liquidityNote?: string;
 }) {
-  const wfBadgeCls =
-    walkForward.overfitRisk === 'N_A'
-      ? 'border-slate-500/40 bg-slate-500/15 text-slate-300'
-      : walkForward.overfitRisk === 'HIGH_OVERFIT'
-        ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-        : walkForward.overfitRisk === 'MODERATE'
-          ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-          : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
-
-  const fragBadgeCls =
-    sensitivity.fragilityStatus === 'N_A'
-      ? 'border-slate-500/40 bg-slate-500/15 text-slate-300'
-      : sensitivity.fragilityStatus === 'FRAGILE' || sensitivity.fragilityStatus === 'UNPROFITABLE'
-        ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-        : sensitivity.fragilityStatus === 'MODERATE'
-          ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-          : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
-
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <div className="rounded-md border border-tq-border bg-tq-surface p-3.5">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-tq-ink">
+            <ShieldCheck className="h-4 w-4 text-tq-accent" />
             Walk-Forward Validation (60% IS / 40% OOS)
             <QuantTooltip
               label="Walk-Forward IS vs OOS Degradation"
@@ -49,60 +45,72 @@ export function ValidationStabilityPanel({
               formula="Overfit_Gap = (Sharpe_OOS − Sharpe_IS) / max(0.25, |Sharpe_IS|)"
             />
           </h3>
-          <span className={`rounded border px-2 py-0.5 font-mono-num text-[10px] font-semibold ${wfBadgeCls}`}>
+          <span
+            className={`rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 tnum text-[10px] font-semibold ${verdictTextColor(
+              walkForward.overfitRisk
+            )}`}
+          >
             {walkForward.overfitRisk === 'N_A' ? 'N/A (0 OOS TRADES)' : walkForward.overfitRisk}
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 font-mono-num">
-          <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
-            <div className="text-[10px] uppercase text-slate-400">
+        <div className="grid grid-cols-1 divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt sm:grid-cols-12 sm:divide-x sm:divide-y-0">
+          <div className="p-2.5 sm:col-span-4 tnum">
+            <div className="text-[11px] font-medium text-tq-muted">
               In-Sample ({walkForward.isBarCount} bars)
             </div>
-            <div className={`mt-1 text-sm font-semibold ${walkForward.isNetReturnPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            <div
+              className={`mt-1 text-sm font-semibold ${
+                walkForward.isNetReturnPct >= 0 ? 'text-tq-pos' : 'text-tq-neg'
+              }`}
+            >
               {fmtPct(walkForward.isNetReturnPct)}
             </div>
-            <div className="text-[10px] text-slate-400">Sharpe {fmtNum(walkForward.isSharpeRatio)}</div>
+            <div className="text-[10px] text-tq-muted">Sharpe {fmtNum(walkForward.isSharpeRatio)}</div>
           </div>
 
-          <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
-            <div className="text-[10px] uppercase text-slate-400">
+          <div className="p-2.5 sm:col-span-4 tnum">
+            <div className="text-[11px] font-medium text-tq-muted">
               Out-of-Sample ({walkForward.oosBarCount} bars)
             </div>
-            <div className={`mt-1 text-sm font-semibold ${walkForward.oosNetReturnPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            <div
+              className={`mt-1 text-sm font-semibold ${
+                walkForward.oosNetReturnPct >= 0 ? 'text-tq-pos' : 'text-tq-neg'
+              }`}
+            >
               {fmtPct(walkForward.oosNetReturnPct)}
             </div>
-            <div className="text-[10px] text-slate-400">Sharpe {fmtNum(walkForward.oosSharpeRatio)}</div>
+            <div className="text-[10px] text-tq-muted">Sharpe {fmtNum(walkForward.oosSharpeRatio)}</div>
           </div>
 
-          <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
-            <div className="text-[10px] uppercase text-slate-400">Sharpe Drift</div>
+          <div className="p-2.5 sm:col-span-4 tnum">
+            <div className="text-[11px] font-medium text-tq-muted">Sharpe Drift</div>
             <div
               className={`mt-1 text-sm font-semibold ${
                 walkForward.sharpeDegradationNote
-                  ? 'text-slate-300'
+                  ? 'text-tq-ink'
                   : walkForward.sharpeDegradationPct >= -35
-                    ? 'text-cyan-300'
-                    : 'text-rose-400'
+                    ? 'text-tq-info'
+                    : 'text-tq-neg'
               }`}
             >
               {walkForward.sharpeDegradationNote || fmtPct(walkForward.sharpeDegradationPct)}
             </div>
-            <div className="text-[10px] text-slate-500">IS → Unseen OOS</div>
+            <div className="text-[10px] text-tq-muted">IS → Unseen OOS</div>
           </div>
         </div>
 
         {liquidityNote && (
-          <div className="mt-2.5 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-[11px] text-slate-400">
-            Liquidity Model Boundary: <span className="text-slate-300">{liquidityNote}</span>
+          <div className="mt-2.5 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-[11px] text-tq-muted">
+            Liquidity Model Boundary: <span className="text-tq-ink">{liquidityNote}</span>
           </div>
         )}
       </div>
 
-      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
+      <div className="rounded-md border border-tq-border bg-tq-surface p-3.5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
-            <SlidersHorizontal className="h-4 w-4 text-cyan-400" />
+          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-tq-ink">
+            <SlidersHorizontal className="h-4 w-4 text-tq-info" />
             {sensitivity.notApplicable
               ? '3×3 OOS Parameter Sensitivity (N/A)'
               : `3×3 OOS Parameter Sensitivity (${sensitivity.positiveOosCount}/9 Positive)`}
@@ -112,7 +120,11 @@ export function ValidationStabilityPanel({
               formula="Stability = OOS_Positive_Neighbors / 9"
             />
           </h3>
-          <span className={`rounded border px-2 py-0.5 font-mono-num text-[10px] font-semibold ${fragBadgeCls}`}>
+          <span
+            className={`rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 tnum text-[10px] font-semibold ${fragilityTextColor(
+              sensitivity.fragilityStatus
+            )}`}
+          >
             {sensitivity.notApplicable
               ? 'N/A · BENCHMARK'
               : sensitivity.fragilityStatus === 'UNPROFITABLE'
@@ -122,34 +134,38 @@ export function ValidationStabilityPanel({
         </div>
 
         {sensitivity.notApplicable ? (
-          <div className="rounded-lg border border-dashed border-tq-border bg-tq-surface-alt p-4 text-xs text-slate-300">
+          <div className="rounded border border-dashed border-tq-border bg-tq-surface-alt p-3.5 text-xs text-tq-ink">
             {sensitivity.notApplicableReason ||
               'N/A — Buy & Hold Benchmark does not use Stop-Loss or Position-Sizing parameters'}
           </div>
         ) : (
           <>
-            <div className="mb-2 font-mono-num text-[10px] text-slate-400">
+            <div className="mb-2 tnum text-[11px] text-tq-muted">
               {sensitivity.gridAxisLabel} · Median OOS: {fmtPct(sensitivity.medianOosReturnPct)}
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 font-mono-num">
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-12 tnum">
               {sensitivity.cells.map((cell) => (
                 <div
                   key={cell.label}
-                  className={`rounded border p-2 ${
+                  className={`rounded border p-2 sm:col-span-4 ${
                     cell.isChampion
-                      ? 'border-cyan-500/60 bg-cyan-500/10'
+                      ? 'border-tq-accent bg-tq-accent-soft'
                       : 'border-tq-border bg-tq-surface-alt'
                   }`}
                 >
                   <div className="flex items-center justify-between text-[10px]">
-                    <span className="font-semibold text-slate-200">{cell.label}</span>
-                    {cell.isChampion && <span className="text-[9px] text-cyan-300">ACTIVE</span>}
+                    <span className="font-semibold text-tq-ink">{cell.label}</span>
+                    {cell.isChampion && <span className="text-[9px] font-semibold text-tq-accent">ACTIVE</span>}
                   </div>
-                  <div className={`mt-0.5 text-xs font-semibold ${cell.oosNetReturnPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  <div
+                    className={`mt-0.5 text-xs font-semibold ${
+                      cell.oosNetReturnPct >= 0 ? 'text-tq-pos' : 'text-tq-neg'
+                    }`}
+                  >
                     {fmtPct(cell.oosNetReturnPct)}
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="text-[10px] text-tq-muted">
                     SR {fmtNum(cell.oosSharpeRatio)} · OOS {cell.tradeCount}t
                   </div>
                 </div>

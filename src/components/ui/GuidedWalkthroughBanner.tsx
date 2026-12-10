@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ArrowRight, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Compass, X } from 'lucide-react';
 
 export type DeskTabId = 'backtester' | 'lp' | 'execution' | 'wallet';
 
@@ -14,22 +14,22 @@ export interface TourStep {
 export const DESK_TOUR_STEPS: readonly TourStep[] = [
   {
     tab: 'backtester',
-    title: '1/4 · Survivorship-Bias Cohort & 60/40 Walk-Forward Audit',
+    title: 'Step 1 · Survivorship-Bias Cohort & 60/40 Walk-Forward Audit',
     body: 'Compare equal-weighted returns across live pools + CoinGecko inactive dead tokens, inspect 60/40 In-Sample vs Out-of-Sample Sharpe drift, and verify parameter plateau stability.',
   },
   {
     tab: 'lp',
-    title: '2/4 · Continuous 1st-Passage Breach & LVR Reality Check',
-    body: 'Measures trailing 168h realized σ, prices Reflection Principle intrahorizon barrier touch probability vs Milionis LVR bleed, and halts fee accrual on out-of-range breach shocks.',
+    title: 'Step 2 · Live Path Replay, 1st-Passage Breach & LVR Check',
+    body: 'Measures trailing 168h realized σ, projects dynamic Lower/Upper range bands onto real historical price candles, and halts fee accrual during out-of-range breach shocks.',
   },
   {
     tab: 'execution',
-    title: '3/4 · Live Jupiter Depth Matrix, Replay & RWA Net Arb',
+    title: 'Step 3 · Live Jupiter Depth Matrix, Replay & RWA Net Arb',
     body: 'Audits 5 Solana benchmarks side-by-side with 90% Almgren-Chriss drift cones, historical 168h TWAP win rates, and round-trip cost-adjusted tokenized equity spreads.',
   },
   {
     tab: 'wallet',
-    title: '4/4 · Anti-Spoof Quarantine, 30d Empirical β & Solana Blink',
+    title: 'Step 4 · Anti-Spoof Quarantine, 30d Empirical β & Solana Blink',
     body: 'Prioritizes SOL, stables, and high-value tokens ahead of batch limits, quarantines phantom zero-volume airdrops, and builds live Solana Actions unsigned swap transactions.',
   },
 ];
@@ -47,12 +47,12 @@ export function GuidedWalkthroughBanner({
   const isLast = stepIdx >= DESK_TOUR_STEPS.length - 1;
 
   return (
-    <div className="border-b border-cyan-500/30 bg-tq-surface-alt px-4 py-2.5">
+    <div className="border-b border-tq-border border-l-2 border-l-tq-accent bg-tq-surface-alt px-4 py-2">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-2.5 text-xs">
-          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
+          <Compass className="mt-0.5 h-4 w-4 shrink-0 text-tq-accent" />
           <div>
-            <div className="font-semibold text-tq-ink">{step.title}</div>
+            <div className="font-semibold text-tq-ink-strong">{step.title}</div>
             <p className="mt-0.5 max-w-3xl text-[11px] text-tq-muted">{step.body}</p>
           </div>
         </div>
@@ -60,7 +60,7 @@ export function GuidedWalkthroughBanner({
           <button
             type="button"
             onClick={() => (isLast ? onClose() : onSelectStep(stepIdx + 1))}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded bg-cyan-500 px-3 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-cyan-400 lg:min-h-0 sm:px-2.5 sm:py-1"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded bg-tq-accent px-3 py-1.5 text-[11px] font-semibold text-black hover:opacity-90 lg:min-h-0 sm:px-2.5 sm:py-1"
           >
             {isLast ? 'Finish Tour' : 'Next Desk'}
             {!isLast && <ArrowRight className="h-3 w-3" />}
