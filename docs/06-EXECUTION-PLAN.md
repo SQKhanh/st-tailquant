@@ -125,7 +125,7 @@
 
 ---
 
-## `TailQuant v13.1` — Chart-First Workstation Compression, Real 720h Candlestick Replay & Round #15 Remediation (`0/0` Slop)
+## `TailQuant v13.2` — Full 720h Initial Chart Fit, Crosshair O/H/L/C, Above-Fold CoinGecko Attribution & Clean Cohort Table (`0/0` Slop)
 
 | Pillar | Deliverables | Verification Gate |
 |---|---|---|

@@ -19,11 +19,11 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://st-tailquant.vercel.app'),
-  title: 'TailQuant v13.1 — Institutional Solana DEX Quant & Risk Workstation',
+  title: 'TailQuant v13.2 — Institutional Solana DEX Quant & Risk Workstation',
   description:
     'Survivorship-Bias-Free Solana DEX Backtester, Interactive TradingView CLMM Impermanent-Loss Lab, Jupiter Execution Slippage Auditor, and Non-Custodial Wallet Risk Scanner powered by live CoinGecko Analyst API telemetry.',
   openGraph: {
-    title: 'TailQuant v13.1 — Institutional Solana DEX Quant & Risk Workstation',
+    title: 'TailQuant v13.2 — Institutional Solana DEX Quant & Risk Workstation',
     description:
       'Audit survivorship illusion gaps, live interactive CLMM breach probabilities vs LVR, multi-asset execution depth, and onchain wallet concentration with zero mocked telemetry.',
     type: 'website',
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'TailQuant v13.1 — Institutional Solana DEX Quant & Risk Workstation',
+    title: 'TailQuant v13.2 — Institutional Solana DEX Quant & Risk Workstation',
     description:
       'CoinGecko Analyst + Solana RPC + Jupiter v1 + Solana Actions/Blinks quant risk terminal.',
   },

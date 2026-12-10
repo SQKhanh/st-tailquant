@@ -87,7 +87,7 @@ export function CohortControls({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search pool ticker (BONK, WIF, NVDAx) or paste 44-char pool address..."
+              placeholder="Search ticker or pool address..."
               className="min-h-[44px] w-full min-w-0 flex-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-tq-ink placeholder:text-tq-muted lg:min-h-0"
             />
             <button
@@ -111,7 +111,7 @@ export function CohortControls({
               type="text"
               value={customInput}
               onChange={(e) => setCustomInput(e.target.value)}
-              placeholder="Inject custom Solana pool into Unbiased Cohort (e.g. WIF/SOL pool)..."
+              placeholder="Paste pool address..."
               className="min-h-[44px] w-full min-w-0 flex-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 tq-code text-xs text-tq-ink placeholder:text-tq-muted lg:min-h-0"
             />
             <button

@@ -5,7 +5,7 @@ import type {
 } from '../execution/types';
 import type { WalletExecutionForensicsReport } from '../execution/forensics';
 import type { WalletHistoricalPnlSummary, WalletRiskReport } from '../portfolio/types';
-import { fmtNum, fmtPct, fmtUsd } from '../shared/format';
+import { fmtNum, fmtPct, fmtUsd, formatPoolCategoryLabel } from '../shared/format';
 
 export function escapeCsvCell(value: string | number | boolean | null | undefined): string {
   const raw = value === null || value === undefined ? '' : String(value);
@@ -87,7 +87,7 @@ export function buildCohortSummaryCsv(
       escapeCsvCell(r.poolName),
       escapeCsvCell(r.poolAddress),
       escapeCsvCell(r.dex),
-      escapeCsvCell(r.category === 'delisted_dead' ? 'inactive_src' : r.category),
+      escapeCsvCell(formatPoolCategoryLabel(r.category)),
       escapeCsvCell(r.cohortStatus),
       Boolean(r.isCustomInjected),
       escapeCsvCell(strategy),
@@ -142,7 +142,7 @@ export interface BriefExportInput {
 
 export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
   const lines: string[] = [
-    '# TailQuant v13.1 — Executive Quantitative Risk Memo',
+    '# TailQuant v13.2 — Executive Quantitative Risk Memo',
     '',
     `- **Generated:** ${input.generatedAtIso}`,
     `- **Solana Mainnet Slot:** ${input.slot ? `#${input.slot.toLocaleString()}` : 'Live RPC'}`,
@@ -195,14 +195,14 @@ export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
     );
   }
 
-  lines.push('', '> *"Are the numbers right, and is the risk visible?"* — TailQuant v13.1 Institutional Quant Desk');
+  lines.push('', '> *"Are the numbers right, and is the risk visible?"* — TailQuant v13.2 Institutional Quant Desk');
   return lines.join('\n');
 }
 
 export function buildExecutiveBriefCsv(input: BriefExportInput): string {
   const headers = ['section', 'metric', 'value', 'source'];
   const rows: Array<[string, string, string, string]> = [
-    ['meta', 'generatedAtIso', input.generatedAtIso, 'TailQuant v13.1'],
+    ['meta', 'generatedAtIso', input.generatedAtIso, 'TailQuant v13.2'],
     ['meta', 'solanaSlot', input.slot ? String(input.slot) : '', 'Solana Mainnet RPC'],
   ];
   if (input.basket) {

@@ -276,7 +276,7 @@ export function TailQuantTerminal() {
         <footer className="border-t border-tq-border bg-tq-surface-alt py-3.5 text-xs text-tq-muted">
           <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="tnum text-[11px] font-medium text-tq-ink">
-              TailQuant v13.1 — Institutional Solana DEX Quant &amp; Risk Workstation
+              TailQuant v13.2 — Institutional Solana DEX Quant &amp; Risk Workstation
             </span>
             <BrandAttribution />
           </div>

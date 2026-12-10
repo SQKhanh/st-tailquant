@@ -177,11 +177,13 @@ describe('TailQuant v9.1 Audit Remediation Invariants (26–30)', () => {
     expect(darkState.ariaPressed).toBe(false);
     expect(darkState.visibleLabel).toBe('Light');
     expect(darkState.nextTheme).toBe('light');
+    expect(darkState.ariaLabel).toBe('Switch to Light Paper theme');
 
     const lightState = getThemeControlAttrs('light');
     expect(lightState.ariaPressed).toBe(true);
     expect(lightState.visibleLabel).toBe('Dark');
     expect(lightState.nextTheme).toBe('dark');
+    expect(lightState.ariaLabel).toBe('Switch to Dark Void theme');
   });
 
   it('Invariant 30: Perps divergence normalizes 1000x/XYZ contracts & blocks cross-asset spot contamination', () => {

@@ -82,7 +82,7 @@ export function TerminalHeader({
               TailQuant
             </span>
             <span className="tnum shrink-0 rounded bg-tq-surface-alt px-1.5 py-0.5 text-[10px] font-semibold text-tq-accent">
-              v13.1
+              v13.2
             </span>
             <span
               className={`inline-block h-1.5 w-1.5 shrink-0 rounded-[1px] ${

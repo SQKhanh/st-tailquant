@@ -21,7 +21,7 @@ TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical 
 
 ---
 
-## Core Risk Desk Modules (`v13.1` — Chart-First Institutional Workstation, 720h Candlestick Replay & `.tq-btn-primary`)
+## Core Risk Desk Modules (`v13.2` — Chart-First Institutional Workstation, 720h Candlestick Replay & `.tq-btn-primary`)
 
 1. **Tab 1 — Dead & Custom-Injected Cohort Backtester, DSR & Cornish-Fisher Tail Risk ([`src/domain/backtest/`](src/domain/backtest/engine.ts), [`src/domain/backtest/statistics.ts`](src/domain/backtest/statistics.ts))**
    - Evaluates **6 strategy families** (`EMA 9/21 Breakout`, `RSI Mean-Reversion`, `Donchian Channel Breakout`, `Z-Score Reversion`, `Volume Regime Filter`, `Buy & Hold`) with **Bar Close** or **Next-Bar Open (VWAP)** timing on `24h`, `7d`, and `90d` CoinGecko OHLCV, showing **Gross PnL vs. Fee + Slippage Drag vs. Realized Net PnL**, **Bailey–López de Prado Deflated Sharpe Ratio (`DSR`)**, **`MinBTL` / `MinTRL`**, **Boudt et al. (2008) 4-Moment Cornish-Fisher `mVaR/mES` + Maillard Monotonicity check**, **Seeded 500-iter Bootstrap 95% CIs**, **3-Regime PnL Attribution**, **60/40 Walk-Forward IS/OOS Drift**, and **`UNPROFITABLE (0/9)`-aware 3×3 Parameter Stability Neighborhood Grid** displaying true OOS trade counts (or explicit **`N/A · BENCHMARK`** for parameter-free `Buy & Hold` + uncapped 100%-capital benchmark tracking even on dead `$7` TVL pools).
@@ -74,10 +74,10 @@ TailQuant strictly distinguishes **raw CoinGecko API market feeds** (historical 
 ### 4. Whale Wallet Integrity, Anti-Spoof Quarantine, Historical PnL & Blinks
 ![TailQuant Wallet Risk & Blink](docs/screenshots/tab4-wallet-blink.png)
 
-### 5. Multi-DEX Arbitrage Dislocation & Lazy Crypto-vs-RWA Crash-Tail Correlation Matrix (`v13.1`)
+### 5. Multi-DEX Arbitrage Dislocation & Lazy Crypto-vs-RWA Crash-Tail Correlation Matrix (`v13.2`)
 ![TailQuant RWA Crash-Tail Matrix](docs/screenshots/v8-correlation-matrix.png)
 
-### 6. Dual-Theme Institutional Research Paper Mode (`Alabaster Paper` `/brief` Executive Memo · `v13.1`)
+### 6. Dual-Theme Institutional Research Paper Mode (`Alabaster Paper` `/brief` Executive Memo · `v13.2`)
 ![TailQuant Light Paper Executive Brief](docs/screenshots/v8-brief-light.png)
 
 ---
@@ -105,7 +105,7 @@ All CoinGecko Analyst calls run **strictly server-side** inside [`src/adapters/c
 - **Solana Mainnet JSON-RPC ([`src/adapters/solana-rpc.ts`](src/adapters/solana-rpc.ts)):** Live `getBalance`, `getTokenAccountsByOwner` (classic SPL Token + Token-2022), and batched `getMultipleAccounts` (`jsonParsed` mint/freeze authority audits).
 - **Jupiter Swap API v1 ([`src/adapters/jupiter.ts`](src/adapters/jupiter.ts)):** Parallel per-step execution quoting (`1×`, `4×`, `10×`, `25×` + `$100` concurrent baseline + custom order size) and non-custodial unsigned swap transaction generation (`0 bps` platform fee).
 - **Solana Actions & Blinks v2.1.3 ([`src/app/actions.json/route.ts`](src/app/actions.json/route.ts), [`src/app/.well-known/actions.json/route.ts`](src/app/.well-known/actions.json/route.ts), [`src/app/api/actions/quote/[mint]/route.ts`](src/app/api/actions/quote/[mint]/route.ts)):** CORS-compliant `GET` Blink metadata cards (`$1K Impact` + `Top Pool TVL`), non-custodial `POST` unsigned transaction construction, and browser **Wallet Standard / Phantom / Solflare** connection (`Connect Wallet` + `Sign & Send`).
-- **System Telemetry (`GET /api/health`):** Exposes `{ ok, version: "13.1.0", commitSha, cacheBackend, upstashConfigured, services }` with positive-only 30s TTL caching (`no-store` on `503`), strict Nonce + SHA-256 `Content-Security-Policy` headers (`src/middleware.ts`, zero `'unsafe-inline'` in `script-src`), and route-namespaced `X-RateLimit-*` + `X-RateLimit-Reset` headers.
+- **System Telemetry (`GET /api/health`):** Exposes `{ ok, version: "13.2.0", commitSha, cacheBackend, upstashConfigured, services }` with positive-only 30s TTL caching (`no-store` on `503`), strict Nonce + SHA-256 `Content-Security-Policy` headers (`src/middleware.ts`, zero `'unsafe-inline'` in `script-src`), and route-namespaced `X-RateLimit-*` + `X-RateLimit-Reset` headers.
 
 ---
 

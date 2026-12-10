@@ -124,17 +124,43 @@ export function observeChartResizeFit(
   chart: IChartApi,
   pointCount: number
 ): () => void {
-  if (!container || typeof ResizeObserver === 'undefined') return () => undefined;
-  let lastW = container.clientWidth;
+  if (!container || pointCount < 2) return () => undefined;
+  let cancelled = false;
+  let lastW = 0;
+
+  const scheduleFit = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!cancelled && container.clientWidth > 100) {
+          fitChartWithPadding(chart, pointCount);
+        }
+      });
+    });
+  };
+
+  scheduleFit();
+  if (typeof ResizeObserver === 'undefined') {
+    return () => {
+      cancelled = true;
+    };
+  }
+
   const ro = new ResizeObserver((entries) => {
     const w = Math.round(entries[0]?.contentRect?.width ?? container.clientWidth);
-    if (w > 100 && Math.abs(w - lastW) >= 16) {
+    if (w <= 100) {
+      lastW = 0;
+      return;
+    }
+    if (Math.abs(w - lastW) >= 16) {
       lastW = w;
-      requestAnimationFrame(() => fitChartWithPadding(chart, pointCount));
+      scheduleFit();
     }
   });
   ro.observe(container);
-  return () => ro.disconnect();
+  return () => {
+    cancelled = true;
+    ro.disconnect();
+  };
 }
 
 export function buildTvChartOptions(

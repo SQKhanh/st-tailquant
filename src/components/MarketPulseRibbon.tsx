@@ -60,21 +60,26 @@ export function MarketPulseRibbon({
             <span data-testid="freshness-clock">Synced {ageSec}s ago</span>
           </span>
           <span className="hidden text-tq-border sm:inline">|</span>
-          <span className="hidden text-tq-muted md:inline">{DESK_NAMES[activeTab]}</span>
+          <span className="hidden text-tq-muted 2xl:inline">{DESK_NAMES[activeTab]}</span>
           {solSpot && (
             <>
-              <span className="hidden text-tq-border sm:inline">|</span>
+              <span className="hidden text-tq-border 2xl:inline">|</span>
               <span className="tnum text-tq-ink">
                 SOL <span className="font-semibold text-tq-accent">{solSpot}</span>
               </span>
             </>
           )}
+          <span className="hidden text-tq-border md:inline">|</span>
+          <span className="hidden font-medium text-tq-ink md:inline">
+            Powered by CoinGecko API ·{' '}
+            <span className={health?.services?.coingecko?.ok === false ? 'text-tq-warn' : 'text-tq-pos'}>
+              {health?.services?.coingecko?.ok === false ? 'Syncing' : 'Live'}
+            </span>
+          </span>
           {rpcSlot && (
             <>
               <span className="hidden text-tq-border xl:inline">|</span>
-              <span className="hidden tnum text-tq-muted xl:inline">
-                CG {health?.services?.coingecko?.ok ? 'LIVE' : '...'} · RPC {rpcSlot}
-              </span>
+              <span className="hidden tnum text-tq-muted xl:inline">RPC {rpcSlot}</span>
             </>
           )}
           <div className="hidden items-center gap-1.5 border-l border-tq-border pl-2.5 lg:flex">

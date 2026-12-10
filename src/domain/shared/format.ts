@@ -68,3 +68,15 @@ export function shortAddr(addr: string, head = 4, tail = 4): string {
   if (addr.length <= head + tail + 3) return addr;
   return `${addr.slice(0, head)}...${addr.slice(-tail)}`;
 }
+
+const POOL_CATEGORY_LABELS: Record<string, string> = {
+  bluechip: 'Bluechip',
+  trending: 'Trending',
+  new_longtail: 'New Tail',
+  delisted_dead: 'CG Delisted',
+};
+
+export function formatPoolCategoryLabel(category?: string): string {
+  if (!category) return 'Pool';
+  return POOL_CATEGORY_LABELS[category] ?? category;
+}

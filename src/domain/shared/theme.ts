@@ -17,7 +17,7 @@ export interface ThemeControlAttrs {
 export function getThemeControlAttrs(theme: ThemeMode): ThemeControlAttrs {
   const isLight = theme === 'light';
   return {
-    ariaLabel: 'Toggle Light Paper theme',
+    ariaLabel: isLight ? 'Switch to Dark Void theme' : 'Switch to Light Paper theme',
     ariaPressed: isLight,
     title: isLight ? 'Light Paper mode active (click for Dark Void)' : 'Dark Void active (click for Light Paper)',
     nextTheme: isLight ? 'dark' : 'light',

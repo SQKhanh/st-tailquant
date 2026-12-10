@@ -1,4 +1,4 @@
-# TailQuant v13.1 — 3-Minute Demo Script (English)
+# TailQuant v13.2 — 3-Minute Demo Script (English)
 
 > **Target Track:** Long Tail: Trading & Financial Markets with CoinGecko Data (`#1 = $3,000 USDC`)  
 > **Core Thesis:** *"Are the numbers right, and is the risk visible?"* — Institutional Solana Quant & Risk Workstation powered by CoinGecko Analyst API, Solana Mainnet RPC, Jupiter v1, Solana Actions/Blinks v2.1.3, and interactive TradingView `lightweight-charts`.
@@ -9,7 +9,7 @@
 - **On Screen:** Open `TailQuant` live (`https://st-tailquant.vercel.app`) on its Carbon Obsidian workstation interface. Point to top single-line live status telemetry: **CoinGecko Analyst LIVE**, **Solana RPC Slot**, **Jupiter Quote**, `Synced Xs ago`, quick-jump benchmarks (`SOL`, `JUP`, `BONK`, `RAY`, `NVDAx`), keyboard shortcuts (`1–4`, `/`, `R`, `E`, `?`), and instant **Obsidian Dark / Alabaster Paper Light** toggle.
 - **Narration:**
   > "Most DeFi analytics tools either dress up cherry-picked surviving pools as alpha or drown users in stacked forms before showing a single live number.
-  > **TailQuant v13.1** puts interactive institutional risk proofs above the fold on live CoinGecko Analyst data, Solana Mainnet JSON-RPC, and Jupiter Swap v1 — answering one question across four desks: **are the numbers right, and is the tail risk visible?**"
+  > **TailQuant v13.2** puts interactive institutional risk proofs above the fold on live CoinGecko Analyst data, Solana Mainnet JSON-RPC, and Jupiter Swap v1 — answering one question across four desks: **are the numbers right, and is the tail risk visible?**"
 
 ## [0:25 – 1:15] Desk 1 — Survivorship-Free Cohort, Walk-Forward DSR & TradingView Equity Canvas
 - **On Screen:** Show the asymmetric **8/4 Hero Stage**: live interactive **TradingView `lightweight-charts` Equity Curve + Underwater Drawdown Histogram** contrasting **Unbiased Live+Dead Cohort** against **Survivor-Only Illusion**, paired with **Pool-Level Cohort Breakdown** (including delisted CoinGecko tokens carried through terminal NAV). Toggle **`Single Pool Audit`** to show **Buy/Signal-Exit/Stop-Loss price markers**, **60/40 Walk-Forward IS/OOS**, **3×3 Sensitivity Plateau**, **Deflated Sharpe Ratio (`DSR`)**, **`MinBTL`**, and **4-Moment Cornish-Fisher `mVaR/mES`**.

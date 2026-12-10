@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import Link from 'next/link';
 import {
   EquityDrawdownChart,
   type EquitySeriesPoint,
@@ -232,6 +233,20 @@ export function BacktesterTab({
                   s.setSearchQuery(val);
                 }}
               />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 text-[11px] text-tq-muted">
+              <span>
+                {s.mode === 'basket' && basket
+                  ? `${basket.poolCount} pools · Terminal NAV carried forward`
+                  : 'Walk-Forward 60/40 OOS · DSR & CF mVaR'}
+              </span>
+              <Link
+                href="/methodology"
+                className="inline-flex min-h-[44px] items-center font-medium text-tq-info hover:underline lg:min-h-0"
+              >
+                Equations →
+              </Link>
             </div>
           </div>
         </aside>

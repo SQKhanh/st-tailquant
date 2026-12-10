@@ -30,7 +30,7 @@ export function buildBriefMarkdownSummary(s: BriefStateView): string {
   const lp = s.lpTop;
   const w = s.wallet;
   return [
-    '# TailQuant v13.1 — 60-Second Executive Risk Brief',
+    '# TailQuant v13.2 — 60-Second Executive Risk Brief',
     `Generated: ${s.generatedAt} | Solana Slot: ${s.slot ?? 'N/A'}`,
     '',
     '## 1. Survivorship-Bias Audit (EMA 9/21 · 90d Daily Cohort)',

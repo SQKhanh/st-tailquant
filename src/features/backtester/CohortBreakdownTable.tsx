@@ -3,7 +3,7 @@
 import React from 'react';
 import { ShieldAlert } from 'lucide-react';
 import type { BasketBacktestResult } from '@/domain/backtest/types';
-import { fmtPct, fmtUsd } from '@/domain/shared/format';
+import { fmtPct, fmtUsd, formatPoolCategoryLabel } from '@/domain/shared/format';
 
 export function CohortBreakdownTable({
   basket,
@@ -79,7 +79,7 @@ export function CohortBreakdownTable({
                 </td>
                 <td className="py-2 pr-3 font-sans">
                   <span
-                    className={`rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] ${
+                    className={`text-[11px] font-medium ${
                       r.category === 'bluechip'
                         ? 'text-tq-info'
                         : r.category === 'trending'
@@ -89,7 +89,7 @@ export function CohortBreakdownTable({
                             : 'text-tq-muted'
                     }`}
                   >
-                    {r.category === 'delisted_dead' ? 'inactive_src' : r.category}
+                    {formatPoolCategoryLabel(r.category)}
                   </span>
                 </td>
                 <td className="py-2 pr-3 text-right text-tq-ink">{fmtUsd(r.reserveUsd, true)}</td>
@@ -108,26 +108,24 @@ export function CohortBreakdownTable({
                 </td>
                 <td className="py-2 pr-3 text-right font-sans">
                   {r.cohortStatus === 'DEAD_DELISTED' ? (
-                    <span className="inline-flex items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] font-semibold text-tq-neg">
-                      <ShieldAlert className="h-3 w-3" /> DEAD / DELISTED
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-tq-neg">
+                      <ShieldAlert className="h-3 w-3 shrink-0" /> DEAD / DELISTED
                     </span>
                   ) : r.cohortStatus === 'DRAWDOWN_COLLAPSED' ? (
-                    <span className="inline-flex items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] font-semibold text-tq-warn">
-                      <ShieldAlert className="h-3 w-3" /> COLLAPSED
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-tq-warn">
+                      <ShieldAlert className="h-3 w-3 shrink-0" /> COLLAPSED
                     </span>
                   ) : (
-                    <span className="rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] text-tq-pos">
-                      SURVIVOR
-                    </span>
+                    <span className="text-[10px] font-semibold text-tq-pos">SURVIVOR</span>
                   )}
                 </td>
                 <td className="py-2 text-right font-sans">
-                  <div className="inline-flex items-center justify-end gap-1">
+                  <div className="inline-flex items-center justify-end gap-1.5">
                     {onInspectLp && r.baseMint && (
                       <button
                         type="button"
                         onClick={() => onInspectLp(r.baseMint!)}
-                        className="min-h-[44px] min-w-[44px] rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-[10px] text-tq-info hover:border-tq-accent lg:min-h-0 lg:min-w-0 sm:px-1.5 sm:py-0.5"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-1.5 text-[11px] font-semibold text-tq-info hover:underline lg:min-h-0 lg:min-w-0"
                       >
                         LP
                       </button>
@@ -136,7 +134,7 @@ export function CohortBreakdownTable({
                       <button
                         type="button"
                         onClick={() => onAuditExecution(r.baseMint!, r.poolAddress)}
-                        className="min-h-[44px] min-w-[44px] rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-[10px] text-tq-pos hover:border-tq-accent lg:min-h-0 lg:min-w-0 sm:px-1.5 sm:py-0.5"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-1.5 text-[11px] font-semibold text-tq-pos hover:underline lg:min-h-0 lg:min-w-0"
                       >
                         Exec
                       </button>

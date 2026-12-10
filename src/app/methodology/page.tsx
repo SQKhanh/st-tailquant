@@ -87,7 +87,7 @@ export default function MethodologyPage() {
             <BookOpen className="h-6 w-6 shrink-0 text-tq-accent" />
             <div className="min-w-0">
               <h1 className="font-display break-words text-xl font-bold text-tq-ink-strong sm:text-2xl">
-                TailQuant v13.1 — Mathematical Methodology &amp; Verification
+                TailQuant v13.2 — Mathematical Methodology &amp; Verification
               </h1>
               <p className="text-xs text-tq-muted">
                 Full formula transparency, non-custodial security controls &amp; explicit model boundaries
