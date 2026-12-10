@@ -25,7 +25,13 @@ function downloadCsvFile(filename: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
-export function WalletExecutionForensicsPanel({ address }: { address: string }) {
+export function WalletExecutionForensicsPanel({
+  address,
+  refreshEpoch = 0,
+}: {
+  address: string;
+  refreshEpoch?: number;
+}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<WalletExecutionForensicsReport | null>(null);
@@ -61,7 +67,7 @@ export function WalletExecutionForensicsPanel({ address }: { address: string }) 
       ctrl.abort();
       clearTimeout(t);
     };
-  }, [loadForensics]);
+  }, [loadForensics, refreshEpoch]);
 
   return (
     <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">

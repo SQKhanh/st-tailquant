@@ -147,6 +147,7 @@ export function TailQuantTerminal() {
       else if (e.key === '4') selectTab('wallet');
       else if (e.key === '/') {
         e.preventDefault();
+        e.stopPropagation();
         dispatchDeskCommand(activeTabRef.current, 'focus');
       } else if (e.key === 'r' || e.key === 'R') {
         dispatchDeskCommand(activeTabRef.current, 'refresh');
@@ -157,8 +158,8 @@ export function TailQuantTerminal() {
         setShortcutHelpOpen((v) => !v);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
 
   const routeToExecution = (
@@ -272,7 +273,7 @@ export function TailQuantTerminal() {
         <footer className="border-t border-tq-border/80 bg-tq-surface-alt py-4 text-xs text-tq-muted">
           <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono-num text-[11px] text-tq-ink">
-              TailQuant v12.1 — Institutional Solana DEX Quant &amp; Risk Terminal
+              TailQuant v12.2 — Institutional Solana DEX Quant &amp; Risk Terminal
             </span>
             <BrandAttribution />
           </div>

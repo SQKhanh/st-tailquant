@@ -10,6 +10,9 @@ import {
   summarizeCashAndCarryScan,
 } from '@/domain/execution/carry-scanner';
 import { analyzeDerivativesDivergence } from '@/domain/execution/flow-derivatives';
+import { buildExitLadder } from '@/domain/execution/ladder';
+import { recommendTwapSplits } from '@/domain/execution/pacing';
+import { buildRangeWidthFrontier } from '@/domain/lp/path-replay';
 import {
   consolidateMultiWalletRisk,
   computeCustomPortfolioStress,
@@ -317,7 +320,7 @@ describe('TailQuant v12.1 Wave 2 Quant Engines & Terminal Utilities', () => {
       outputs: { bestNetCarry: Number.POSITIVE_INFINITY, spotUsd: 60.12 },
     });
     expect(bundle.schema).toBe('tailquant.audit.v1');
-    expect(bundle.version).toBe('12.1.0');
+    expect(bundle.version).toBe('12.2.0');
     expect(bundle.commitSha).toBe('abcdef123456');
     expect(bundle.permalinkUrl).toContain('tab=execution');
 
@@ -325,5 +328,101 @@ describe('TailQuant v12.1 Wave 2 Quant Engines & Terminal Utilities', () => {
     const reparsed = JSON.parse(rawJson) as typeof bundle;
     expect((reparsed.inputs as { badFloat: unknown }).badFloat).toBeNull();
     expect((reparsed.outputs as { bestNetCarry: unknown }).bestNetCarry).toBeNull();
+  });
+
+  it('[MAJOR #1] Multi-Wallet Rollup merges ALL 55+ priced accounts beyond top-40 display cutoff with $0.01 NAV & 100.0% share parity', () => {
+    const w55Addr = '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9';
+    const wSmallAddr = 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg';
+    const alpha = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+    const raw55 = Array.from({ length: 55 }, (_, idx) => {
+      const ch = alpha[(idx % (alpha.length - 2)) + 1];
+      const mint = `${ch}${'1'.repeat(30)}${alpha[(idx + 5) % alpha.length]}`.slice(0, 32);
+      const val = idx < 40 ? 1_000 - idx * 5 : 140; // last 15 residual tokens = 15 * $140 = $2,100
+      return {
+        mint: idx === 0 ? SOL_MINT : mint,
+        symbol: idx === 0 ? 'SOL' : `TKN${idx}`,
+        name: `Token ${idx}`,
+        uiAmount: idx === 0 ? val / 60 : val,
+        priceUsd: idx === 0 ? 60 : 1,
+        poolReserveUsd: 500_000,
+        mintAuthorityActive: false,
+        freezeAuthorityActive: false,
+      };
+    });
+    const rep55 = buildWalletRiskReport(w55Addr, 1000 / 60, raw55);
+    expect(rep55.holdings).toHaveLength(40);
+    expect(rep55.residualHoldingsSummary?.count).toBe(15);
+    expect(rep55.residualHoldingsSummary?.totalValueUsd).toBeCloseTo(2100, 2);
+
+    const repSmall = buildWalletRiskReport(wSmallAddr, 50, [
+      {
+        mint: SOL_MINT,
+        symbol: 'SOL',
+        name: 'Solana',
+        uiAmount: 50,
+        priceUsd: 60,
+        poolReserveUsd: 500_000,
+        mintAuthorityActive: false,
+        freezeAuthorityActive: false,
+      },
+    ]);
+
+    const rollup = consolidateMultiWalletRisk([rep55, repSmall], computeWalletStressScenarios);
+    const expectedCombinedNav = rep55.totalValueUsd + repSmall.totalValueUsd;
+    expect(Math.abs(rollup.consolidatedReport.totalValueUsd - expectedCombinedNav)).toBeLessThan(0.01);
+    const shareSum = rollup.walletBreakdown.reduce((acc, w) => acc + w.shareOfCombinedPct, 0);
+    expect(shareSum).toBeCloseTo(100.0, 5);
+  });
+
+  it('[MAJOR #2 & #3] JitoSOL Range Frontier distinguishes ±2%..±20% efficiencies & $5M UNROUTABLE never outputs ~0.0 bps', () => {
+    // Low-volatility LST/SOL pair bars staying inside ±2% -> all 4 bands must have strictly distinct multipliers & APRs
+    const baseTs = 1_795_000_000;
+    const lstBars = Array.from({ length: 720 }, (_, idx) => {
+      const c = 1.0 + 0.008 * Math.sin(idx / 6);
+      return {
+        timestamp: baseTs + idx * 3600,
+        open: c,
+        high: c * 1.001,
+        low: c * 0.999,
+        close: c,
+        volume: 250_000,
+      };
+    });
+    const frontier = buildRangeWidthFrontier({
+      bars: lstBars,
+      capitalUsd: 10_000,
+      fullRangeFeeAprPct: 0.6,
+      feeTierBps: 5,
+      reserveUsd: 5_000_000,
+      horizonDays: 30,
+    });
+    const narrow4 = frontier.rows.slice(0, 4);
+    expect(new Set(narrow4.map((r) => Number(r.clmmMultiplier.toFixed(2)))).size).toBe(4);
+    expect(new Set(narrow4.map((r) => Number(r.feeAprPct.toFixed(4)))).size).toBe(4);
+    expect(new Set(narrow4.map((r) => Number(r.netFrontierAprPct.toFixed(4)))).size).toBe(4);
+
+    // $5M Unroutable NVDAx tiers -> no 0.0 bps claim & ladder rows keep null replay win
+    const unroutableTiers = [100, 1000, 5000, 25000, 5_000_000].map((orderUsd) => ({
+      orderUsd,
+      inputAmountUi: orderUsd,
+      expectedOutUi: 0,
+      jupiterOutUi: 0,
+      effectivePrice: 0,
+      referencePrice: 130,
+      slippageBps: orderUsd <= 5000 ? 12 : null,
+      hiddenCostUsd: 0,
+      jupiterPriceImpactPct: 0,
+      routeLabels: orderUsd <= 5000 ? ['Raydium CLMM'] : [],
+      unroutable: orderUsd > 5000,
+    }));
+    const twap = recommendTwapSplits(unroutableTiers, 5_000_000, 25);
+    expect(twap.unroutable).toBe(true);
+    expect(twap.recommendedSliceSlippageBps).toBeNull();
+    const { rows } = buildExitLadder(unroutableTiers, 5_000_000, twap.optimalSlices, {});
+    for (const r of rows) {
+      expect(r.unroutable).toBe(true);
+      expect(r.estimatedSlippageBps).toBeNull();
+      expect(r.historicalReplayWinRatePct).toBeNull();
+    }
   });
 });

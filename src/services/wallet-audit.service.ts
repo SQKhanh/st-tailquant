@@ -236,7 +236,12 @@ export async function runWalletAuditService(
   telemetry?.addUpstream('coingecko');
 
   const [reportCache, pnlRes] = await Promise.all([
-    withTtlCache(`wallet:v7:${clean}`, 45_000, () => computeWalletReport(clean, signal)),
+    withTtlCache(
+      `wallet:v7:${clean}`,
+      45_000,
+      () => computeWalletReport(clean, signal),
+      { shouldCache: (r) => !r.rpcDegraded || r.totalValueUsd > 0 }
+    ),
     getWalletAnalystPnl(clean).catch(() => null),
   ]);
 

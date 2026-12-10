@@ -38,6 +38,7 @@ import { GET as getHealth } from './health/route';
 import { GET as getLp } from './lp/route';
 import { GET as getBacktest } from './backtest/route';
 import { GET as getWallet } from './wallet/route';
+import { POST as postWalletRollup } from './wallet/rollup/route';
 import { GET as getBlink, POST as postBlink } from './actions/quote/[mint]/route';
 
 describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Caching Contracts', () => {
@@ -48,7 +49,7 @@ describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Cachi
   it('returns /api/health with X-RateLimit-Reset headers and zero 503 negative CDN cache', async () => {
     mocks.getSystemHealthReport.mockResolvedValueOnce({
       ok: false,
-      version: '12.1.0',
+      version: '12.2.0',
       commitSha: 'local',
       upstashConfigured: false,
       cacheBackend: 'memory-lru',
@@ -67,7 +68,7 @@ describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Cachi
 
     mocks.getSystemHealthReport.mockResolvedValueOnce({
       ok: true,
-      version: '12.1.0',
+      version: '12.2.0',
       commitSha: 'local',
       upstashConfigured: false,
       cacheBackend: 'memory-lru',
@@ -88,7 +89,7 @@ describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Cachi
     expect(res.headers.get('X-RateLimit-Reset')).toBeTruthy();
     expect(res.headers.get('Cache-Control')).toContain('s-maxage=25');
     const json = (await res.json()) as { version: string; cacheBackend: string };
-    expect(json.version).toBe('12.1.0');
+    expect(json.version).toBe('12.2.0');
     expect(json.cacheBackend).toBe('memory-lru');
   });
 
@@ -132,5 +133,21 @@ describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Cachi
     );
     expect(bPost.status).toBe(502);
     expect(bPost.headers.get('Access-Control-Allow-Origin')).toBe('*');
+  });
+
+  it('[TQ-V121-01] rejects null, array, primitive & malformed JSON on POST /api/wallet/rollup with 400 JSON (never 500)', async () => {
+    for (const rawBody of ['null', '[]', '"str"', '123', '{broken']) {
+      const res = await postWalletRollup(
+        new Request('http://localhost:3002/api/wallet/rollup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: rawBody,
+        })
+      );
+      expect(res.status).toBe(400);
+      const errJson = (await res.json()) as { error?: string };
+      expect(typeof errJson.error).toBe('string');
+      expect(errJson.error!.length).toBeGreaterThan(0);
+    }
   });
 });

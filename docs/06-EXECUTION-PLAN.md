@@ -110,3 +110,15 @@
 | **Slice A: Pure Domain Engines (`<= 300 LOC`)** | `src/domain/execution/carry-scanner.ts` (multi-venue OI-weighted funding, round-trip entry+exit Jupiter slippage, `10 bps` perp taker assumption, `Break-Even Holding Days`, `N/A (Negative Carry)` & `UNROUTABLE`), `src/domain/portfolio/rollup.ts` (`1–3` wallet dedup, mint-level balance merge prior to HHI, monotonic custom `SOL/Freeze/Depeg` stress law), `src/domain/shared/saved-presets.ts` & `src/domain/export/audit-bundle.ts`. | ✅ `quant-v12-1.test.ts` Vitest specs + zero circular/adapter deps |
 | **Slice B: Live Adapters, Services & Routes (`<= 8.8s` SLA)** | `getExchangeDerivativesTickers` + merged `getAllPerpDerivativesTickers()` across `/derivatives`, `binance_futures`, `bybit`, `okex_swap`; `src/services/carry.service.ts` + `GET /api/execution/carry`; `src/services/wallet-rollup.service.ts` + `GET /api/wallet/rollup`; `12.1.0` telemetry bump. | ✅ Service abort & fault-tolerance Vitest + Live API red-team |
 | **Slice C: Power-User 4-Desk UI Integration** | Desk 3 `CashCarryScannerPanel.tsx` (`Net Carry %`, `Break-Even Days`, `UNROUTABLE` & negative-carry badges), Desk 4 `MultiWalletRollupPanel.tsx` (`1–3` wallet rollup + Custom Stress Sliders `-80..+50%`/`1x..5x`/`0..-15%`), Saved Presets strip (`<= 8` localStorage entries), `ShortcutHelpModal` (`1–4`/`/`/`R`/`E`/`?`), Opt-in `Auto-Refresh (30s)` + Freshness clock, `JSON Audit Bundle` export. | ✅ `npm run check:arch`, `npm run build`, Playwright `48/48` 6-viewport audit |
+
+---
+
+## `TailQuant v12.2` — Surgical Bounty #8 & Panel #13 Stabilization Pass
+
+| Lock | Root Cause Resolved | Verification Gate |
+|---|---|---|
+| **`[HIGH] TQ-V121-01`** | `POST /api/wallet/rollup` strict object+array validation rejecting `null`/`[]`/primitives/malformed JSON with `400 JSON` | ✅ `routes-v10.test.ts` + Live Red-Team Section 13 |
+| **`[MAJOR #1]` `#41+` Parity** | `WalletStressBasisPosition` preserves full metadata for up to `150` accounts so `rollup.ts` reconciles NAV (`<$0.01`) & `100.0%` shares | ✅ `quant-v12-1.test.ts` 55-token + Binance Vault rollup |
+| **`[MAJOR #2]` LP Frontier** | Raised `activeEfficiencyForBand` cap (`110x` `<=5bps` / `60x` `>5bps`) restoring distinct `±2%..±20%` JitoSOL tiers | ✅ `quant-v12-1.test.ts` + Live `JitoSOL/SOL` 4-band check |
+| **`[MAJOR #3]` `$5M NVDAx`** | `recommendTwapSplits` returns `unroutable: true, recommendedSliceSlippageBps: null`; `ExitLadderPanel` prints `N/A (Unroutable)` | ✅ `quant-v12-1.test.ts` + Live Desk 3 `$5.00M NVDAx` Playwright |
+| **`[MAJOR #4]` + `TQ-V121-04..05` + Minors** | Dynamic 3-distinct wallet merge (`3 wallets merged`), `refreshEpoch` joint recovery, `useId()` sliders, `Out of Range` badge, capture `/` focus lock, `sm:hidden` `320px` Frontier cards, `publicnode` RPC failover + non-degraded cache | ✅ `npm run check:arch` (`95/95`), `npm run build`, `48/48` Playwright |

@@ -2,7 +2,7 @@ import { buildPermalinkSearchString, type PermalinkTabId, type TailQuantPermalin
 
 export interface TailQuantAuditBundle<TData = unknown> {
   schema: 'tailquant.audit.v1';
-  version: '12.1.0';
+  version: '12.2.0';
   desk: PermalinkTabId;
   generatedAtIso: string;
   commitSha: string;
@@ -50,7 +50,7 @@ export function buildUnifiedAuditBundle<TData>(params: {
 
   return {
     schema: 'tailquant.audit.v1',
-    version: '12.1.0',
+    version: '12.2.0',
     desk: params.desk,
     generatedAtIso: params.generatedAtIso || new Date().toISOString(),
     commitSha: (params.commitSha || 'local').slice(0, 12),

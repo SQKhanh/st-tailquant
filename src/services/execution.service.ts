@@ -55,9 +55,10 @@ export interface ExecutionServiceResult {
   twapRecommendation: {
     optimalSlices: number;
     recommendedSliceUsd: number;
-    recommendedSliceSlippageBps: number;
+    recommendedSliceSlippageBps: number | null;
     exceedsTargetBps: boolean;
     estimatedSavedUsd: number;
+    unroutable?: boolean;
   };
   exitLadder: ExitLadderRow[];
   pacing: ExecutionPacingSummary;

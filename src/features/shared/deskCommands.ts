@@ -33,8 +33,12 @@ export function setClientTelemetryMeta(meta: { commitSha?: string; solanaSlot?: 
 export function dispatchDeskCommand(tab: DeskTabId, action: DeskCommandAction) {
   if (typeof window === 'undefined') return;
   if (action === 'focus') {
-    const el = document.querySelector<HTMLElement>(`[data-tq-focus-desk="${tab}"]`);
-    el?.focus();
+    const focusTarget = () => {
+      const el = document.querySelector<HTMLElement>(`[data-tq-focus-desk="${tab}"]`);
+      el?.focus();
+    };
+    if (typeof queueMicrotask === 'function') queueMicrotask(focusTarget);
+    else setTimeout(focusTarget, 0);
     return;
   }
   window.dispatchEvent(new CustomEvent<DeskCommandDetail>(DESK_CMD_EVENT, { detail: { tab, action } }));
@@ -109,7 +113,7 @@ export function downloadDeskAuditBundle<TData>(params: {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `tailquant-v12.1-${params.desk}-${params.filenameSlug}.json`;
+  a.download = `tailquant-v12.2-${params.desk}-${params.filenameSlug}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }

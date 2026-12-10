@@ -18,11 +18,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://st-tailquant.vercel.app'),
-  title: 'TailQuant v12.1 | Institutional Solana DEX Quant & Risk Terminal',
+  title: 'TailQuant v12.2 | Institutional Solana DEX Quant & Risk Terminal',
   description:
     'Survivorship-Bias-Free Solana DEX Backtester (DSR, MinBTL, Cornish-Fisher mVaR/ES), Yang-Zhang + Empirical LP Frontier, Cash-and-Carry Scanner, Multi-Wallet Rollup & Monotonic Stress.',
   openGraph: {
-    title: 'TailQuant v12.1 | Institutional Solana DEX Quant & Risk Terminal',
+    title: 'TailQuant v12.2 | Institutional Solana DEX Quant & Risk Terminal',
     description:
       'Are the numbers right, and is the risk visible? DSR, Cornish-Fisher mVaR, Empirical LP Frontier, Cross-Venue Cash-and-Carry Carry, Multi-Wallet DAO Rollup & Interactive Stress.',
     type: 'website',
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'TailQuant v12.1 | Institutional Solana DEX Quant & Risk Terminal',
+    title: 'TailQuant v12.2 | Institutional Solana DEX Quant & Risk Terminal',
     description:
       'Unbiased Solana DEX Backtester, CLMM Breach Lab, Multi-Asset Jupiter Depth Matrix & Wallet Scanner powered by CoinGecko API.',
   },

@@ -155,7 +155,50 @@ export function LpPathFrontierPanel({
             </svg>
           </div>
 
-          <div className="overflow-x-auto lg:col-span-7">
+          <div className="space-y-2 sm:hidden">
+            {frontier.rows.map((row) => {
+              const lPct = Math.round((row.lowerRatio - 1) * 100);
+              const uPct = Math.round((row.upperRatio - 1) * 100);
+              return (
+                <div
+                  key={row.widthLabel}
+                  className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 font-mono-num text-[11px] ${
+                    row.isOptimal
+                      ? 'border-emerald-500/50 bg-emerald-500/10'
+                      : 'border-tq-border bg-tq-surface-alt'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1 font-sans font-semibold text-tq-ink">
+                      <span>{row.widthLabel}</span>
+                      {row.isOptimal && (
+                        <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] text-emerald-300">
+                          OPTIMAL
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-tq-muted">
+                      In {row.timeInRangePct.toFixed(0)}% · Fee {row.feeAprPct.toFixed(1)}% · Net{' '}
+                      <span className={row.netFrontierAprPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                        {fmtPct(row.netFrontierAprPct)}
+                      </span>
+                    </div>
+                  </div>
+                  {onApplyPresetWidth && (
+                    <button
+                      type="button"
+                      onClick={() => onApplyPresetWidth(Math.max(-99, lPct), Math.min(200, uPct))}
+                      className="min-h-[44px] shrink-0 rounded border border-tq-border bg-tq-surface px-2.5 py-1 text-[11px] text-cyan-300 hover:border-cyan-500/50"
+                    >
+                      Apply
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden overflow-x-auto sm:block lg:col-span-7">
             <table className="w-full text-left font-mono-num text-xs">
               <thead className="border-b border-tq-border text-[10px] uppercase text-tq-muted">
                 <tr>

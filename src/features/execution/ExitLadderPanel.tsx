@@ -109,9 +109,13 @@ export function ExitLadderPanel({
                       {row.almgrenDrift90Usd > 0.05 ? `±${fmtUsd(row.almgrenDrift90Usd)}` : '$0.00'}
                     </td>
                     <td className="py-2 pr-3 text-right text-slate-300">
-                      {row.historicalReplayWinRatePct !== null
-                        ? `${row.historicalReplayWinRatePct.toFixed(0)}% (${row.historicalReplaySampleCount})`
-                        : 'Single clip'}
+                      {row.unroutable || row.estimatedSlippageBps === null
+                        ? 'N/A (Unroutable)'
+                        : row.historicalReplayWinRatePct !== null
+                          ? `${row.historicalReplayWinRatePct.toFixed(0)}% (${row.historicalReplaySampleCount})`
+                          : row.clips > 1
+                            ? 'N/A'
+                            : 'Single clip'}
                     </td>
                     <td className="py-2 text-right font-sans text-[10px] text-slate-400">
                       {row.routeLabels.slice(0, 2).join(', ') || 'Jupiter'}

@@ -75,8 +75,15 @@ export function MultiWalletRollupPanel({
           <button
             type="button"
             onClick={() => {
-              const w2 = PRESET_WALLETS[2].address;
-              const w3 = PRESET_WALLETS[1].address;
+              const candidates = [
+                PRESET_WALLETS[2].address,
+                PRESET_WALLETS[1].address,
+                PRESET_WALLETS[0].address,
+                PRESET_WALLETS[4].address,
+                PRESET_WALLETS[5].address,
+              ].filter((a) => a !== primaryAddress);
+              const w2 = candidates[0] || PRESET_WALLETS[2].address;
+              const w3 = candidates[1] || PRESET_WALLETS[1].address;
               setWallet2(w2);
               setWallet3(w3);
               void runRollup([primaryAddress, w2, w3]);

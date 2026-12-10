@@ -72,9 +72,10 @@ export function recommendTwapSplits(
 ): {
   optimalSlices: number;
   recommendedSliceUsd: number;
-  recommendedSliceSlippageBps: number;
+  recommendedSliceSlippageBps: number | null;
   exceedsTargetBps: boolean;
   estimatedSavedUsd: number;
+  unroutable?: boolean;
 } {
   const valid = tiers.filter(isRoutablePoint);
   const singleUnroutable = isClipUnroutable(tiers, targetOrderUsd);
@@ -82,9 +83,10 @@ export function recommendTwapSplits(
     return {
       optimalSlices: 1,
       recommendedSliceUsd: targetOrderUsd,
-      recommendedSliceSlippageBps: 0,
+      recommendedSliceSlippageBps: null,
       exceedsTargetBps: true,
       estimatedSavedUsd: 0,
+      unroutable: true,
     };
   }
 
@@ -97,6 +99,7 @@ export function recommendTwapSplits(
       recommendedSliceSlippageBps: singleClipBps,
       exceedsTargetBps: false,
       estimatedSavedUsd: 0,
+      unroutable: false,
     };
   }
 
@@ -106,9 +109,10 @@ export function recommendTwapSplits(
     return {
       optimalSlices: 1,
       recommendedSliceUsd: targetOrderUsd,
-      recommendedSliceSlippageBps: 0,
+      recommendedSliceSlippageBps: singleUnroutable ? null : singleClipBps,
       exceedsTargetBps: true,
       estimatedSavedUsd: 0,
+      unroutable: singleUnroutable,
     };
   }
 
@@ -133,6 +137,7 @@ export function recommendTwapSplits(
     recommendedSliceSlippageBps: sliceBps,
     exceedsTargetBps: sliceBps > targetBps,
     estimatedSavedUsd,
+    unroutable: false,
   };
 }
 

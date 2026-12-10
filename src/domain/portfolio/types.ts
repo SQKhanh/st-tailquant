@@ -13,10 +13,18 @@ export interface WalletStressScenario {
 }
 
 export interface WalletStressBasisPosition {
+  mint?: string;
+  symbol?: string;
+  name?: string;
+  uiAmount?: number;
+  priceUsd?: number;
   valueUsd: number;
   bucket: WalletHoldingRisk['bucket'];
   betaVsSol: number;
+  betaSource?: WalletHoldingRisk['betaSource'];
   poolReserveUsd: number | null;
+  mintAuthorityActive?: boolean | null;
+  freezeAuthorityActive?: boolean | null;
 }
 
 export interface WalletHoldingRisk {

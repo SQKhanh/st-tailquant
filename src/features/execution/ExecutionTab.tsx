@@ -109,9 +109,25 @@ export function ExecutionTab({
             />
             <MetricCard
               label="Optimal TWAP Split"
-              value={`${s.data.twapRecommendation.optimalSlices} ${s.data.twapRecommendation.optimalSlices === 1 ? 'clip' : 'clips'}`}
-              sub={`${fmtUsd(s.data.twapRecommendation.recommendedSliceUsd)} per clip (~${fmtNum(s.data.twapRecommendation.recommendedSliceSlippageBps, 1)} bps est.)`}
-              tone={s.data.twapRecommendation.exceedsTargetBps ? 'rose' : 'amber'}
+              value={
+                s.data.twapRecommendation.unroutable ||
+                s.data.twapRecommendation.recommendedSliceSlippageBps === null
+                  ? 'Unroutable'
+                  : `${s.data.twapRecommendation.optimalSlices} ${s.data.twapRecommendation.optimalSlices === 1 ? 'clip' : 'clips'}`
+              }
+              sub={
+                s.data.twapRecommendation.unroutable ||
+                s.data.twapRecommendation.recommendedSliceSlippageBps === null
+                  ? `Unroutable at ${fmtUsd(s.orderUsd, true)} (Reduce Notional or Split Across Smaller Venues)`
+                  : `${fmtUsd(s.data.twapRecommendation.recommendedSliceUsd)} per clip (~${fmtNum(s.data.twapRecommendation.recommendedSliceSlippageBps, 1)} bps est.)`
+              }
+              tone={
+                s.data.twapRecommendation.unroutable ||
+                s.data.twapRecommendation.recommendedSliceSlippageBps === null ||
+                s.data.twapRecommendation.exceedsTargetBps
+                  ? 'rose'
+                  : 'amber'
+              }
             />
             <MetricCard
               label="Est. Savings vs 1× Clip"

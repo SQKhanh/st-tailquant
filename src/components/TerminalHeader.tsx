@@ -77,7 +77,7 @@ export function TerminalHeader({
                 TailQuant
               </span>
               <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
-                v12.1
+                v12.2
               </span>
               <span
                 className={`hidden h-2 w-2 shrink-0 rounded-full min-[360px]:inline-block xl:hidden ${

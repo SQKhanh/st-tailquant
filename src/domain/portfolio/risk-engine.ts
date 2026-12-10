@@ -249,10 +249,18 @@ export function buildWalletRiskReport(
   const stressPositions = evaluatedAll
     .filter((h) => h.valueUsd > 0)
     .map((h) => ({
+      mint: h.mint,
+      symbol: h.symbol,
+      name: h.name,
+      uiAmount: h.uiAmount,
+      priceUsd: h.priceUsd,
       valueUsd: h.valueUsd,
       bucket: h.bucket,
       betaVsSol: h.betaVsSol,
+      betaSource: h.betaSource,
       poolReserveUsd: h.poolReserveUsd,
+      mintAuthorityActive: h.mintAuthorityActive,
+      freezeAuthorityActive: h.freezeAuthorityActive,
     }));
 
   const denom = totalValueUsd > 0 ? totalValueUsd : 1;

@@ -37,7 +37,7 @@ export function ShortcutHelpModal({
           <div className="flex items-center gap-2">
             <Keyboard className="h-4 w-4 text-emerald-400" />
             <h2 className="text-sm font-semibold text-tq-ink">
-              TailQuant v12.1 Keyboard Shortcuts
+              TailQuant v12.2 Keyboard Shortcuts
             </h2>
           </div>
           <button

@@ -196,10 +196,38 @@ export function consolidateMultiWalletRisk(
       });
     }
 
-    for (const h of rep.holdings) {
-      const existing = mergedByMint.get(h.mint);
-      if (!existing) {
-        mergedByMint.set(h.mint, {
+    // Use 100% of valued tokens up to 150 accounts (stressPositions preserves #41+ beyond display slice(40))
+    const pricedWithMint = (rep.stressPositions || []).filter(
+      (p): p is typeof p & { mint: string } => typeof p.mint === 'string' && p.mint.length > 0 && p.valueUsd > 0
+    );
+    const useFullPositions = pricedWithMint.length > 0;
+    const positionList = useFullPositions
+      ? pricedWithMint.map((p) => {
+          const px =
+            typeof p.priceUsd === 'number' && p.priceUsd > 0
+              ? p.priceUsd
+              : p.uiAmount && p.uiAmount > 0
+                ? p.valueUsd / p.uiAmount
+                : 1;
+          const amt =
+            typeof p.uiAmount === 'number' && p.uiAmount > 0
+              ? p.uiAmount
+              : px > 0
+                ? p.valueUsd / px
+                : 0;
+          return {
+            mint: p.mint,
+            symbol: p.symbol || p.mint.slice(0, 6),
+            name: p.name || p.symbol || 'Solana SPL Token',
+            uiAmount: amt,
+            priceUsd: px,
+            poolReserveUsd: p.poolReserveUsd,
+            mintAuthorityActive: p.mintAuthorityActive ?? null,
+            freezeAuthorityActive: p.freezeAuthorityActive ?? null,
+            measuredBeta: p.betaSource === '30d_ohlcv' ? p.betaVsSol : null,
+          };
+        })
+      : rep.holdings.map((h) => ({
           mint: h.mint,
           symbol: h.symbol,
           name: h.name,
@@ -209,10 +237,22 @@ export function consolidateMultiWalletRisk(
           mintAuthorityActive: h.mintAuthorityActive,
           freezeAuthorityActive: h.freezeAuthorityActive,
           measuredBeta: h.betaSource === '30d_ohlcv' ? h.betaVsSol : null,
-        });
+        }));
+
+    for (const h of positionList) {
+      const existing = mergedByMint.get(h.mint);
+      if (!existing) {
+        mergedByMint.set(h.mint, { ...h });
       } else {
-        existing.uiAmount += h.uiAmount;
-        if (h.priceUsd > 0 && existing.priceUsd <= 0) existing.priceUsd = h.priceUsd;
+        const prevVal = existing.uiAmount * existing.priceUsd;
+        const addVal = h.uiAmount * h.priceUsd;
+        const totalUi = existing.uiAmount + h.uiAmount;
+        existing.uiAmount = totalUi;
+        if (totalUi > 0 && prevVal + addVal > 0) {
+          existing.priceUsd = (prevVal + addVal) / totalUi;
+        } else if (h.priceUsd > 0 && existing.priceUsd <= 0) {
+          existing.priceUsd = h.priceUsd;
+        }
         if (existing.poolReserveUsd === null && h.poolReserveUsd !== null) {
           existing.poolReserveUsd = h.poolReserveUsd;
         } else if (existing.poolReserveUsd !== null && h.poolReserveUsd !== null) {
@@ -220,8 +260,8 @@ export function consolidateMultiWalletRisk(
         }
         if (h.mintAuthorityActive === true) existing.mintAuthorityActive = true;
         if (h.freezeAuthorityActive === true) existing.freezeAuthorityActive = true;
-        if (existing.measuredBeta === null && h.betaSource === '30d_ohlcv') {
-          existing.measuredBeta = h.betaVsSol;
+        if (existing.measuredBeta === null && h.measuredBeta !== null) {
+          existing.measuredBeta = h.measuredBeta;
         }
       }
     }

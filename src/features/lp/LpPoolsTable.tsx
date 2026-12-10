@@ -83,6 +83,10 @@ export function LpPoolsTable({
                       <span title={ev.anomalyReason} className="inline-flex items-center gap-1 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] text-rose-300">
                         <AlertTriangle className="h-3 w-3" /> Spoof Alert
                       </span>
+                    ) : ev.effectiveRangeFeeAprPct <= 0 || ev.timeInRangeProbPct <= 0 ? (
+                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                        Out of Range
+                      </span>
                     ) : clearsHurdle && ev.netClmmEdgeAfterLvrPct >= 0 ? (
                       <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
                         Clears LVR

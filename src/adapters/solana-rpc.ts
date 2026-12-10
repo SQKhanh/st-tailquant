@@ -4,6 +4,7 @@ import { withTtlCache } from './cache';
 const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const TOKEN_2022_PROGRAM_ID = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 const DEFAULT_RPC_URL = 'https://api.mainnet-beta.solana.com';
+const PUBLIC_FALLBACK_RPC_URL = 'https://solana-rpc.publicnode.com';
 
 export function getSolanaRpcUrls(): string[] {
   const configured = (process.env.SOLANA_RPC_URL || '')
@@ -14,7 +15,7 @@ export function getSolanaRpcUrls(): string[] {
     .split(',')
     .map((u) => u.trim())
     .filter(Boolean);
-  const combined = [...configured, ...extra, DEFAULT_RPC_URL];
+  const combined = [...configured, ...extra, DEFAULT_RPC_URL, PUBLIC_FALLBACK_RPC_URL];
   return Array.from(new Set(combined));
 }
 

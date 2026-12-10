@@ -54,13 +54,13 @@ function activeEfficiencyForBand(
   capitalUsd: number,
   isFullRange: boolean
 ): number {
-  if (isFullRange) {
-    const share = reserveUsd > 0 ? reserveUsd / (reserveUsd + capitalUsd) : 1;
-    return share;
-  }
-  const rawConc = clmmEfficiencyMultiplier(lowerRatio, upperRatio);
-  const activeMult = Math.min(feeTierBps <= 5 ? 10 : 6, rawConc);
   const share = reserveUsd > 0 ? reserveUsd / (reserveUsd + capitalUsd) : 1;
+  if (isFullRange) return share;
+  const rawConc = clmmEfficiencyMultiplier(lowerRatio, upperRatio);
+  // Preserve distinct geometric concentration across ±2% (100.25x)..±20% (10.38x)
+  // while bounding micro-band explosions safely by fee tier.
+  const maxConcCap = feeTierBps <= 5 ? 110 : 60;
+  const activeMult = Math.min(maxConcCap, rawConc);
   return activeMult * share;
 }
 

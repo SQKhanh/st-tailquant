@@ -74,7 +74,7 @@ describe('Brief Export Formula Injection & UNROUTABLE Parity', () => {
       wallet: null,
       walletStress: [],
     });
-    expect(md).toContain('# TailQuant v12.1');
+    expect(md).toContain('# TailQuant v12.2');
     expect(md).toContain('UNROUTABLE');
   });
 });

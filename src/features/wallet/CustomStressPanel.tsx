@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { RotateCcw, Sliders } from 'lucide-react';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
 import { computeCustomPortfolioStress } from '@/domain/portfolio/rollup';
@@ -14,6 +14,10 @@ export function CustomStressPanel({
   report: WalletRiskReport;
   title?: string;
 }) {
+  const uid = useId();
+  const solSliderId = `${uid}-stress-sol`;
+  const freezeSliderId = `${uid}-stress-freeze`;
+  const depegSliderId = `${uid}-stress-depeg`;
   const [solShockPct, setSolShockPct] = useState(-30);
   const [freezeMultiplier, setFreezeMultiplier] = useState(2);
   const [stableDepegPct, setStableDepegPct] = useState(0);
@@ -60,7 +64,7 @@ export function CustomStressPanel({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div>
           <label
-            htmlFor="stress-sol-slider"
+            htmlFor={solSliderId}
             className="mb-1 flex items-center justify-between text-[11px] text-tq-muted"
           >
             <span>SOL Shock %</span>
@@ -69,7 +73,7 @@ export function CustomStressPanel({
             </span>
           </label>
           <input
-            id="stress-sol-slider"
+            id={solSliderId}
             type="range"
             min={-80}
             max={50}
@@ -87,7 +91,7 @@ export function CustomStressPanel({
 
         <div>
           <label
-            htmlFor="stress-freeze-slider"
+            htmlFor={freezeSliderId}
             className="mb-1 flex items-center justify-between text-[11px] text-tq-muted"
           >
             <span>Liquidity Freeze</span>
@@ -96,7 +100,7 @@ export function CustomStressPanel({
             </span>
           </label>
           <input
-            id="stress-freeze-slider"
+            id={freezeSliderId}
             type="range"
             min={1}
             max={5}
@@ -114,7 +118,7 @@ export function CustomStressPanel({
 
         <div>
           <label
-            htmlFor="stress-depeg-slider"
+            htmlFor={depegSliderId}
             className="mb-1 flex items-center justify-between text-[11px] text-tq-muted"
           >
             <span>Stablecoin Depeg %</span>
@@ -123,7 +127,7 @@ export function CustomStressPanel({
             </span>
           </label>
           <input
-            id="stress-depeg-slider"
+            id={depegSliderId}
             type="range"
             min={-15}
             max={0}

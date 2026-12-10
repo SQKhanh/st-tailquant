@@ -64,6 +64,7 @@ export function WalletRiskTab({
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<WalletApiResponse | null>(null);
   const [rollupData, setRollupData] = useState<MultiWalletRollupResult | null>(null);
+  const [refreshEpoch, setRefreshEpoch] = useState(0);
 
   const handleConnectWallet = async () => {
     setConnecting(true);
@@ -124,8 +125,13 @@ export function WalletRiskTab({
     });
   }, [address, data, rollupData]);
 
+  const retryAllPanels = useCallback(() => {
+    setRefreshEpoch((e) => e + 1);
+    void scanWallet(undefined, true);
+  }, [scanWallet]);
+
   useDeskCommandListener('wallet', {
-    onRefresh: () => void scanWallet(undefined, true),
+    onRefresh: retryAllPanels,
     onExport: exportWalletBundle,
   });
 
@@ -177,7 +183,9 @@ export function WalletRiskTab({
                 return;
               }
               setInputWarning(null);
-              setAddress(inputAddr.trim());
+              const nextAddr = inputAddr.trim();
+              if (nextAddr === address) retryAllPanels();
+              else setAddress(nextAddr);
             }}
             className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-full sm:flex-wrap sm:items-center lg:w-auto lg:flex-nowrap"
           >
@@ -251,7 +259,7 @@ export function WalletRiskTab({
         )}
       </div>
 
-      {error && <ErrorBanner message={error} onRetry={() => void scanWallet()} />}
+      {error && <ErrorBanner message={error} onRetry={retryAllPanels} />}
 
       {data?.report && (
         <>
@@ -265,7 +273,7 @@ export function WalletRiskTab({
       )}
 
       <MultiWalletRollupPanel primaryAddress={address} onRollupLoaded={setRollupData} />
-      <WalletExecutionForensicsPanel address={address} />
+      <WalletExecutionForensicsPanel address={address} refreshEpoch={refreshEpoch} />
       <BlinkQuoteSimulator walletAddress={address} connectedWallet={connectedWallet} />
     </div>
   );
