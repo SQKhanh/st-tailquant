@@ -194,7 +194,7 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
 
     const degraded = await getSystemHealthReport();
     expect(degraded.ok).toBe(false);
-    expect(degraded.version).toBe('11.1.0');
+    expect(degraded.version).toBe('11.1.1');
 
     mocks.pingCoinGecko.mockResolvedValueOnce({ ok: true, tier: 'pro', status: 200 });
     const recovered = await getSystemHealthReport();

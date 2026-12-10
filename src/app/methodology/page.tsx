@@ -183,7 +183,7 @@ export default function MethodologyPage() {
               <BrandAttribution showDisclaimer={true} />
             </div>
             <p className="break-words font-mono-num text-[11px] text-slate-400">
-              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (82 Vitest specs across 13 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
+              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (83 Vitest specs across 13 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
             </p>
           </section>
         </div>

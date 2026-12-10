@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MemoryLruCacheStore, MemoryRateLimiter } from './memory-lru';
 import {
+  getUpstashConfig,
   resetUpstashCircuitBreaker,
   UpstashRateLimiter,
   UpstashRedisCacheStore,
@@ -135,6 +136,58 @@ describe('CacheStore Bounded LRU & Distributed RateLimiter Contract', () => {
     } finally {
       globalThis.fetch = origFetch;
       resetUpstashCircuitBreaker();
+    }
+  });
+
+  it('activates UpstashRedisCacheStore & UpstashRateLimiter from Vercel native KV_REST_API_* env vars', async () => {
+    const prevUpUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const prevUpTok = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const prevKvUrl = process.env.KV_REST_API_URL;
+    const prevKvTok = process.env.KV_REST_API_TOKEN;
+    const origFetch = globalThis.fetch;
+
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    process.env.KV_REST_API_URL = 'https://kv-native.upstash.local/';
+    process.env.KV_REST_API_TOKEN = 'kv_tok_123';
+
+    try {
+      expect(getUpstashConfig()).toEqual({
+        url: 'https://kv-native.upstash.local',
+        token: 'kv_tok_123',
+      });
+
+      vi.resetModules();
+      const cacheIndex = await import('./index');
+      const upstashMod = await import('./upstash-redis');
+      const store = cacheIndex.getCacheStore();
+      const limiter = cacheIndex.getRateLimiter();
+
+      expect(store).toBeInstanceOf(upstashMod.UpstashRedisCacheStore);
+      expect(limiter).toBeInstanceOf(upstashMod.UpstashRateLimiter);
+
+      const seenUrls: string[] = [];
+      globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+        seenUrls.push(String(url));
+        const auth = (init?.headers as Record<string, string> | undefined)?.Authorization;
+        expect(auth).toBe('Bearer kv_tok_123');
+        return new Response(JSON.stringify([{ result: 1 }, { result: 1 }]), { status: 200 });
+      }) as typeof fetch;
+
+      const decision = await limiter.check('kv-client', 5, 60_000);
+      expect(decision.allowed).toBe(true);
+      expect(seenUrls).toEqual(['https://kv-native.upstash.local/pipeline']);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevUpUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = prevUpUrl;
+      if (prevUpTok === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = prevUpTok;
+      if (prevKvUrl === undefined) delete process.env.KV_REST_API_URL;
+      else process.env.KV_REST_API_URL = prevKvUrl;
+      if (prevKvTok === undefined) delete process.env.KV_REST_API_TOKEN;
+      else process.env.KV_REST_API_TOKEN = prevKvTok;
+      vi.resetModules();
     }
   });
 });
