@@ -2,6 +2,12 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;

@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 
-export const alt = 'TailQuant v11.0 — 60-Second Executive Risk Memo';
+export const alt = 'TailQuant v11.1 — 60-Second Executive Risk Memo';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -35,7 +35,7 @@ export default function BriefOpenGraphImage() {
               fontWeight: 700,
             }}
           >
-            TAILQUANT v11.0 · EXECUTIVE RISK MEMO
+            TAILQUANT v11.1 · EXECUTIVE RISK MEMO
           </div>
           <div style={{ fontSize: '16px', color: '#67e8f9', fontWeight: 700 }}>
             MARKDOWN · CSV · PRINT PDF

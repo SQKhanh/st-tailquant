@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getFreshSolSpotUsd: vi.fn(),
   getPoolDetails: vi.fn(),
   getPoolOhlcv: vi.fn(),
+  getSolanaPoolsDiscovery: vi.fn(),
   getTokenMetadataBatch: vi.fn(),
   getTokenPools: vi.fn(),
   getTokenTopHolders: vi.fn(),
@@ -39,6 +40,7 @@ vi.mock('@/adapters/coingecko', () => ({
   getFreshSolSpotUsd: mocks.getFreshSolSpotUsd,
   getPoolDetails: mocks.getPoolDetails,
   getPoolOhlcv: mocks.getPoolOhlcv,
+  getSolanaPoolsDiscovery: mocks.getSolanaPoolsDiscovery,
   getTokenMetadataBatch: mocks.getTokenMetadataBatch,
   getTokenPools: mocks.getTokenPools,
   getTokenTopHolders: mocks.getTokenTopHolders,
@@ -58,6 +60,7 @@ import { buildBlinkPostPayload, resolvePublicActionOrigin } from './blink.servic
 import { runCorrelationService } from './correlation.service';
 import { getSystemHealthReport } from './health.service';
 import { runLpService, selectCanonicalPoolsForMint } from './lp.service';
+import { runExecutionMatrixService } from './matrix.service';
 import { ServiceHttpError } from './telemetry';
 import { runWalletAuditService } from './wallet-audit.service';
 
@@ -191,7 +194,7 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
 
     const degraded = await getSystemHealthReport();
     expect(degraded.ok).toBe(false);
-    expect(degraded.version).toBe('11.0.0');
+    expect(degraded.version).toBe('11.1.0');
 
     mocks.pingCoinGecko.mockResolvedValueOnce({ ok: true, tier: 'pro', status: 200 });
     const recovered = await getSystemHealthReport();
@@ -260,4 +263,30 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
     expect(walletRes.report.solBalance).toBeCloseTo(20.0, 4);
     expect(walletRes.report.isExecutableAccount).toBe(true);
   });
+
+  it('TQ-V11-REG-02: /api/execution/matrix enforces total <= 8.8s fan-out ceiling when both wave1 and wave2 hang 6s on Jupiter', async () => {
+    const canon = makePool(PRESET_POOLS[0].address, { reserveUsd: 14_000_000, volume24hUsd: 25_000_000 });
+    mocks.getBatchSolanaTokenPrices.mockResolvedValue({ [SOL_MINT]: { priceUsd: 60, volume24hUsd: 1_000_000 } });
+    mocks.getFreshSolSpotUsd.mockResolvedValue(wrap({ priceUsd: 60 }));
+    mocks.getPoolDetails.mockResolvedValue(wrap(canon));
+    mocks.getPoolOhlcv.mockResolvedValue(wrap(makeBars(24)));
+    mocks.getTokenPools.mockResolvedValue(wrap([canon]));
+    mocks.getSolanaPoolsDiscovery.mockResolvedValue(wrap({ bluechips: [canon], trending: [], microLongTail: [] }));
+    mocks.auditJupiterSlippageCurve.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () => resolve(wrap({ crossVenueBasisBps: 0, points: [] })),
+            6_050
+          )
+        )
+    );
+
+    const startedAt = Date.now();
+    const res = await runExecutionMatrixService({ sizeUsd: 55_555, direction: 'buy' });
+    const elapsedMs = Date.now() - startedAt;
+
+    expect(elapsedMs).toBeLessThan(9_000);
+    expect(res.matrix.rows.length).toBeGreaterThanOrEqual(3);
+  }, 15_000);
 });

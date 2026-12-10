@@ -81,38 +81,99 @@ export async function resolveMatrixPoolDepth(
   }
 }
 
+async function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+  fallback: () => T
+): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return fallback();
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => resolve(fallback());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        if (signal.aborted) resolve(fallback());
+        else reject(err);
+      }
+    );
+  });
+}
+
 async function fetchBenchmarkAsset(
   token: PresetToken,
   orderUsd: number,
   direction: 'buy' | 'sell',
   priceMap: Record<string, { priceUsd: number }>,
-  freshSolUsd: number | null
+  freshSolUsd: number | null,
+  signal?: AbortSignal
 ): Promise<ExecutionMatrixAssetInput> {
-  const [depth, poolRes, hourlyRes, dailyRes] = await Promise.all([
+  const buildFallbackAsset = (): ExecutionMatrixAssetInput => ({
+    symbol: token.symbol,
+    name: token.name,
+    mint: token.mint,
+    poolAddress: token.defaultPool,
+    badge: token.badge,
+    isRwa: token.symbol === 'NVDAx',
+    reserveUsd: 0,
+    poolVolume24hUsd: 0,
+    referencePriceUsd:
+      (token.mint === SOL_MINT ? freshSolUsd : null) || priceMap[token.mint]?.priceUsd || 1,
+    crossVenueBasisBps: 0,
+    points: [],
+    barsHourly: [],
+    barsDaily: [],
+  });
+  if (signal?.aborted) return buildFallbackAsset();
+
+  const metaPromise = Promise.all([
     resolveMatrixPoolDepth(token),
-    getPoolDetails(token.defaultPool).catch(() => null),
-    getPoolOhlcv(token.defaultPool, 'hour', 1, 168).catch(() => ({ data: [] })),
-    getPoolOhlcv(token.defaultPool, 'day', 1, 30).catch(() => ({ data: [] })),
+    getPoolDetails(token.defaultPool, signal).catch(() => null),
+    getPoolOhlcv(token.defaultPool, 'hour', 1, 168, signal).catch(() => ({ data: [] })),
+    getPoolOhlcv(token.defaultPool, 'day', 1, 30, signal).catch(() => ({ data: [] })),
   ]);
+  const [depth, poolRes, hourlyRes, dailyRes] = await raceWithAbort(
+    metaPromise,
+    signal,
+    () =>
+      [
+        { reserveUsd: 0, volume24hUsd: 0, poolAddress: token.defaultPool },
+        null,
+        { data: [] },
+        { data: [] },
+      ] as Awaited<typeof metaPromise>
+  );
 
   const refPrice =
     (token.mint === SOL_MINT ? freshSolUsd : null) ||
     priceMap[token.mint]?.priceUsd ||
     poolRes?.data?.basePriceUsd ||
     1;
+  if (signal?.aborted) {
+    return { ...buildFallbackAsset(), reserveUsd: depth.reserveUsd, poolVolume24hUsd: depth.volume24hUsd, poolAddress: depth.poolAddress, referencePriceUsd: refPrice, barsHourly: hourlyRes.data, barsDaily: dailyRes.data };
+  }
 
   const tiers = Array.from(new Set([100, 1000, 5000, 25000, ...(orderUsd > 100 ? [orderUsd] : [])])).sort(
     (a, b) => a - b
   );
-  const fanSignal = AbortSignal.timeout(8_500);
-  const jupRes = await auditJupiterSlippageCurve({
-    targetMint: token.mint,
-    targetDecimals: token.decimals,
-    referencePriceUsd: refPrice,
-    direction,
-    orderTiersUsd: tiers,
-    signal: fanSignal,
-  });
+  const jupSignal = signal ?? AbortSignal.timeout(8_500);
+  const jupRes = await raceWithAbort(
+    auditJupiterSlippageCurve({
+      targetMint: token.mint,
+      targetDecimals: token.decimals,
+      referencePriceUsd: refPrice,
+      direction,
+      orderTiersUsd: tiers,
+      signal: jupSignal,
+    }).catch(() => ({ data: { crossVenueBasisBps: 0, points: [] } })),
+    jupSignal,
+    () => ({ data: { crossVenueBasisBps: 0, points: [] } })
+  );
 
   return {
     symbol: token.symbol,
@@ -172,13 +233,13 @@ export async function runExecutionMatrixService(
       const freshSolUsd = freshSolRes?.data?.priceUsd ?? null;
 
       const wave1 = await Promise.all(
-        targets.slice(0, 3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd))
+        targets.slice(0, 3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd, fanSignal))
       );
       if (fanSignal.aborted) {
         return buildExecutionDepthMatrix(wave1, orderUsd, direction);
       }
       const wave2 = await Promise.all(
-        targets.slice(3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd))
+        targets.slice(3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd, fanSignal))
       );
       return buildExecutionDepthMatrix([...wave1, ...wave2], orderUsd, direction);
     }

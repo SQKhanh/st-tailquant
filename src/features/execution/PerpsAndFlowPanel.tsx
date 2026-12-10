@@ -25,9 +25,9 @@ export function PerpsAndFlowPanel({
           : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {derivatives && (
-        <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
+        <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
@@ -82,7 +82,7 @@ export function PerpsAndFlowPanel({
         </div>
       )}
 
-      <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
+      <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
             <Activity className="h-3.5 w-3.5 text-cyan-400" />

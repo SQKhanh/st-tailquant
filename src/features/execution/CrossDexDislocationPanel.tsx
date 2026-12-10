@@ -14,7 +14,7 @@ export function CrossDexDislocationPanel({
   symbol: string;
 }) {
   return (
-    <div className="rounded-xl border border-tq-border bg-tq-surface p-4">
+    <div className="min-w-0 rounded-xl border border-tq-border bg-tq-surface p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-200">
           <ArrowLeftRight className="h-4 w-4 text-cyan-400" />

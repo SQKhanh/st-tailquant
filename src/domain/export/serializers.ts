@@ -7,7 +7,7 @@ export function escapeCsvCell(value: string | number | boolean | null | undefine
   const raw = value === null || value === undefined ? '' : String(value);
   const isPureNumericToken = /^-?\d+(?:\.\d+)?$/.test(raw);
   const safe =
-    typeof value === 'string' && !isPureNumericToken && /^[=+\-@\t\r]/.test(raw)
+    typeof value === 'string' && !isPureNumericToken && /^\s*[=+\-@]|^[\t\r]/.test(raw)
       ? `'${raw}`
       : raw;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
@@ -138,7 +138,7 @@ export interface BriefExportInput {
 
 export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
   const lines: string[] = [
-    '# TailQuant v11.0 — Executive Quantitative Risk Memo',
+    '# TailQuant v11.1 — Executive Quantitative Risk Memo',
     '',
     `- **Generated:** ${input.generatedAtIso}`,
     `- **Solana Mainnet Slot:** ${input.slot ? `#${input.slot.toLocaleString()}` : 'Live RPC'}`,
@@ -191,14 +191,14 @@ export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
     );
   }
 
-  lines.push('', '> *"Are the numbers right, and is the risk visible?"* — TailQuant v11.0 Institutional Quant Desk');
+  lines.push('', '> *"Are the numbers right, and is the risk visible?"* — TailQuant v11.1 Institutional Quant Desk');
   return lines.join('\n');
 }
 
 export function buildExecutiveBriefCsv(input: BriefExportInput): string {
   const headers = ['section', 'metric', 'value', 'source'];
   const rows: Array<[string, string, string, string]> = [
-    ['meta', 'generatedAtIso', input.generatedAtIso, 'TailQuant v11.0'],
+    ['meta', 'generatedAtIso', input.generatedAtIso, 'TailQuant v11.1'],
     ['meta', 'solanaSlot', input.slot ? String(input.slot) : '', 'Solana Mainnet RPC'],
   ];
   if (input.basket) {

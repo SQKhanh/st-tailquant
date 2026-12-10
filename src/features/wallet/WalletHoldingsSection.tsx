@@ -33,7 +33,7 @@ export function WalletHoldingsSection({
               {historicalPnl.totalTokensTraded === 0 && (
                 <span className="rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 text-[10px] text-slate-400">
                   {report.isExecutableAccount
-                    ? 'Program Authority / Zero Historical DEX Swaps'
+                    ? 'Program Account (Executable) · No Indexed DEX Swap History'
                     : 'No Indexed DEX Swap History'}
                 </span>
               )}

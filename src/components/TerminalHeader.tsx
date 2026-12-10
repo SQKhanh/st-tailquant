@@ -65,8 +65,8 @@ export function TerminalHeader({
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-tq-border bg-tq-bg/95 backdrop-blur">
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-1.5 px-2.5 py-1.5 sm:gap-2 sm:px-4 sm:py-2.5">
-        <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-3">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-2.5 py-1.5 sm:px-4 sm:py-2.5">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <div className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15 min-[380px]:flex sm:h-9 sm:w-9">
             <Activity className="h-4 w-4 text-emerald-400 sm:h-5 sm:w-5" />
           </div>
@@ -76,23 +76,23 @@ export function TerminalHeader({
                 TailQuant
               </span>
               <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
-                v11.0
+                v11.1
               </span>
               <span
-                className={`hidden h-2 w-2 shrink-0 rounded-full min-[360px]:inline-block lg:hidden ${
+                className={`hidden h-2 w-2 shrink-0 rounded-full min-[360px]:inline-block xl:hidden ${
                   health?.ok ? 'bg-emerald-400' : 'bg-amber-400'
                 }`}
                 title={health?.ok ? 'CoinGecko + RPC + Jupiter Live' : 'Checking telemetry'}
               />
             </div>
-            <p className="hidden text-[11px] text-tq-muted sm:block">
+            <p className="hidden truncate text-[11px] text-tq-muted min-[1420px]:block">
               Solana Long-Tail Quantitative Desk · CoinGecko + Mainnet RPC + Jupiter + Blinks
             </p>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          <div className="hidden items-center gap-2 lg:flex">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-2">
+          <div className="hidden items-center gap-2 xl:flex">
             <StatusBadge
               label="CoinGecko"
               ok={health?.services?.coingecko?.ok}

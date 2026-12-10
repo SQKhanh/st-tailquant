@@ -415,8 +415,12 @@ describe('TailQuant v11.0 Mainnet Torture & Property-Based Quant Locks', () => {
     expect(corr.crashTailRows[1].crashTailBeta).toBeCloseTo(0.25, 2);
     expect(corr.crashTailRows[1].verdict).toBe('LOW_BETA_COMOVEMENT');
 
-    // CSV formula injection guard
+    // CSV formula injection guard (including leading whitespace / tab / cr)
     expect(escapeCsvCell('-1+1')).toBe("'-1+1");
+    expect(escapeCsvCell(' =1+1')).toBe("' =1+1");
+    expect(escapeCsvCell('  +cmd')).toBe("'  +cmd");
+    expect(escapeCsvCell('\t-2+3')).toBe("'\t-2+3");
+    expect(escapeCsvCell('\t+1')).toBe("'\t+1");
     expect(escapeCsvCell('+CMD()')).toBe("'+CMD()");
     expect(escapeCsvCell('@SUM(A1)')).toBe("'@SUM(A1)");
     expect(escapeCsvCell('\t=1')).toBe("'\t=1");

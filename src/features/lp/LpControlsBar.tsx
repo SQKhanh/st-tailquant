@@ -59,6 +59,7 @@ export function LpControlsBar({
               type="button"
               onClick={() => {
                 setMintWarning(null);
+                setCustomMint(t.mint);
                 setMint(t.mint);
               }}
               className={`min-h-[44px] rounded border px-2.5 py-1 text-xs font-medium lg:min-h-0 ${

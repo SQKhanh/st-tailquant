@@ -117,7 +117,7 @@ export function TailQuantTerminal() {
 
   return (
     <QuantTooltipGroup>
-      <div className="min-h-screen w-full overflow-x-hidden bg-tq-bg text-tq-ink">
+      <div className="min-h-screen w-full overflow-x-clip bg-tq-bg text-tq-ink">
         <TerminalHeader
           activeTab={activeTab}
           setActiveTab={selectTab}
@@ -133,8 +133,8 @@ export function TailQuantTerminal() {
           />
         )}
 
-        <main className="mx-auto max-w-[1440px] px-3 py-4 sm:px-4 sm:py-5">
-          <div className={activeTab === 'backtester' ? '' : 'hidden'}>
+        <main className="mx-auto w-full min-w-0 max-w-[1440px] overflow-x-clip px-3 py-4 sm:px-4 sm:py-5">
+          <div className={activeTab === 'backtester' ? 'min-w-0' : 'hidden'}>
             <BacktesterTab
               key={selectedPoolOverride || 'bt-default'}
               selectedPoolOverride={selectedPoolOverride}
@@ -146,7 +146,7 @@ export function TailQuantTerminal() {
             />
           </div>
           {visitedTabs.lp && (
-            <div className={activeTab === 'lp' ? '' : 'hidden'}>
+            <div className={activeTab === 'lp' ? 'min-w-0' : 'hidden'}>
               <LpPlannerTab
                 key={selectedMintOverride || 'lp-default'}
                 selectedMintOverride={selectedMintOverride}
@@ -158,7 +158,7 @@ export function TailQuantTerminal() {
             </div>
           )}
           {visitedTabs.execution && (
-            <div className={activeTab === 'execution' ? '' : 'hidden'}>
+            <div className={activeTab === 'execution' ? 'min-w-0' : 'hidden'}>
               <ExecutionTab
                 key={execOverride.key}
                 initialMint={execOverride.mint}
@@ -173,7 +173,7 @@ export function TailQuantTerminal() {
             </div>
           )}
           {visitedTabs.wallet && (
-            <div className={activeTab === 'wallet' ? '' : 'hidden'}>
+            <div className={activeTab === 'wallet' ? 'min-w-0' : 'hidden'}>
               <WalletRiskTab
                 key={selectedWalletOverride || 'wallet-default'}
                 selectedWalletOverride={selectedWalletOverride}
@@ -188,7 +188,7 @@ export function TailQuantTerminal() {
         <footer className="border-t border-tq-border/80 bg-tq-surface-alt py-4 text-xs text-tq-muted">
           <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono-num text-[11px] text-tq-ink">
-              TailQuant v11.0 — Institutional Solana DEX Quant &amp; Risk Terminal
+              TailQuant v11.1 — Institutional Solana DEX Quant &amp; Risk Terminal
             </span>
             <BrandAttribution />
           </div>

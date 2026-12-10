@@ -153,7 +153,7 @@ export function BriefReportView() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <h1 className="text-base font-bold text-tq-ink sm:text-xl print:text-black">
-                  TailQuant v11.0 — 60s Risk Brief
+                  TailQuant v11.1 — 60s Risk Brief
                 </h1>
                 <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
                   LIVE BFF SNAPSHOT

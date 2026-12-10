@@ -185,7 +185,7 @@ export function ExecutionTab({
   const tierMax = data?.curve?.find((p) => p.orderUsd === orderUsd) || data?.curve?.[data.curve.length - 1];
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <ExecutionControlsBar
         selectedMint={selectedMint}
         customMint={customMint}
