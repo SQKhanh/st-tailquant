@@ -60,12 +60,14 @@ export function ExecutionTab({
   initialPool,
   initialOrderUsd,
   initialDirection,
+  isActive = true,
   onJumpToBacktest,
 }: {
   initialMint?: string | null;
   initialPool?: string | null;
   initialOrderUsd?: number | null;
   initialDirection?: 'buy' | 'sell' | null;
+  isActive?: boolean;
   onJumpToBacktest?: (pool: string) => void;
 }) {
   const safeInitMint = initialMint && isValidBase58(initialMint) ? initialMint : PRESET_TOKENS[0].mint;
@@ -203,6 +205,14 @@ export function ExecutionTab({
         onToggleDirection={() => setDirection((d) => (d === 'buy' ? 'sell' : 'buy'))}
         loading={loading}
         onRefresh={() => void loadExecution()}
+        isActive={isActive}
+        permalinkState={{
+          tab: 'execution',
+          mint: selectedMint,
+          pool: selectedPool || undefined,
+          sizeUsd: orderUsd,
+          dir: direction,
+        }}
       />
 
       {error && <ErrorBanner message={error} onRetry={() => void loadExecution()} />}

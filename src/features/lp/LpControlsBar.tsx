@@ -2,7 +2,9 @@
 
 import React, { useState } from 'react';
 import { Calculator } from 'lucide-react';
+import { PermalinkButton } from '@/components/ui/PermalinkButton';
 import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
+import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import { PRESET_TOKENS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import { parseBoundedNumber } from '@/domain/shared/validation-ui';
@@ -20,6 +22,8 @@ export function LpControlsBar({
   setUpperPct,
   loading,
   onRefresh,
+  permalinkState,
+  isActive,
 }: {
   mint: string;
   setMint: (m: string) => void;
@@ -33,6 +37,8 @@ export function LpControlsBar({
   setUpperPct: (n: number) => void;
   loading: boolean;
   onRefresh: () => void;
+  permalinkState?: TailQuantPermalinkState;
+  isActive?: boolean;
 }) {
   const [customMint, setCustomMint] = useState('');
   const [capitalInput, setCapitalInput] = useState(String(capitalUsd));
@@ -214,6 +220,11 @@ export function LpControlsBar({
             {rp.label}
           </button>
         ))}
+        {permalinkState && (
+          <div className="ml-auto">
+            <PermalinkButton state={permalinkState} syncUrl={Boolean(isActive)} />
+          </div>
+        )}
       </div>
     </div>
   );

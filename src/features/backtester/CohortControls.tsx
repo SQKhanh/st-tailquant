@@ -5,6 +5,8 @@ import { Download, Plus, Search } from 'lucide-react';
 import type { BacktestStrategyId } from '@/domain/backtest/types';
 import { fmtUsd } from '@/domain/shared/format';
 import { PRESET_POOLS } from '@/domain/shared/presets';
+import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
+import { PermalinkButton } from '@/components/ui/PermalinkButton';
 import type { SolanaPoolSummary } from '@/domain/shared/types';
 import { BacktestParamGrid } from './BacktestParamGrid';
 
@@ -41,6 +43,8 @@ interface CohortControlsProps {
   onRun: () => void;
   onExportCsv: () => void;
   onExportJson: () => void;
+  permalinkState?: TailQuantPermalinkState;
+  isActive?: boolean;
 }
 
 export function CohortControls(p: CohortControlsProps) {
@@ -89,6 +93,7 @@ export function CohortControls(p: CohortControlsProps) {
             <Download className="h-3.5 w-3.5 text-emerald-400" />
             Export JSON
           </button>
+          {p.permalinkState && <PermalinkButton state={p.permalinkState} syncUrl={Boolean(p.isActive)} />}
         </div>
       </div>
 

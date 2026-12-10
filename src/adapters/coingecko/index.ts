@@ -25,3 +25,8 @@ export {
   getWalletAnalystBalances,
   type WalletBalanceEntry,
 } from './wallet-pnl';
+export {
+  getWalletSolanaTrades,
+  getPoolsMulti,
+  type RawWalletTradeEntry,
+} from './wallet-trades';

@@ -33,11 +33,12 @@ export interface MatrixServiceResult {
 }
 
 export async function resolveMatrixPoolDepth(
-  token: PresetToken
+  token: PresetToken,
+  signal?: AbortSignal
 ): Promise<{ reserveUsd: number; volume24hUsd: number; poolAddress: string }> {
   try {
     const cachedRes = await withTtlCache(`matrix:pool-depth:v1:${token.mint}`, 300_000, async () => {
-      const primary = await getPoolDetails(token.defaultPool).catch(() => null);
+      const primary = await getPoolDetails(token.defaultPool, signal).catch(() => null);
       if (primary?.data && primary.data.reserveUsd > 0) {
         return {
           reserveUsd: primary.data.reserveUsd,
@@ -46,7 +47,7 @@ export async function resolveMatrixPoolDepth(
         };
       }
 
-      const tokenPools = await getTokenPools(token.mint).catch(() => null);
+      const tokenPools = await getTokenPools(token.mint, signal).catch(() => null);
       const cleanPool = tokenPools?.data
         ?.filter((p) => p.reserveUsd > 0 && !p.isAnomalyFlagged)
         .sort((a, b) => b.reserveUsd - a.reserveUsd)[0];
@@ -58,7 +59,7 @@ export async function resolveMatrixPoolDepth(
         };
       }
 
-      const disc = await getSolanaPoolsDiscovery().catch(() => null);
+      const disc = await getSolanaPoolsDiscovery(signal).catch(() => null);
       const discPools = disc
         ? [...disc.data.bluechips, ...disc.data.trending, ...disc.data.microLongTail]
         : [];
@@ -132,7 +133,7 @@ async function fetchBenchmarkAsset(
   if (signal?.aborted) return buildFallbackAsset();
 
   const metaPromise = Promise.all([
-    resolveMatrixPoolDepth(token),
+    resolveMatrixPoolDepth(token, signal),
     getPoolDetails(token.defaultPool, signal).catch(() => null),
     getPoolOhlcv(token.defaultPool, 'hour', 1, 168, signal).catch(() => ({ data: [] })),
     getPoolOhlcv(token.defaultPool, 'day', 1, 30, signal).catch(() => ({ data: [] })),

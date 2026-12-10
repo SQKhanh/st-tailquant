@@ -44,18 +44,21 @@ export async function getPoolOhlcv(
   });
 }
 
-export async function getSolanaPoolsDiscovery() {
+export async function getSolanaPoolsDiscovery(signal?: AbortSignal) {
   return withTtlCache('pools:discovery:v2', 60_000, async () => {
     const [trendingRes, newRes, microRes, bluechipMulti] = await Promise.all([
       cgFetch<{ data: RawPool[] }>(
-        '/onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1'
+        '/onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1',
+        signal
       ),
-      cgFetch<{ data: RawPool[] }>('/onchain/networks/solana/new_pools?page=1'),
+      cgFetch<{ data: RawPool[] }>('/onchain/networks/solana/new_pools?page=1', signal),
       cgFetch<{ data: RawPool[] }>(
-        '/onchain/pools/megafilter?networks=solana&reserve_in_usd_min=2500&reserve_in_usd_max=80000&h24_volume_usd_min=5000&sort=h24_volume_usd_desc&page=1'
+        '/onchain/pools/megafilter?networks=solana&reserve_in_usd_min=2500&reserve_in_usd_max=80000&h24_volume_usd_min=5000&sort=h24_volume_usd_desc&page=1',
+        signal
       ).catch(() => ({ data: [] as RawPool[] })),
       cgFetch<{ data: RawPool[] }>(
-        `/onchain/networks/solana/pools/multi/${PRESET_POOLS.map((p) => p.address).join(',')}`
+        `/onchain/networks/solana/pools/multi/${PRESET_POOLS.map((p) => p.address).join(',')}`,
+        signal
       ).catch(() => ({ data: [] as RawPool[] })),
     ]);
 

@@ -12,13 +12,21 @@ import {
 import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
 import { evaluateLpPools } from '@/domain/lp/evaluator';
 import { buildIlCurve } from '@/domain/lp/math';
+import {
+  buildRangeWidthFrontier,
+  simulateEmpiricalLpPathReplay,
+  type EmpiricalLpPathReplayResult,
+  type RangeWidthFrontierReport,
+} from '@/domain/lp/path-replay';
 import { fmtNegPct, fmtPct } from '@/domain/shared/format';
+import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import { PRESET_TOKENS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
-import type { SolanaPoolSummary, WhaleHolderSummary } from '@/domain/shared/types';
+import type { OhlcvBar, SolanaPoolSummary, WhaleHolderSummary } from '@/domain/shared/types';
 import type { VolatilityEstimatorReport } from '@/domain/shared/volatility';
 import { readClientTabCache, safeFetchJson, writeClientTabCache } from '@/features/shared/fetchClient';
 import { LpControlsBar } from './LpControlsBar';
+import { LpPathFrontierPanel } from './LpPathFrontierPanel';
 import { LpPoolsTable } from './LpPoolsTable';
 import { LpShockSimulator } from './LpShockSimulator';
 import { LpWhaleHoldersSection } from './LpWhaleHoldersSection';
@@ -37,26 +45,34 @@ interface LpApiResponse {
   volEstimators?: VolatilityEstimatorReport;
   volByPool?: Record<string, number>;
   hedgedCarry?: (BreakEvenVolatilityReport & DeltaHedgedCarryReport) | null;
+  empiricalReplay?: EmpiricalLpPathReplayResult;
+  rangeFrontier?: RangeWidthFrontierReport;
+  ohlcvBars?: OhlcvBar[];
   whaleHolders: WhaleHolderSummary | null;
   error?: string;
 }
 
 export function LpPlannerTab({
   selectedMintOverride,
+  initialPermalink,
+  isActive = true,
   onScanHolderWallet,
 }: {
   selectedMintOverride?: string | null;
+  initialPermalink?: TailQuantPermalinkState | null;
+  isActive?: boolean;
   onScanHolderWallet?: (address: string) => void;
 }) {
+  const lpP = initialPermalink?.tab === 'lp' ? initialPermalink : null;
   const initialMint =
     selectedMintOverride && isValidBase58(selectedMintOverride)
       ? selectedMintOverride
-      : PRESET_TOKENS[0].mint;
+      : lpP?.mint ?? PRESET_TOKENS[0].mint;
   const [mint, setMint] = useState(initialMint);
-  const [capitalUsd, setCapitalUsd] = useState(10_000);
-  const [horizonDays, setHorizonDays] = useState(30);
-  const [lowerPct, setLowerPct] = useState<number>(DEFAULT_LP_RANGE.lowerPct);
-  const [upperPct, setUpperPct] = useState<number>(DEFAULT_LP_RANGE.upperPct);
+  const [capitalUsd, setCapitalUsd] = useState(lpP?.cap ?? 10_000);
+  const [horizonDays, setHorizonDays] = useState<number>(lpP?.horizon ?? 30);
+  const [lowerPct, setLowerPct] = useState<number>(lpP?.lower ?? DEFAULT_LP_RANGE.lowerPct);
+  const [upperPct, setUpperPct] = useState<number>(lpP?.upper ?? DEFAULT_LP_RANGE.upperPct);
   const [shockPct, setShockPct] = useState(-20);
 
   const lowerRatio = Math.max(0.05, 1 + lowerPct / 100);
@@ -156,6 +172,26 @@ export function LpPlannerTab({
     });
   }, [data, topCleanEval, horizonDays, lowerRatio, upperRatio, mint]);
 
+  const liveEmpiricalReplay = useMemo(() => {
+    if (!data?.ohlcvBars?.length || !topCleanEval) return data?.empiricalReplay ?? null;
+    return simulateEmpiricalLpPathReplay({
+      bars: data.ohlcvBars, lowerRatio, upperRatio, capitalUsd,
+      fullRangeFeeAprPct: topCleanEval.fullRangeFeeAprPct,
+      feeTierBps: data.referencePool?.feeTierBps ?? 25,
+      reserveUsd: data.referencePool?.reserveUsd ?? 0, horizonDays,
+    });
+  }, [data, topCleanEval, lowerRatio, upperRatio, capitalUsd, horizonDays]);
+
+  const liveRangeFrontier = useMemo(() => {
+    if (!data?.ohlcvBars?.length || !topCleanEval) return data?.rangeFrontier ?? null;
+    return buildRangeWidthFrontier({
+      bars: data.ohlcvBars, capitalUsd,
+      fullRangeFeeAprPct: topCleanEval.fullRangeFeeAprPct,
+      feeTierBps: data.referencePool?.feeTierBps ?? 25,
+      reserveUsd: data.referencePool?.reserveUsd ?? 0, horizonDays,
+    });
+  }, [data, topCleanEval, capitalUsd, horizonDays]);
+
   return (
     <div className="space-y-4">
       <LpControlsBar
@@ -171,6 +207,15 @@ export function LpPlannerTab({
         setUpperPct={setUpperPct}
         loading={loading}
         onRefresh={() => void fetchLp()}
+        isActive={isActive}
+        permalinkState={{
+          tab: 'lp',
+          mint,
+          lower: lowerPct,
+          upper: upperPct,
+          cap: capitalUsd,
+          horizon: (horizonDays === 7 || horizonDays === 30 || horizonDays === 90 ? horizonDays : 30) as 7 | 30 | 90,
+        }}
       />
 
       {error && <ErrorBanner message={error} onRetry={() => void fetchLp()} />}
@@ -233,12 +278,9 @@ export function LpPlannerTab({
 
           {topCleanEval && (
             <LpShockSimulator
-              capitalUsd={capitalUsd}
-              horizonDays={horizonDays}
-              lowerPct={lowerPct}
-              upperPct={upperPct}
-              shockPct={shockPct}
-              setShockPct={setShockPct}
+              capitalUsd={capitalUsd} horizonDays={horizonDays}
+              lowerPct={lowerPct} upperPct={upperPct}
+              shockPct={shockPct} setShockPct={setShockPct}
               fullRangeFeeAprPct={topCleanEval.fullRangeFeeAprPct}
               effectiveRangeFeeAprPct={topCleanEval.effectiveRangeFeeAprPct}
             />
@@ -246,6 +288,16 @@ export function LpPlannerTab({
 
           <ImpermanentLossChart curve={ilCurve} lowerRatio={lowerRatio} upperRatio={upperRatio} />
           <VolatilityAndCarryPanel volEstimators={data.volEstimators} hedgedCarry={liveHedgedCarry} />
+          <LpPathFrontierPanel
+            replay={liveEmpiricalReplay}
+            frontier={liveRangeFrontier}
+            lowerPct={lowerPct}
+            upperPct={upperPct}
+            onApplyPresetWidth={(l, u) => {
+              setLowerPct(l);
+              setUpperPct(u);
+            }}
+          />
           <LpPoolsTable evaluations={evaluations} horizonDays={horizonDays} mint={mint} />
           <LpWhaleHoldersSection
             whaleHolders={data.whaleHolders}

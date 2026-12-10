@@ -1,4 +1,4 @@
-# 05 — Operations Runbook, CoinGecko Quota Budget & Scaling (`TailQuant v11.0`)
+# 05 — Operations Runbook, CoinGecko Quota Budget & Scaling (`TailQuant v12.0`)
 
 > **Scope:** Operational engineering manual covering local verification, CoinGecko Analyst API credit economics under `v8.0` upgrades, structured telemetry contracts, production failure playbooks, and multi-tier infrastructure evolution.
 
@@ -49,6 +49,7 @@ npm run start
 | `GET /api/execution/matrix` | `12` (+ `25` staggered Jupiter) | `45s` + `s-maxage=30, swr=120` | **`+0`** |
 | **`GET /api/correlation` (`NEW v8.0`)** | `<= 7` (`30d/90d` daily pool OHLCV for SOL, JUP, BONK, WIF, NVDAx, TSLAx, GOOGLx) | **`180s`–`300s` + `s-maxage=60, swr=240`** | **`<= +7`** only on initial cold hit (and reuses `SOL`/`NVDAx`/`JUP`/`BONK`/`WIF` pool OHLCV already warmed by wallet/execution!) |
 | `GET /api/wallet` | `6–10` | `45s–60s` | **`+0`** |
+| `GET /api/wallet/forensics` (`NEW v12.0`) | `1` trades + `1` `/pools/multi` + `<= 6` OHLCV | `45s` `tq:` Upstash cache (`<= 8.8s` AbortSignal) | Realized shortfall audit without bloating `/api/wallet` NAV scan |
 | `GET /api/brief` (Unified BFF) | Shares cache cleanly (`~22` cold max total) | `30s` + `s-maxage=30, swr=120` | Reuses overlapping pool/OHLCV/derivatives promises in-flight (`single-flight` deduplication). |
 
 ### Scaling Budget Forecast (`100 / 1,000 / 10,000 DAU`)

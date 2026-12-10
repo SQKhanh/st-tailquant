@@ -9,6 +9,7 @@ import { PriceSignalsChart } from '@/components/charts/PriceSignalsChart';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { MetricCard } from '@/components/ui/MetricCard';
 import { fmtNegPct, fmtNegUsd, fmtNum, fmtPct, fmtUsd } from '@/domain/shared/format';
+import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import { CohortBreakdownTable } from './CohortBreakdownTable';
 import { CohortControls } from './CohortControls';
 import { StatsAndRegimePanel } from './StatsAndRegimePanel';
@@ -18,14 +19,18 @@ import { ValidationStabilityPanel } from './ValidationStabilityPanel';
 
 export function BacktesterTab({
   selectedPoolOverride,
+  initialPermalink,
+  isActive = true,
   onInspectLp,
   onAuditExecution,
 }: {
   selectedPoolOverride?: string | null;
+  initialPermalink?: TailQuantPermalinkState | null;
+  isActive?: boolean;
   onInspectLp?: (mint: string) => void;
   onAuditExecution?: (mint: string, pool: string) => void;
 }) {
-  const s = useBacktestState(selectedPoolOverride);
+  const s = useBacktestState(selectedPoolOverride, initialPermalink);
   const single = s.data?.mode === 'single' ? s.data.result : undefined;
   const basket = s.data?.mode === 'basket' ? s.data.basket : undefined;
 
@@ -86,6 +91,19 @@ export function BacktesterTab({
         onRun={() => void s.runFetch()}
         onExportCsv={s.handleExportCsv}
         onExportJson={s.handleExportJson}
+        isActive={isActive}
+        permalinkState={{
+          tab: 'backtester',
+          mode: s.mode,
+          pool: s.mode === 'single' ? s.poolAddress : undefined,
+          strategy: s.strategy,
+          timeframe: s.timeframe,
+          timing: s.executionTiming,
+          cap: s.capital,
+          fee: s.feeBps,
+          sl: s.stopLossPct,
+          mult: s.stressMultiplier,
+        }}
       />
 
       {s.error && <ErrorBanner message={s.error} onRetry={() => void s.runFetch()} />}

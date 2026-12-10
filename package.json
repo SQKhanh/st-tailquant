@@ -1,6 +1,6 @@
 {
   "name": "tailquant",
-  "version": "11.1.1",
+  "version": "12.0.0",
   "private": true,
   "description": "Survivorship-Bias-Free Solana DEX Backtester, LP Impermanent-Loss Lab & Real-Time Execution Slippage Auditor powered by CoinGecko Analyst API",
   "scripts": {

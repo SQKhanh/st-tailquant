@@ -7,6 +7,12 @@ import {
 import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
 import { evaluateLpPools } from '@/domain/lp/evaluator';
 import { buildIlCurve } from '@/domain/lp/math';
+import {
+  buildRangeWidthFrontier,
+  simulateEmpiricalLpPathReplay,
+  type EmpiricalLpPathReplayResult,
+  type RangeWidthFrontierReport,
+} from '@/domain/lp/path-replay';
 import type { IlCurvePoint, LpPoolEvaluation } from '@/domain/lp/types';
 import { PRESET_POOLS, PRESET_TOKENS } from '@/domain/shared/presets';
 import { clampInt, clampNumber, isValidBase58 } from '@/domain/shared/security';
@@ -45,6 +51,9 @@ export interface LpServiceResult {
   volEstimators: VolatilityEstimatorReport;
   volByPool?: Record<string, number>;
   hedgedCarry: (BreakEvenVolatilityReport & DeltaHedgedCarryReport) | null;
+  empiricalReplay: EmpiricalLpPathReplayResult;
+  rangeFrontier: RangeWidthFrontierReport;
+  ohlcvBars: OhlcvBar[];
   pools: SolanaPoolSummary[];
   evaluations: LpPoolEvaluation[];
   ilCurve: IlCurvePoint[];
@@ -116,7 +125,7 @@ async function finalizeLpPayload(params: {
   fetchedAt: number;
   ageSeconds: number;
 }): Promise<LpServiceResult> {
-  const volEstimators = buildVolatilityProfile(params.ohlcvBars);
+  const volEstimators = buildVolatilityProfile(params.ohlcvBars.slice(-168));
   const volByPool = { [params.leadPool.address]: volEstimators.annualizedVol, ...(params.volByPool || {}) };
   const evaluations = evaluateLpPools(
     params.pools,
@@ -136,6 +145,20 @@ async function finalizeLpPayload(params: {
     params.lowerRatio,
     params.upperRatio
   );
+  const replayInputs = {
+    bars: params.ohlcvBars,
+    capitalUsd: params.capitalUsd,
+    fullRangeFeeAprPct: topEval?.fullRangeFeeAprPct ?? 0,
+    feeTierBps: params.leadPool.feeTierBps ?? 25,
+    reserveUsd: params.leadPool.reserveUsd,
+    horizonDays: params.horizonDays,
+  };
+  const empiricalReplay = simulateEmpiricalLpPathReplay({
+    ...replayInputs,
+    lowerRatio: params.lowerRatio,
+    upperRatio: params.upperRatio,
+  });
+  const rangeFrontier = buildRangeWidthFrontier(replayInputs);
 
   return {
     mint: params.mint,
@@ -154,6 +177,9 @@ async function finalizeLpPayload(params: {
     volEstimators,
     volByPool,
     hedgedCarry,
+    empiricalReplay,
+    rangeFrontier,
+    ohlcvBars: params.ohlcvBars,
     pools: params.pools,
     evaluations,
     ilCurve: buildIlCurve(params.lowerRatio, params.upperRatio),
@@ -185,7 +211,7 @@ export async function runLpService(
   if (rawPool) {
     const [poolRes, ohlcvRes] = await Promise.all([
       getPoolDetails(rawPool, signal),
-      fetchPairRatioOhlcv(rawPool, signal),
+      fetchPairRatioOhlcv(rawPool, signal, 720),
     ]);
     telemetry?.recordCacheState(poolRes);
     telemetry?.recordCacheState(ohlcvRes);
@@ -225,10 +251,10 @@ export async function runLpService(
       throw new ServiceHttpError(404, 'No active clean liquidity pools found for this Solana mint');
     }
     let chosenLead = validPools[0];
-    let ohlcvRes = await fetchPairRatioOhlcv(chosenLead.address);
+    let ohlcvRes = await fetchPairRatioOhlcv(chosenLead.address, undefined, 720);
     if (ohlcvRes.data.length < 24 && validPools.length > 1) {
       for (const candidate of validPools.slice(1, 3)) {
-        const nextOhlcv = await fetchPairRatioOhlcv(candidate.address).catch(() => null);
+        const nextOhlcv = await fetchPairRatioOhlcv(candidate.address, undefined, 720).catch(() => null);
         if (nextOhlcv && nextOhlcv.data.length >= 24) {
           chosenLead = candidate;
           ohlcvRes = nextOhlcv;
@@ -237,7 +263,7 @@ export async function runLpService(
       }
     }
     const orderedPools = [chosenLead, ...validPools.filter((p) => p.address !== chosenLead.address)];
-    const leadVol = buildVolatilityProfile(ohlcvRes.data).annualizedVol;
+    const leadVol = buildVolatilityProfile(ohlcvRes.data.slice(-168)).annualizedVol;
     const [holdersRes, volByPool] = await Promise.all([
       getTokenTopHolders(targetMint).catch(() => null),
       fetchSecondaryVolByPool(orderedPools, chosenLead.address, leadVol),

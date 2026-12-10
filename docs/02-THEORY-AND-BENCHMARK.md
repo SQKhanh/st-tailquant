@@ -1,6 +1,6 @@
-# 02 — Quantitative Theory, `v11.0` Econometric Frontier & Monotonic Stress Bounds
+# 02 — Quantitative Theory, `v12.0` Econometric Frontier & Monotonic Stress Bounds
 
-> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v11.0`**, locking cash-backed spot `-100%` equity bounds, physical buy/sell slippage bounded to `[0, 10,000] bps` with honest `UNROUTABLE` exclusion, pair-ratio `currency=token` Yang-Zhang LP volatility & OOR zero-carry + Initial-Composition HODL equality, Boudt 2008 analytical Edgeworth `mES`, monotonic wallet stress across 150 accounts, and Next-Bar VWAP execution fills.
+> **Purpose:** Establish the peer-reviewed mathematical specifications implemented in **`TailQuant v12.0`**, locking Implementation Shortfall execution forensics on real wallet swaps, empirical historical CLMM path replay & range-width frontier maximization, cash-backed spot `-100%` equity bounds, pair-ratio `currency=token` Yang-Zhang LP volatility & OOR zero-carry, Boudt 2008 analytical Edgeworth `mES`, and monotonic wallet stress across 150 accounts.
 
 ---
 
@@ -103,9 +103,13 @@
     $$\text{NetArb}_{\text{bps}} = \max\!\left(0,\; \text{GrossSpread}_{\text{bps}} - \text{Fee}_A - \text{Fee}_B - \text{Slippage}_A(\$5\text{K}) - \text{Slippage}_B(\$5\text{K}) - \text{PriorityTip}(2\text{ bps})\right)$$
   - Directly paired with **Executable RWA Net Arb** (`Delivered v7.0`, `src/domain/execution/rwa-arb.ts`) to expose illusionary weekend spreads across both TradFi-RWA and Solana cross-DEX venues.
 
----
-
-## 4. Updated Prior-Art Competitive Benchmark (`v8.0`)
+### 3.3 Realized Wallet Execution Forensics & Empirical CLMM Path Replay (`New v12.0`)
+- **Implementation Shortfall on Historical Solana DEX Swaps (`src/domain/execution/forensics.ts`):**
+  For each indexed swap $i$ at timestamp $t_i$ in pool $p_i$ with realized base fill price $P_{\text{fill},i}$ and arrival benchmark $P_{\text{arr},i}$ (preceding/entry candle `open` or cross-pool reference mid):
+  $$\mathrm{IS}_{\text{bps}, i} = \begin{cases} \dfrac{P_{\text{fill},i} - P_{\text{arr},i}}{P_{\text{arr},i}} \times 10{,}000 & \text{if BUY} \\ \dfrac{P_{\text{arr},i} - P_{\text{fill},i}}{P_{\text{arr},i}} \times 10{,}000 & \text{if SELL} \end{cases}, \qquad \mathrm{Shortfall}_{\$,i} = V_i \cdot \frac{\mathrm{IS}_{\text{bps},i}}{10{,}000}$$
+  Counterfactual TWAP (`k ∈ {4, 10}`) splits model reserve-depth cost saving via `computeDynamicSlippageBps(V_i, R_{p_i}) - computeDynamicSlippageBps(V_i/k, R_{p_i})`.
+- **Empirical Historical LP Path Replay (`src/domain/lp/path-replay.ts`):**
+  Steps hourly normalized pair-ratio candles $r_t = P_t / P_0$ through band $[L, U]$ (`7d` 168h or `30d` 720h): bars outside $(L, U)$ accrue **strictly `$0` fees and `$0` LVR**, boundary crossings accumulate rebalance slippage at pool reserve $R$, terminal IL satisfies $\mathrm{Principal}_{\text{CLMM}} - \mathrm{HODL}_{\text{init}} \equiv \mathrm{IL}_{\text{realized}}$ down to `$0.01`, and the **Efficient Range-Width Frontier** ranks `[±2%, ±5%, ±10%, ±20%, Full-Range]` by net carry (`Fees − LVR − Rebalance Cost`).
 
 | Dimension | **Revert Finance** | **Gauntlet / Chaos Labs** | **Coinglass** | **Birdeye / DeFiLlama** | **TailQuant (`v7.0` -> `v8.0`)** |
 |---|---|---|---|---|---|

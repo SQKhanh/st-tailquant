@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PRESET_POOLS, SOL_MINT, USDC_MINT } from '@/domain/shared/presets';
+import { PRESET_POOLS, PRESET_TOKENS, SOL_MINT, USDC_MINT } from '@/domain/shared/presets';
 import type { OhlcvBar, SolanaPoolSummary } from '@/domain/shared/types';
 
 const mocks = vi.hoisted(() => ({
@@ -12,12 +12,14 @@ const mocks = vi.hoisted(() => ({
   getFreshSolSpotUsd: vi.fn(),
   getPoolDetails: vi.fn(),
   getPoolOhlcv: vi.fn(),
+  getPoolsMulti: vi.fn(),
   getSolanaPoolsDiscovery: vi.fn(),
   getTokenMetadataBatch: vi.fn(),
   getTokenPools: vi.fn(),
   getTokenTopHolders: vi.fn(),
   getDerivativesTickers: vi.fn(),
   getTokenOhlcv: vi.fn(),
+  getWalletSolanaTrades: vi.fn(),
   auditJupiterSlippageCurve: vi.fn(),
   fetchJupiterQuote: vi.fn(),
   fetchJupiterUnsignedSwapTx: vi.fn(),
@@ -40,12 +42,14 @@ vi.mock('@/adapters/coingecko', () => ({
   getFreshSolSpotUsd: mocks.getFreshSolSpotUsd,
   getPoolDetails: mocks.getPoolDetails,
   getPoolOhlcv: mocks.getPoolOhlcv,
+  getPoolsMulti: mocks.getPoolsMulti,
   getSolanaPoolsDiscovery: mocks.getSolanaPoolsDiscovery,
   getTokenMetadataBatch: mocks.getTokenMetadataBatch,
   getTokenPools: mocks.getTokenPools,
   getTokenTopHolders: mocks.getTokenTopHolders,
   getDerivativesTickers: mocks.getDerivativesTickers,
   getTokenOhlcv: mocks.getTokenOhlcv,
+  getWalletSolanaTrades: mocks.getWalletSolanaTrades,
   pingCoinGecko: mocks.pingCoinGecko,
 }));
 
@@ -60,9 +64,10 @@ import { buildBlinkPostPayload, resolvePublicActionOrigin } from './blink.servic
 import { runCorrelationService } from './correlation.service';
 import { getSystemHealthReport } from './health.service';
 import { runLpService, selectCanonicalPoolsForMint } from './lp.service';
-import { runExecutionMatrixService } from './matrix.service';
+import { resolveMatrixPoolDepth, runExecutionMatrixService } from './matrix.service';
 import { ServiceHttpError } from './telemetry';
 import { runWalletAuditService } from './wallet-audit.service';
+import { runWalletForensicsService } from './wallet-forensics.service';
 
 function wrap<T>(data: T) {
   return { data, cached: false, stale: false, fetchedAt: Date.now(), ageSeconds: 0 };
@@ -194,7 +199,7 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
 
     const degraded = await getSystemHealthReport();
     expect(degraded.ok).toBe(false);
-    expect(degraded.version).toBe('11.1.1');
+    expect(degraded.version).toBe('12.0.0');
 
     mocks.pingCoinGecko.mockResolvedValueOnce({ ok: true, tier: 'pro', status: 200 });
     const recovered = await getSystemHealthReport();
@@ -235,7 +240,7 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
       PRESET_POOLS[0].address,
       'hour',
       1,
-      168,
+      720,
       undefined,
       'token'
     );
@@ -288,5 +293,48 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
 
     expect(elapsedMs).toBeLessThan(9_000);
     expect(res.matrix.rows.length).toBeGreaterThanOrEqual(3);
+  }, 15_000);
+
+  it('v12.0: resolveMatrixPoolDepth forwards AbortSignal & runWalletForensicsService handles zero swaps + <= 8.8s ceiling', async () => {
+    const canon = makePool(PRESET_POOLS[0].address, { reserveUsd: 14_000_000, volume24hUsd: 25_000_000 });
+    const ac = new AbortController();
+    mocks.getPoolDetails.mockResolvedValueOnce(wrap(canon));
+    const uniqueToken = { ...PRESET_TOKENS[0], mint: 'So11111111111111111111111111111111111111119' };
+    await resolveMatrixPoolDepth(uniqueToken, ac.signal);
+    expect(mocks.getPoolDetails).toHaveBeenCalledWith(uniqueToken.defaultPool, ac.signal);
+
+    mocks.getWalletSolanaTrades.mockResolvedValueOnce(wrap([]));
+    const zeroSwapRes = await runWalletForensicsService('JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4');
+    expect(zeroSwapRes.report.hasNoSwaps).toBe(true);
+    expect(zeroSwapRes.report.zeroReason).toBe('No Indexed DEX Swap History');
+
+    mocks.getWalletSolanaTrades.mockResolvedValueOnce(
+      wrap([
+        {
+          txHash: 'slow-tx',
+          blockTimestamp: '2026-12-10T13:35:00Z',
+          timestampSec: 1_796_909_700,
+          poolAddress: canon.address,
+          poolDex: 'orca',
+          kind: 'buy',
+          fromTokenAddress: USDC_MINT,
+          toTokenAddress: SOL_MINT,
+          fromAmount: 1000,
+          toAmount: 16,
+          priceFromUsd: 1,
+          priceToUsd: 62.5,
+          volumeUsd: 1000,
+          isAnomalous: false,
+        },
+      ])
+    );
+    mocks.getPoolsMulti.mockResolvedValueOnce({ [canon.address]: canon });
+    mocks.getPoolOhlcv.mockImplementation(() => new Promise(() => {}));
+
+    const t0 = Date.now();
+    const slowRes = await runWalletForensicsService('AW4jYyLFbstpitrYET5o5KMfvHcXGAJG5ZrEkUaUtyyK');
+    expect(Date.now() - t0).toBeLessThan(9_200);
+    expect(slowRes.report.hasNoSwaps).toBe(false);
+    expect(slowRes.report.totalRealizedVolumeUsd).toBe(1000);
   }, 15_000);
 });

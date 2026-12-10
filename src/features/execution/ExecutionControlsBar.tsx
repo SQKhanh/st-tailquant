@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { ArrowLeftRight, RefreshCw } from 'lucide-react';
+import { PermalinkButton } from '@/components/ui/PermalinkButton';
+import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import { PRESET_TOKENS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import { parseBoundedNumber } from '@/domain/shared/validation-ui';
@@ -23,6 +25,8 @@ interface ExecutionControlsBarProps {
   onToggleDirection: () => void;
   loading: boolean;
   onRefresh: () => void;
+  permalinkState?: TailQuantPermalinkState;
+  isActive?: boolean;
 }
 
 export function ExecutionControlsBar({
@@ -42,6 +46,8 @@ export function ExecutionControlsBar({
   onToggleDirection,
   loading,
   onRefresh,
+  permalinkState,
+  isActive,
 }: ExecutionControlsBarProps) {
   return (
     <>
@@ -151,6 +157,7 @@ export function ExecutionControlsBar({
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Audit
           </button>
+          {permalinkState && <PermalinkButton state={permalinkState} syncUrl={Boolean(isActive)} />}
         </div>
       </div>
 

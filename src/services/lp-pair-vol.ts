@@ -9,11 +9,11 @@ import type { LpPoolEvaluation } from '@/domain/lp/types';
 import type { SolanaPoolSummary } from '@/domain/shared/types';
 import { buildVolatilityProfile } from '@/domain/shared/volatility';
 
-/** Fetch quote/base pair-ratio 168h OHLCV (`currency=token`) falling back to USD candles if sparse. */
-export async function fetchPairRatioOhlcv(poolAddress: string, signal?: AbortSignal) {
-  const tokenRes = await getPoolOhlcv(poolAddress, 'hour', 1, 168, signal, 'token').catch(() => null);
+/** Fetch quote/base pair-ratio hourly OHLCV (`currency=token`, 168h..720h) falling back to USD candles if sparse. */
+export async function fetchPairRatioOhlcv(poolAddress: string, signal?: AbortSignal, limit = 168) {
+  const tokenRes = await getPoolOhlcv(poolAddress, 'hour', 1, limit, signal, 'token').catch(() => null);
   if (tokenRes && tokenRes.data.length >= 5) return tokenRes;
-  return getPoolOhlcv(poolAddress, 'hour', 1, 168, signal, 'usd');
+  return getPoolOhlcv(poolAddress, 'hour', 1, limit, signal, 'usd');
 }
 
 /** Fetch realized pair volatility for each secondary LP pool independently so /SOL != /USDC. */

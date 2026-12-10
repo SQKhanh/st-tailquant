@@ -12,6 +12,10 @@ import {
   type DeskTabId,
 } from '@/components/ui/GuidedWalkthroughBanner';
 import { QuantTooltipGroup } from '@/components/ui/QuantTooltip';
+import {
+  parsePermalinkSearchParams,
+  type TailQuantPermalinkState,
+} from '@/domain/shared/permalink';
 import { safeFetchJson } from '@/features/shared/fetchClient';
 import { BacktesterTab } from '@/features/backtester/BacktesterTab';
 import { ExecutionTab } from '@/features/execution/ExecutionTab';
@@ -36,6 +40,9 @@ export function TailQuantTerminal() {
     direction?: 'buy' | 'sell' | null;
   }>({ key: 'exec-init' });
   const [selectedWalletOverride, setSelectedWalletOverride] = useState<string | null>(null);
+  const [initialPermalink, setInitialPermalink] = useState<TailQuantPermalinkState | null>(null);
+  const [permalinkKey, setPermalinkKey] = useState('init');
+  const [urlHydrated, setUrlHydrated] = useState(false);
   const [health, setHealth] = useState<TerminalHealthStatus | null>(null);
   const [tourStepIdx, setTourStepIdx] = useState<number | null>(null);
 
@@ -46,29 +53,29 @@ export function TailQuantTerminal() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      const sp = new URLSearchParams(window.location.search);
-      const tabParam = sp.get('tab') as DeskTabId | null;
-      const mintParam = sp.get('mint');
-      const poolParam = sp.get('pool');
-      const walletParam = sp.get('wallet');
-      const orderParam = Number(sp.get('orderUsd'));
-      const dirParam = sp.get('direction') === 'sell' ? 'sell' : sp.get('direction') === 'buy' ? 'buy' : null;
-      if (poolParam) setSelectedPoolOverride(poolParam);
-      if (mintParam && tabParam === 'lp') setSelectedMintOverride(mintParam);
-      if (walletParam) setSelectedWalletOverride(walletParam);
-      if (tabParam === 'execution' && (mintParam || poolParam || Number.isFinite(orderParam))) {
+      const parsed = parsePermalinkSearchParams(window.location.search);
+      const hasParams = Object.keys(parsed).length > 0;
+      if (hasParams) {
+        setInitialPermalink(parsed);
+        setPermalinkKey(window.location.search || 'qs');
+      }
+      if (parsed.tab === 'backtester' && parsed.pool) setSelectedPoolOverride(parsed.pool);
+      if (parsed.tab === 'lp' && parsed.mint) setSelectedMintOverride(parsed.mint);
+      if (parsed.tab === 'wallet' && parsed.address) setSelectedWalletOverride(parsed.address);
+      if (parsed.tab === 'execution' && (parsed.mint || parsed.pool || parsed.sizeUsd || parsed.dir)) {
         setExecOverride({
-          key: `url-${mintParam || ''}-${poolParam || ''}-${orderParam || ''}`,
-          mint: mintParam,
-          pool: poolParam,
-          orderUsd: Number.isFinite(orderParam) && orderParam >= 100 ? orderParam : null,
-          direction: dirParam,
+          key: `url-${parsed.mint || ''}-${parsed.pool || ''}-${parsed.sizeUsd || ''}-${parsed.dir || ''}`,
+          mint: parsed.mint ?? null,
+          pool: parsed.pool ?? null,
+          orderUsd: parsed.sizeUsd ?? null,
+          direction: parsed.dir ?? null,
         });
       }
-      if (tabParam && ['backtester', 'lp', 'execution', 'wallet'].includes(tabParam)) {
-        setActiveTab(tabParam);
-        setVisitedTabs((prev) => ({ ...prev, [tabParam]: true }));
+      if (parsed.tab) {
+        setActiveTab(parsed.tab);
+        setVisitedTabs((prev) => ({ ...prev, [parsed.tab!]: true }));
       }
+      setUrlHydrated(true);
     }, 0);
     return () => clearTimeout(t);
   }, []);
@@ -136,8 +143,10 @@ export function TailQuantTerminal() {
         <main className="mx-auto w-full min-w-0 max-w-[1440px] overflow-x-clip px-3 py-4 sm:px-4 sm:py-5">
           <div className={activeTab === 'backtester' ? 'min-w-0' : 'hidden'}>
             <BacktesterTab
-              key={selectedPoolOverride || 'bt-default'}
+              key={selectedPoolOverride || `bt-${permalinkKey}`}
               selectedPoolOverride={selectedPoolOverride}
+              initialPermalink={initialPermalink}
+              isActive={urlHydrated && activeTab === 'backtester'}
               onInspectLp={(mint) => {
                 setSelectedMintOverride(mint);
                 selectTab('lp');
@@ -148,8 +157,10 @@ export function TailQuantTerminal() {
           {visitedTabs.lp && (
             <div className={activeTab === 'lp' ? 'min-w-0' : 'hidden'}>
               <LpPlannerTab
-                key={selectedMintOverride || 'lp-default'}
+                key={selectedMintOverride || `lp-${permalinkKey}`}
                 selectedMintOverride={selectedMintOverride}
+                initialPermalink={initialPermalink}
+                isActive={urlHydrated && activeTab === 'lp'}
                 onScanHolderWallet={(addr) => {
                   setSelectedWalletOverride(addr);
                   selectTab('wallet');
@@ -165,6 +176,7 @@ export function TailQuantTerminal() {
                 initialPool={execOverride.pool}
                 initialOrderUsd={execOverride.orderUsd}
                 initialDirection={execOverride.direction}
+                isActive={urlHydrated && activeTab === 'execution'}
                 onJumpToBacktest={(poolAddr) => {
                   setSelectedPoolOverride(poolAddr);
                   selectTab('backtester');
@@ -175,8 +187,10 @@ export function TailQuantTerminal() {
           {visitedTabs.wallet && (
             <div className={activeTab === 'wallet' ? 'min-w-0' : 'hidden'}>
               <WalletRiskTab
-                key={selectedWalletOverride || 'wallet-default'}
+                key={selectedWalletOverride || `wallet-${permalinkKey}`}
                 selectedWalletOverride={selectedWalletOverride}
+                initialPermalink={initialPermalink}
+                isActive={urlHydrated && activeTab === 'wallet'}
                 onRouteDerisk={(mint, orderUsd) =>
                   routeToExecution(mint, { orderUsd, direction: 'sell' })
                 }
@@ -188,7 +202,7 @@ export function TailQuantTerminal() {
         <footer className="border-t border-tq-border/80 bg-tq-surface-alt py-4 text-xs text-tq-muted">
           <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono-num text-[11px] text-tq-ink">
-              TailQuant v11.1 — Institutional Solana DEX Quant &amp; Risk Terminal
+              TailQuant v12.0 — Institutional Solana DEX Quant &amp; Risk Terminal
             </span>
             <BrandAttribution />
           </div>

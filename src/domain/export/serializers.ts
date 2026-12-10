@@ -1,5 +1,9 @@
 import type { BacktestTrade, BasketBacktestResult } from '../backtest/types';
-import type { ExecutionDepthMatrixResult, TokenizedStockRow } from '../execution/types';
+import type {
+  ExecutionDepthMatrixResult,
+  TokenizedStockRow,
+} from '../execution/types';
+import type { WalletExecutionForensicsReport } from '../execution/forensics';
 import type { WalletHistoricalPnlSummary, WalletRiskReport } from '../portfolio/types';
 import { fmtNum, fmtPct, fmtUsd } from '../shared/format';
 
@@ -138,7 +142,7 @@ export interface BriefExportInput {
 
 export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
   const lines: string[] = [
-    '# TailQuant v11.1 — Executive Quantitative Risk Memo',
+    '# TailQuant v12.0 — Executive Quantitative Risk Memo',
     '',
     `- **Generated:** ${input.generatedAtIso}`,
     `- **Solana Mainnet Slot:** ${input.slot ? `#${input.slot.toLocaleString()}` : 'Live RPC'}`,
@@ -191,14 +195,14 @@ export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
     );
   }
 
-  lines.push('', '> *"Are the numbers right, and is the risk visible?"* — TailQuant v11.1 Institutional Quant Desk');
+  lines.push('', '> *"Are the numbers right, and is the risk visible?"* — TailQuant v12.0 Institutional Quant Desk');
   return lines.join('\n');
 }
 
 export function buildExecutiveBriefCsv(input: BriefExportInput): string {
   const headers = ['section', 'metric', 'value', 'source'];
   const rows: Array<[string, string, string, string]> = [
-    ['meta', 'generatedAtIso', input.generatedAtIso, 'TailQuant v11.1'],
+    ['meta', 'generatedAtIso', input.generatedAtIso, 'TailQuant v12.0'],
     ['meta', 'solanaSlot', input.slot ? String(input.slot) : '', 'Solana Mainnet RPC'],
   ];
   if (input.basket) {
@@ -236,4 +240,40 @@ export function buildExecutiveBriefCsv(input: BriefExportInput): string {
     );
   }
   return [headers.join(','), ...rows.map((r) => r.map((cell) => escapeCsvCell(cell)).join(','))].join('\n');
+}
+
+export function buildWalletForensicsCsv(report: WalletExecutionForensicsReport): string {
+  const headers = [
+    'timestampIso',
+    'poolName',
+    'poolDex',
+    'kind',
+    'volumeUsd',
+    'fillPriceUsd',
+    'benchmarkPriceUsd',
+    'shortfallBps',
+    'shortfallUsd',
+    'estimatedSaved4xUsd',
+    'benchmarkSource',
+    'txHash',
+  ];
+  const rows = report.fills.map((f) =>
+    [
+      f.timestampIso,
+      f.poolName,
+      f.poolDex,
+      f.kind,
+      f.volumeUsd.toFixed(2),
+      f.fillPriceUsd.toFixed(6),
+      f.benchmarkPriceUsd.toFixed(6),
+      f.shortfallBps.toFixed(1),
+      f.shortfallUsd.toFixed(2),
+      f.estimatedSaved4xUsd.toFixed(2),
+      f.benchmarkSource,
+      f.txHash,
+    ]
+      .map((c) => escapeCsvCell(c))
+      .join(',')
+  );
+  return [headers.join(','), ...rows].join('\n');
 }

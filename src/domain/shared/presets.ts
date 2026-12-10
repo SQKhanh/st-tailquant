@@ -156,6 +156,11 @@ export const PRESET_WALLETS: readonly PresetWallet[] = [
     description: 'High-entropy long-tail fee receiver (545+ SOL + 330 long-tail tokens)',
   },
   {
+    label: 'Binance Vault (0 Swaps)',
+    address: '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9',
+    description: 'Institutional exchange cold vault (~$2.4M NAV, 0 indexed DEX swaps)',
+  },
+  {
     label: 'Ecosystem Validator',
     address: 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg',
     description: 'Compact Solana ecosystem account (7 SPL tokens)',

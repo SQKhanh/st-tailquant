@@ -1,23 +1,23 @@
-# 04 — Institutional Terminal UX Contract & Dual-Theme Spec (`TailQuant v11.0`)
+# 04 — Institutional Terminal UX Contract & Dual-Theme Spec (`TailQuant v12.0`)
 
 > **Design North Star:** Bloomberg Dark Terminal (Night / Execution Desk, **strict default on first load regardless of OS light mode**) paired with Institutional Research Paper Light Mode — **WCAG 2.1 AA contrast, `<= 115px` Mobile Header with `>= 44px` tap targets everywhere, official SVG Combination Marks (`public/brand/*.svg`), zero silent input clamping, pre-connect `Sign & Send` CTA, and 60s Cross-Desk Handoffs.**
 
 ---
 
-## 1. Information Architecture (`IA v11.0`)
+## 1. Information Architecture (`IA v12.0`)
 
 ```text
-TailQuant Shell (Header: Brand + v11.0 + Compact Status + ThemeToggle + /brief + /methodology)
-├── [Tab 1] DEX Backtester       -> Strategy/Cohort + Carry-Forward Timeline + <footer> Gap Proof + DSR/CF-VaR + Stress LP & Audit Exec Handoffs
-├── [Tab 2] LP Planner           -> Strict >= $100 Deposit Guard + Yang-Zhang/σ*/Delta-Hedged Carry + CPMM/CLMM Shock
-├── [Tab 3] Execution Auditor    -> 5-Asset Depth Matrix + Multi-DEX Dislocation + Lazy RWA Correlation Matrix + Net Arb
-├── [Tab 4] Wallet Risk & Blink  -> Connect Wallet (Wallet Standard/Phantom/Solflare) + Monotonic Stress + Route De-Risk TWAP Handoff + Blink Sign/Send
-├── /brief                       -> Unified /api/brief Memo + Direct Deep-Link Handoffs (`/?tab=...`) + Compact 390px 2-Row Toolbar
+TailQuant Shell (Header: Brand + v12.0 + Compact Status + ThemeToggle + /brief + /methodology · 48/48 6-Viewport Clean)
+├── [Tab 1] DEX Backtester       -> Strategy/Cohort + Permalink Copy + Carry-Forward Timeline + <footer> Gap Proof + DSR/CF-VaR
+├── [Tab 2] LP Planner           -> Strict >= $100 Guard + Permalink Copy + Empirical Path Replay & Range-Width Frontier + CPMM/CLMM Shock
+├── [Tab 3] Execution Auditor    -> 5-Asset Depth Matrix + Permalink Copy + Multi-DEX Dislocation + Lazy RWA Correlation + Net Arb
+├── [Tab 4] Wallet Risk & Blink  -> Connect Wallet + Realized Execution Forensics Sub-Panel + Permalink Copy + Monotonic Stress + Blink Sign/Send
+├── /brief                       -> Unified /api/brief Memo + Direct Deep-Link Handoffs (`/?tab=...`)
 └── /methodology                 -> Equations, Risk Boundaries & Unit Spec Verification
 ```
 
 ### Header, Tap Target (`WCAG 2.5.5`) & Official SVG Brand Spec (`v9.1`)
-- **Mobile Header (`320×568` & `390×844`):** Full untruncated `TailQuant` brand wordmark + compact `v11.0` badge + 1-row 4-tab bar (`1. Backtest`, `2. LP Risk`, `3. Execution`, `4. Wallet` on `< sm`), zero overflow (`scrollWidth <= viewport`), keeping interactive tap targets `>= 44px` across both phone and `768×1024` tablet layouts (`lg:min-h-0`).
+- **Multi-Viewport Layout (`320×568` to `1440×900`):** Full untruncated `TailQuant` brand wordmark + `v12.0` badge + `Copy Permalink` on Desks 1–4; **`48/48`** checks (`6` viewports × `Dark/Light` × `4` tabs) keep every header action `right <= vw`, `scrollWidth === vw`, `overflow-x-clip`, and `>= 44px` touch targets on `320px`/`390px`/`768px`.
 - **Tap Targets (`< sm`):** Every interactive button, `<Link>`, `<select>`, range slider `<input type="range">`, `?` tooltip trigger, and link across Tabs 1–4, `/brief`, and `/methodology` enforces `min-h-[44px]` (`h-11` on sliders, `min-w-[44px]` on icon controls) on mobile (`sm:min-h-0` desktop).
 - **Theme Toggle Consistency:** Single `ThemeToggle` pill displays target theme (`"Light"` in Dark Void mode, `"Dark"` in Light Paper mode) with static `aria-label="Toggle Light Paper theme"` and `aria-pressed={theme === 'light'}` (`false` in Dark Void default, `true` in Light Paper), instant `0ms` paint without transition wash.
 - **Official Brand Attribution (`BrandAttribution.tsx`):** Loads all 4 official SVGs in `public/brand/{coingecko-api,geckoterminal}-{dark,light}.svg` via eager Next `<Image unoptimized>` + CSS theme selectors with clickable links to `https://www.coingecko.com/en/api` & `https://www.geckoterminal.com`.

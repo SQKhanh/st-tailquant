@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link2, Unplug, Wallet } from 'lucide-react';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { PermalinkButton } from '@/components/ui/PermalinkButton';
+import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import type {
   WalletHistoricalPnlSummary,
   WalletRiskReport,
@@ -17,6 +19,7 @@ import {
 } from '@/features/shared/fetchClient';
 import { BlinkQuoteSimulator } from './BlinkQuoteSimulator';
 import { connectBrowserSolanaWallet, type ConnectedBrowserWallet } from './solanaWallet';
+import { WalletExecutionForensicsPanel } from './WalletExecutionForensicsPanel';
 import { WalletHoldingsSection } from './WalletHoldingsSection';
 import { WalletOverviewSection } from './WalletOverviewSection';
 
@@ -29,15 +32,21 @@ interface WalletApiResponse {
 
 export function WalletRiskTab({
   selectedWalletOverride,
+  initialPermalink,
+  isActive = true,
   onRouteDerisk,
 }: {
   selectedWalletOverride?: string | null;
+  initialPermalink?: TailQuantPermalinkState | null;
+  isActive?: boolean;
   onRouteDerisk?: (mint: string, orderUsd: number) => void;
 }) {
   const initialAddr =
     selectedWalletOverride && isValidBase58(selectedWalletOverride)
       ? selectedWalletOverride
-      : PRESET_WALLETS[0].address;
+      : initialPermalink?.tab === 'wallet' && initialPermalink.address
+        ? initialPermalink.address
+        : PRESET_WALLETS[0].address;
   const [address, setAddress] = useState(initialAddr);
   const [inputAddr, setInputAddr] = useState('');
   const [inputWarning, setInputWarning] = useState<string | null>(null);
@@ -183,6 +192,7 @@ export function WalletRiskTab({
                 {connecting ? 'Connecting...' : 'Connect Wallet'}
               </button>
             )}
+            <PermalinkButton state={{ tab: 'wallet', address }} syncUrl={Boolean(isActive)} />
           </form>
         </div>
 
@@ -206,6 +216,7 @@ export function WalletRiskTab({
         </>
       )}
 
+      <WalletExecutionForensicsPanel address={address} />
       <BlinkQuoteSimulator walletAddress={address} connectedWallet={connectedWallet} />
     </div>
   );

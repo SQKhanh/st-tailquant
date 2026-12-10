@@ -20,6 +20,7 @@ import {
 import { PRESET_POOLS } from '@/domain/shared/presets';
 import { classifyPoolSearchQuery, isValidBase58 } from '@/domain/shared/security';
 import type { SolanaPoolSummary } from '@/domain/shared/types';
+import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import {
   readClientTabCache,
   safeFetchJson,
@@ -44,18 +45,32 @@ export interface BacktestApiResponse {
   error?: string;
 }
 
-export function useBacktestState(selectedPoolOverride?: string | null) {
+export function useBacktestState(
+  selectedPoolOverride?: string | null,
+  initialPermalink?: TailQuantPermalinkState | null
+) {
   const validOverride =
-    selectedPoolOverride && isValidBase58(selectedPoolOverride) ? selectedPoolOverride : null;
-  const [mode, setMode] = useState<'single' | 'basket'>(validOverride ? 'single' : 'basket');
+    selectedPoolOverride && isValidBase58(selectedPoolOverride)
+      ? selectedPoolOverride
+      : initialPermalink?.tab === 'backtester' && initialPermalink.pool
+        ? initialPermalink.pool
+        : null;
+  const p = initialPermalink?.tab === 'backtester' ? initialPermalink : null;
+  const [mode, setMode] = useState<'single' | 'basket'>(
+    validOverride ? 'single' : p?.mode ?? 'basket'
+  );
   const [poolAddress, setPoolAddress] = useState(validOverride || PRESET_POOLS[0].address);
-  const [strategy, setStrategy] = useState<BacktestStrategyId>('ema_breakout');
-  const [timeframe, setTimeframe] = useState<'hour' | '4h' | 'day' | 'minute'>('hour');
-  const [capital, setCapital] = useState(10_000);
-  const [feeBps, setFeeBps] = useState(25);
-  const [stopLossPct, setStopLossPct] = useState(8);
-  const [stressMultiplier, setStressMultiplier] = useState(1);
-  const [executionTiming, setExecutionTiming] = useState<'close' | 'next_open'>('close');
+  const [strategy, setStrategy] = useState<BacktestStrategyId>(p?.strategy ?? 'ema_breakout');
+  const [timeframe, setTimeframe] = useState<'hour' | '4h' | 'day' | 'minute'>(
+    p?.timeframe ?? 'hour'
+  );
+  const [capital, setCapital] = useState(p?.cap ?? 10_000);
+  const [feeBps, setFeeBps] = useState(p?.fee ?? 25);
+  const [stopLossPct, setStopLossPct] = useState(p?.sl ?? 8);
+  const [stressMultiplier, setStressMultiplier] = useState(p?.mult ?? 1);
+  const [executionTiming, setExecutionTiming] = useState<'close' | 'next_open'>(
+    p?.timing ?? 'close'
+  );
 
   const [customPools, setCustomPools] = useState<string[]>([]);
   const [customInput, setCustomInput] = useState('');
