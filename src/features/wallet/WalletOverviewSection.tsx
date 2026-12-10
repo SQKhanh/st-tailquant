@@ -174,7 +174,7 @@ export function WalletOverviewSection({
                   <div className="mt-2 flex items-baseline justify-between font-mono-num">
                     <span className="text-sm font-semibold text-rose-400">
                       {vsExitUsd >= 0.005
-                        ? `-${fmtUsd(vsExitUsd)} (-${vsExitPct.toFixed(1)}% vs Exit)`
+                        ? `-${fmtUsd(vsExitUsd)} (${vsExitPct < 0.05 ? '0.0%' : `-${vsExitPct.toFixed(1)}%`} vs Exit)`
                         : '$0.00 (0.0% vs Exit)'}
                     </span>
                     <span className="text-[11px] text-slate-300">Post Exit: {fmtUsd(sc.postShockUsd)}</span>

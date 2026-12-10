@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   RegimeAttributionRow,
   StrategyValidationStatistics,
@@ -63,6 +63,8 @@ export function useBacktestState(selectedPoolOverride?: string | null) {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SolanaPoolSummary[]>([]);
+  const searchCtrlRef = useRef<AbortController | null>(null);
+  const searchSeqRef = useRef(0);
   const [searching, setSearching] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -134,18 +136,26 @@ export function useBacktestState(selectedPoolOverride?: string | null) {
     };
   }, [runFetch]);
 
+  useEffect(() => () => searchCtrlRef.current?.abort(), []);
+
   const handleSearch = async () => {
     const classified = classifyPoolSearchQuery(searchQuery);
+    searchCtrlRef.current?.abort();
+    const seq = ++searchSeqRef.current;
+
     if (classified.kind === 'empty') {
+      setSearching(false);
       setSearchResults([]);
       setCustomNote(null);
       return;
     }
     if (classified.kind === 'malformed_address') {
+      setSearching(false);
       setCustomNote(classified.warning || 'Invalid pool query');
       return;
     }
     if (classified.kind === 'base58_pool') {
+      setSearching(false);
       setMode('single');
       setPoolAddress(classified.cleaned);
       setCustomNote(null);
@@ -153,19 +163,26 @@ export function useBacktestState(selectedPoolOverride?: string | null) {
       return;
     }
 
+    const ctrl = new AbortController();
+    searchCtrlRef.current = ctrl;
     setSearching(true);
     setCustomNote(null);
     try {
       const json = await safeFetchJson<{ pools?: SolanaPoolSummary[]; warning?: string }>(
-        `/api/pools?q=${encodeURIComponent(classified.cleaned)}`
+        `/api/pools?q=${encodeURIComponent(classified.cleaned)}`,
+        { signal: ctrl.signal }
       );
+      if (ctrl.signal.aborted || seq !== searchSeqRef.current) return;
       if (json.warning) setCustomNote(json.warning);
       setSearchResults(json.pools || []);
     } catch (err) {
+      if (ctrl.signal.aborted || seq !== searchSeqRef.current) return;
       setSearchResults([]);
       setCustomNote(err instanceof Error ? err.message : 'Pool search request failed.');
     } finally {
-      setSearching(false);
+      if (!ctrl.signal.aborted && seq === searchSeqRef.current) {
+        setSearching(false);
+      }
     }
   };
 

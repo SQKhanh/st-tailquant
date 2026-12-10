@@ -1,5 +1,6 @@
 import { withTtlCache } from '@/adapters/cache';
 import { pingSolanaRpc } from '@/adapters/solana-rpc';
+import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
 import { PRESET_WALLETS, SOL_MINT } from '@/domain/shared/presets';
 import { clampInt, isValidBase58, sanitizeErrorMessage } from '@/domain/shared/security';
 import { runBacktestService, type BasketBacktestResponse } from './backtest.service';
@@ -63,7 +64,15 @@ export async function buildExecutiveBriefData(
     await Promise.allSettled([
       pingSolanaRpc(),
       runBacktestService({ mode: 'basket', capital: params.capitalUsd }, telemetry),
-      runLpService({ mint: SOL_MINT, capital: params.capitalUsd }, telemetry),
+      runLpService(
+        {
+          mint: SOL_MINT,
+          capital: params.capitalUsd,
+          lower: DEFAULT_LP_RANGE.lowerRatio,
+          upper: DEFAULT_LP_RANGE.upperRatio,
+        },
+        telemetry
+      ),
       runExecutionService(
         { mint: SOL_MINT, orderUsd: params.orderUsd, includeDerivatives: true, includeRwa: true },
         telemetry

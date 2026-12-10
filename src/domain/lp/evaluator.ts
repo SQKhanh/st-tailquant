@@ -127,13 +127,16 @@ export function evaluateLpPools(
     // against typical pool baseline + own capital dilution L_you/(L_active + L_you) so yields stay real.
     const activePoolBaseline = isConcentrated ? (p.feeTierBps <= 5 ? 10 : 6) : 1;
     const capitalDilution = safeReserve / (safeReserve + Math.max(0, capitalUsd));
+    const isOutOfRangeAtSpot = isConcentrated && (lowerRatio >= 1 || upperRatio <= 1);
     const appliedConvMult = isConcentrated ? effMult : 1;
     const activeFeeShareMult =
       (isConcentrated ? Math.min(8, Math.max(0.2, effMult / activePoolBaseline)) : 1) *
       capitalDilution;
     const appliedTimeProb = isConcentrated ? ilStats.timeInRangeProbPct / 100 : 1;
     const fullRangeFeeAprPct = poolBaseFeeAprPct * (isConcentrated ? 1 / activePoolBaseline : 1) * capitalDilution;
-    const effectiveRangeFeeAprPct = poolBaseFeeAprPct * activeFeeShareMult * appliedTimeProb;
+    const effectiveRangeFeeAprPct = isOutOfRangeAtSpot
+      ? 0
+      : poolBaseFeeAprPct * activeFeeShareMult * appliedTimeProb;
 
     const expectedFeeReturnHorizonPct = effectiveRangeFeeAprPct * (horizonDays / 365);
     const activeIlPct = isConcentrated ? ilStats.expectedClmmIlPct : ilStats.expectedCpmmIlPct;

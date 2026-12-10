@@ -141,7 +141,7 @@ export function evaluateEntryExit(
   indicators: StrategyIndicatorSeries
 ): { enter: boolean; exit: boolean } {
   if (strategy === 'buy_and_hold') {
-    return { enter: i >= 5, exit: false };
+    return { enter: i === 0, exit: false };
   }
   if (i < 5) return { enter: false, exit: false };
   const c = bars[i].close;

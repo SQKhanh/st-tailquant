@@ -99,3 +99,46 @@ export function computeDeltaHedgedLpCarry(params: {
     hedgeNote,
   };
 }
+
+export function computeHedgedCarrySummary(params: {
+  effectiveRangeFeeAprPct: number;
+  clmmEfficiencyMultiplier: number;
+  timeInRangeProbPct: number;
+  expectedLvrCostPct: number;
+  rebalanceDragPct: number;
+  realizedVolPct: number;
+  horizonDays: number;
+  perpAnnualFundingPct: number;
+  perpVenue: string;
+  hasDirectPerp: boolean;
+  targetSymbol: string;
+  lowerRatio?: number;
+  upperRatio?: number;
+}): BreakEvenVolatilityReport & DeltaHedgedCarryReport {
+  const isOutOfRangeAtSpot =
+    params.lowerRatio !== undefined &&
+    params.upperRatio !== undefined &&
+    (params.lowerRatio >= 1 || params.upperRatio <= 1);
+  const feeAprPct = isOutOfRangeAtSpot ? 0 : params.effectiveRangeFeeAprPct;
+
+  const breakEven = computeBreakEvenVolatilityPct({
+    effectiveRangeFeeAprPct: feeAprPct,
+    clmmEfficiencyMultiplier: params.clmmEfficiencyMultiplier,
+    timeInRangeProbPct: params.timeInRangeProbPct,
+    realizedVolPct: params.realizedVolPct,
+  });
+
+  const carry = computeDeltaHedgedLpCarry({
+    effectiveRangeFeeAprPct: feeAprPct,
+    expectedLvrCostHorizonPct: params.expectedLvrCostPct,
+    rebalanceDragHorizonPct: params.rebalanceDragPct,
+    horizonDays: params.horizonDays,
+    perpAnnualFundingPct: params.perpAnnualFundingPct,
+    perpVenue: params.perpVenue,
+    hasDirectPerp: params.hasDirectPerp,
+    targetSymbol: params.targetSymbol,
+    shortHedgeRatio: 0.5,
+  });
+
+  return { ...breakEven, ...carry };
+}

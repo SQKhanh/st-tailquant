@@ -44,6 +44,30 @@ describe('CacheStore Bounded LRU & Distributed RateLimiter Contract', () => {
     const second = await rl.check('hot-caller', 2, 60_000);
     expect(second.allowed).toBe(true);
     expect(second.remaining).toBe(0);
+    expect(second.resetEpochSeconds).toBeGreaterThanOrEqual(Math.floor(Date.now() / 1000));
     expect(rl.bucketCount()).toBeLessThanOrEqual(20);
+  });
+
+  it('isolates rate-limit buckets by route namespace and never evicts active 429-blocked IPs under flood', async () => {
+    const rl = new MemoryRateLimiter(20);
+    // Block attacker 10.77.0.1 on execution-matrix namespace (limit 2)
+    expect((await rl.check('execution-matrix:10.77.0.1', 2, 60_000)).allowed).toBe(true);
+    expect((await rl.check('execution-matrix:10.77.0.1', 2, 60_000)).allowed).toBe(true);
+    const blocked = await rl.check('execution-matrix:10.77.0.1', 2, 60_000);
+    expect(blocked.allowed).toBe(false);
+
+    // Flood 2,050 dummy IPs into /api/health namespace + 30 unblocked dummy IPs into execution-matrix
+    for (let i = 0; i < 2050; i++) {
+      await rl.check(`health:198.51.${i >> 8}.${i & 255}`, 120, 60_000);
+    }
+    for (let j = 0; j < 30; j++) {
+      await rl.check(`execution-matrix:192.0.2.${j}`, 5, 60_000);
+    }
+
+    const stillBlocked = await rl.check('execution-matrix:10.77.0.1', 2, 60_000);
+    expect(stillBlocked.allowed).toBe(false);
+    expect(stillBlocked.remaining).toBe(0);
+    expect(rl.bucketCount('health')).toBeLessThanOrEqual(20);
+    expect(rl.bucketCount('execution-matrix')).toBeLessThanOrEqual(20);
   });
 });

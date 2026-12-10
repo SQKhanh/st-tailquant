@@ -45,10 +45,29 @@ describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Cachi
     vi.clearAllMocks();
   });
 
-  it('returns /api/health with X-RateLimit headers and public edge Cache-Control', async () => {
-    mocks.getSystemHealthReport.mockResolvedValue({
+  it('returns /api/health with X-RateLimit-Reset headers and zero 503 negative CDN cache', async () => {
+    mocks.getSystemHealthReport.mockResolvedValueOnce({
+      ok: false,
+      version: '10.1.0',
+      commitSha: 'local',
+      upstashConfigured: false,
+      cacheBackend: 'memory-lru',
+      timestamp: new Date().toISOString(),
+      latencyMs: 12,
+      services: {
+        coingecko: { ok: false, tier: 'pro', status: 503 },
+        solanaRpc: { ok: true, slot: 12345 },
+        jupiter: { ok: true, solOutUsdc: 62 },
+      },
+    });
+    const res503 = await getHealth(new Request('http://localhost:3002/api/health'));
+    expect(res503.status).toBe(503);
+    expect(res503.headers.get('Cache-Control')).toBe('no-store');
+    expect(res503.headers.get('X-RateLimit-Reset')).toBeTruthy();
+
+    mocks.getSystemHealthReport.mockResolvedValueOnce({
       ok: true,
-      version: '10.0.0',
+      version: '10.1.0',
       commitSha: 'local',
       upstashConfigured: false,
       cacheBackend: 'memory-lru',
@@ -66,9 +85,10 @@ describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Cachi
     expect(res.status).toBe(200);
     expect(res.headers.get('X-RateLimit-Limit')).toBe('120');
     expect(res.headers.get('X-RateLimit-Remaining')).toBeTruthy();
+    expect(res.headers.get('X-RateLimit-Reset')).toBeTruthy();
     expect(res.headers.get('Cache-Control')).toContain('s-maxage=25');
     const json = (await res.json()) as { version: string; cacheBackend: string };
-    expect(json.version).toBe('10.0.0');
+    expect(json.version).toBe('10.1.0');
     expect(json.cacheBackend).toBe('memory-lru');
   });
 

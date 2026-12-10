@@ -3,7 +3,7 @@
 import React from 'react';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 import type { BacktestResult, StrategyBenchmarkRow } from '@/domain/backtest/types';
-import { fmtNum, fmtPct, fmtPrice, fmtUsd, shortAddr } from '@/domain/shared/format';
+import { fmtNegPct, fmtNegUsd, fmtNum, fmtPct, fmtPrice, fmtUsd, shortAddr } from '@/domain/shared/format';
 import type { SolanaPoolSummary } from '@/domain/shared/types';
 
 export function TradeAuditTable({
@@ -52,12 +52,12 @@ export function TradeAuditTable({
                     <td className="py-2 pr-3 font-sans font-medium text-slate-200">{b.label}</td>
                     <td className="py-2 pr-3 text-right text-slate-300">{fmtPct(b.grossReturnPct)}</td>
                     <td className="py-2 pr-3 text-right text-amber-400">
-                      {Math.abs(b.costDragPct) < 0.005 ? '0.00%' : `-${Math.abs(b.costDragPct).toFixed(2)}%`}
+                      {fmtNegPct(Math.abs(b.costDragPct), 2)}
                     </td>
                     <td className={`py-2 pr-3 text-right font-semibold ${b.netReturnPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {fmtPct(b.netReturnPct)}
                     </td>
-                    <td className="py-2 pr-3 text-right text-rose-400">-{b.maxDrawdownPct.toFixed(2)}%</td>
+                    <td className="py-2 pr-3 text-right text-rose-400">{fmtNegPct(b.maxDrawdownPct, 2)}</td>
                     <td className="py-2 pr-3 text-right text-slate-200">{fmtNum(b.sharpeRatio)}</td>
                     <td className="py-2 pr-3 text-right text-slate-300">{fmtNum(b.sortinoRatio)}</td>
                     <td className="py-2 text-right text-slate-400">{b.tradeCount}</td>
@@ -112,7 +112,7 @@ export function TradeAuditTable({
                     <td className="py-1.5 pr-3 text-right text-slate-300">{fmtPrice(t.entryPrice)}</td>
                     <td className="py-1.5 pr-3 text-right text-slate-300">{fmtPrice(t.exitPrice)}</td>
                     <td className="py-1.5 pr-3 text-right text-slate-300">{fmtUsd(t.sizeUsd)}</td>
-                    <td className="py-1.5 pr-3 text-right text-amber-400">-{fmtUsd(t.feeUsd + t.slippageUsd)}</td>
+                    <td className="py-1.5 pr-3 text-right text-amber-400">{fmtNegUsd(t.feeUsd + t.slippageUsd)}</td>
                     <td className={`py-1.5 pr-3 text-right font-semibold ${t.netPnlUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                       <span className="inline-flex items-center gap-1">
                         {t.netPnlUsd >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}

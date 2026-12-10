@@ -15,7 +15,7 @@ export async function GET(req: Request) {
       return {
         body,
         status: body.ok ? 200 : 503,
-        headers: buildPublicCacheHeaders(25, 60),
+        headers: body.ok ? buildPublicCacheHeaders(25, 60) : { 'Cache-Control': 'no-store' },
       };
     },
     rateHeaders

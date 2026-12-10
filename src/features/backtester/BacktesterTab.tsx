@@ -8,7 +8,7 @@ import {
 import { PriceSignalsChart } from '@/components/charts/PriceSignalsChart';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { MetricCard } from '@/components/ui/MetricCard';
-import { fmtNum, fmtPct, fmtUsd } from '@/domain/shared/format';
+import { fmtNegPct, fmtNegUsd, fmtNum, fmtPct, fmtUsd } from '@/domain/shared/format';
 import { CohortBreakdownTable } from './CohortBreakdownTable';
 import { CohortControls } from './CohortControls';
 import { StatsAndRegimePanel } from './StatsAndRegimePanel';
@@ -105,7 +105,7 @@ export function BacktesterTab({
               />
               <MetricCard
                 label="Fee + Slippage Drag"
-                value={`-${fmtUsd(single.totalCostDragUsd)}`}
+                value={fmtNegUsd(single.totalCostDragUsd)}
                 sub={`Fee ${fmtUsd(single.feeDragUsd)} · Slip ${fmtUsd(single.slippageDragUsd)} (${s.stressMultiplier}x)`}
                 tone="amber"
                 tooltip={{
@@ -125,8 +125,8 @@ export function BacktesterTab({
               />
               <MetricCard
                 label="Max DD / 95% VaR"
-                value={`-${single.maxDrawdownPct.toFixed(2)}%`}
-                sub={`VaR -${single.var95Pct.toFixed(2)}% · CVaR -${single.cvar99Pct.toFixed(2)}%`}
+                value={fmtNegPct(single.maxDrawdownPct, 2)}
+                sub={`VaR ${fmtNegPct(single.var95Pct, 2)} · CVaR ${fmtNegPct(single.cvar99Pct, 2)}`}
                 tone={single.maxDrawdownPct > 15 ? 'rose' : 'slate'}
                 tooltip={{
                   summary: 'Peak-to-trough drawdown, 95% VaR, and 99% Expected Shortfall.',
@@ -213,7 +213,7 @@ export function BacktesterTab({
             />
             <MetricCard
               label="Total Basket Cost Drag"
-              value={`-${fmtUsd(basket.totalCostDragUsd)}`}
+              value={fmtNegUsd(basket.totalCostDragUsd)}
               sub={`Fee ${fmtUsd(basket.totalFeeDragUsd)} · Slip ${fmtUsd(basket.totalSlippageDragUsd)}`}
               tone="amber"
             />

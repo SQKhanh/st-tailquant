@@ -7,11 +7,11 @@ import {
 } from '@/adapters/coingecko';
 import { analyzeDerivativesDivergence } from '@/domain/execution/flow-derivatives';
 import {
-  computeBreakEvenVolatilityPct,
-  computeDeltaHedgedLpCarry,
+  computeHedgedCarrySummary,
   type BreakEvenVolatilityReport,
   type DeltaHedgedCarryReport,
 } from '@/domain/lp/carry-hedging';
+import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
 import { evaluateLpPools } from '@/domain/lp/evaluator';
 import { buildIlCurve } from '@/domain/lp/math';
 import type { IlCurvePoint, LpPoolEvaluation } from '@/domain/lp/types';
@@ -90,8 +90,8 @@ function validateLpBounds(input: LpQueryInput) {
   }
   const hasLower = input.lower !== undefined && input.lower !== null && input.lower !== '';
   const hasUpper = input.upper !== undefined && input.upper !== null && input.upper !== '';
-  const lowerVal = hasLower ? Number(input.lower) : 0.8;
-  const upperVal = hasUpper ? Number(input.upper) : 1.25;
+  const lowerVal = hasLower ? Number(input.lower) : DEFAULT_LP_RANGE.lowerRatio;
+  const upperVal = hasUpper ? Number(input.upper) : DEFAULT_LP_RANGE.upperRatio;
   if ((hasLower && (!Number.isFinite(lowerVal) || lowerVal <= 0)) || (hasUpper && (!Number.isFinite(upperVal) || upperVal <= 0))) {
     throw new ServiceHttpError(400, 'LP range bounds (lower/upper ratios) must be positive numbers.');
   }
@@ -100,19 +100,15 @@ function validateLpBounds(input: LpQueryInput) {
   }
 }
 
-async function computeHedgedCarrySummary(
+async function buildServerHedgedCarrySummary(
   leadEval: LpPoolEvaluation | undefined,
   leadPool: SolanaPoolSummary | undefined,
   realizedVolPct: number,
-  horizonDays: number
+  horizonDays: number,
+  lowerRatio: number,
+  upperRatio: number
 ): Promise<(BreakEvenVolatilityReport & DeltaHedgedCarryReport) | null> {
   if (!leadEval || !leadPool) return null;
-  const breakEven = computeBreakEvenVolatilityPct({
-    effectiveRangeFeeAprPct: leadEval.effectiveRangeFeeAprPct,
-    clmmEfficiencyMultiplier: leadEval.clmmEfficiencyMultiplier,
-    timeInRangeProbPct: leadEval.timeInRangeProbPct,
-    realizedVolPct,
-  });
 
   const derivsRes = await getDerivativesTickers().catch(() => null);
   let perpAnnualFundingPct = 0;
@@ -132,18 +128,21 @@ async function computeHedgedCarrySummary(
     }
   }
 
-  const carry = computeDeltaHedgedLpCarry({
+  return computeHedgedCarrySummary({
     effectiveRangeFeeAprPct: leadEval.effectiveRangeFeeAprPct,
-    expectedLvrCostHorizonPct: leadEval.expectedLvrCostPct,
-    rebalanceDragHorizonPct: leadEval.rebalanceDragPct,
+    clmmEfficiencyMultiplier: leadEval.clmmEfficiencyMultiplier,
+    timeInRangeProbPct: leadEval.timeInRangeProbPct,
+    expectedLvrCostPct: leadEval.expectedLvrCostPct,
+    rebalanceDragPct: leadEval.rebalanceDragPct,
+    realizedVolPct,
     horizonDays,
     perpAnnualFundingPct,
     perpVenue,
     hasDirectPerp,
     targetSymbol: leadPool.baseSymbol,
-    shortHedgeRatio: 0.5,
+    lowerRatio,
+    upperRatio,
   });
-  return { ...breakEven, ...carry };
 }
 
 async function finalizeLpPayload(params: {
@@ -172,11 +171,13 @@ async function finalizeLpPayload(params: {
     params.upperRatio
   );
   const topEval = evaluations.find((e) => e.poolAddress === params.leadPool.address) ?? evaluations[0];
-  const hedgedCarry = await computeHedgedCarrySummary(
+  const hedgedCarry = await buildServerHedgedCarrySummary(
     topEval,
     params.leadPool,
     volEstimators.annualizedVol * 100,
-    params.horizonDays
+    params.horizonDays,
+    params.lowerRatio,
+    params.upperRatio
   );
 
   return {
@@ -219,8 +220,8 @@ export async function runLpService(
 
   const capitalUsd = clampInt(input.capital, 100, 10_000_000, 10_000);
   const horizonDays = clampInt(input.horizon, 1, 365, 30);
-  const lowerRatio = clampNumber(input.lower, 0.05, 5, 0.8);
-  const upperRatio = clampNumber(input.upper, lowerRatio + 0.005, 10, 1.25);
+  const lowerRatio = clampNumber(input.lower, 0.05, 5, DEFAULT_LP_RANGE.lowerRatio);
+  const upperRatio = clampNumber(input.upper, lowerRatio + 0.005, 10, DEFAULT_LP_RANGE.upperRatio);
   telemetry?.addUpstream('coingecko');
 
   if (rawPool) {

@@ -6,12 +6,15 @@ import type { BacktestParams } from './backtest/types';
 import { runParameterSensitivityGrid } from './backtest/validation';
 import { scanCrossDexDislocations } from './execution/cross-dex';
 import { recommendTwapSplits } from './execution/pacing';
-import { computeDeltaHedgedLpCarry } from './lp/carry-hedging';
+import { computeHedgedCarrySummary } from './lp/carry-hedging';
+import { DEFAULT_LP_RANGE } from './lp/constants';
 import { evaluateLpPools } from './lp/evaluator';
 import { buildIlCurve, evaluateClmmRatio } from './lp/math';
 import { buildWalletRiskReport, classifyHoldingBucket } from './portfolio/risk-engine';
 import { computeWalletStressScenarios } from './portfolio/stress';
 import { detectUnicodeConfusable, isPhantomAirdropMark } from './shared/anomaly';
+import { ANTI_FOUC_SCRIPT, buildStrictCspHeader } from './shared/csp';
+import { fmtNegPct, fmtNegUsd } from './shared/format';
 import { SOL_MINT, USDC_MINT } from './shared/presets';
 import { getUsEquitySessionStatus } from './shared/rwa-session';
 import {
@@ -278,12 +281,16 @@ describe('TailQuant v10.0 Quantitative, Stress & Security Invariants', () => {
     expect(ilCurve.some((p) => Math.abs(p.priceRatio - 0.2) < 1e-6)).toBe(true);
     expect(ilCurve.some((p) => Math.abs(p.priceRatio - 3.0) < 1e-6)).toBe(true);
 
-    const unhedged = computeDeltaHedgedLpCarry({
+    const unhedged = computeHedgedCarrySummary({
       effectiveRangeFeeAprPct: 25,
-      expectedLvrCostHorizonPct: 2,
-      rebalanceDragHorizonPct: 1,
+      clmmEfficiencyMultiplier: 5,
+      timeInRangeProbPct: 65,
+      expectedLvrCostPct: 2,
+      rebalanceDragPct: 1,
+      realizedVolPct: 80,
       horizonDays: 30,
       perpAnnualFundingPct: 12,
+      perpVenue: 'Solana',
       hasDirectPerp: false,
       targetSymbol: 'WIF',
     });
@@ -313,5 +320,128 @@ describe('TailQuant v10.0 Quantitative, Stress & Security Invariants', () => {
     );
     expect(twap.optimalSlices).toBe(1);
     expect(twap.recommendedSliceSlippageBps).toBe(5);
+  });
+
+  it('v10.1: enforces 100%-allocated unstopped Buy & Hold benchmark (tradeCount === 1) through -35% dips', () => {
+    const start = 1_785_000_000;
+    const closes = [100, 92, 64, 72, 95, 130, 160]; // -36% intra-window drawdown then +60% rally
+    const dipBars: OhlcvBar[] = closes.map((c, idx) => ({
+      timestamp: start + idx * 86_400,
+      open: c,
+      high: c * 1.02,
+      low: c * 0.97,
+      close: c,
+      volume: 1_000_000,
+    }));
+
+    const bh = runBacktest('sol-pool', 'SOL/USDC', dipBars, {
+      strategy: 'buy_and_hold',
+      capitalUsd: 10_000,
+      positionPct: 50, // ignored for buy_and_hold -> forced 100%
+      feeBps: 25,
+      stopLossPct: 8, // ignored for buy_and_hold -> no stop-out on -36% dip
+      poolReserveUsd: 5_000_000,
+    });
+    expect(bh.tradeCount).toBe(1);
+    expect(bh.trades[0].sizeUsd).toBe(10_000);
+    expect(bh.trades[0].exitReason).toBe('end_of_window');
+    expect(bh.grossReturnPct).toBeCloseTo(bh.underlyingReturnPct, 6);
+  });
+
+  it('v10.1: updates Break-Even σ* & Delta-Hedged Carry live across range/capital, sets 0% Out-of-Range, locks Strict CSP & zero negative-zero', () => {
+    expect(DEFAULT_LP_RANGE.lowerRatio).toBe(0.8);
+    expect(DEFAULT_LP_RANGE.upperRatio).toBe(1.25);
+
+    const clmmPool: SolanaPoolSummary = {
+      address: 'Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE',
+      name: 'SOL/USDC',
+      dex: 'orca_clmm',
+      baseMint: SOL_MINT,
+      quoteMint: USDC_MINT,
+      baseSymbol: 'SOL',
+      quoteSymbol: 'USDC',
+      basePriceUsd: 60,
+      quotePriceUsd: 1,
+      reserveUsd: 14_000_000,
+      volume24hUsd: 25_000_000,
+      volume1hUsd: 1_000_000,
+      priceChange24hPct: 0,
+      priceChange1hPct: 0,
+      buys24h: 100,
+      sells24h: 100,
+      poolCreatedAt: null,
+      feeTierBps: 4,
+      isAnomalyFlagged: false,
+    };
+
+    const tight10k = evaluateLpPools([clmmPool], 0.85, 10_000, 30, 0.99, 1.01)[0];
+    const wide10k = evaluateLpPools([clmmPool], 0.85, 10_000, 30, 0.4, 2.0)[0];
+    const wide10m = evaluateLpPools([clmmPool], 0.85, 10_000_000, 30, 0.4, 2.0)[0];
+    const oor = evaluateLpPools([clmmPool], 0.85, 10_000, 30, 1.1, 1.4)[0];
+
+    const cTight = computeHedgedCarrySummary({
+      ...tight10k,
+      realizedVolPct: 85,
+      horizonDays: 30,
+      perpAnnualFundingPct: 10,
+      perpVenue: 'Drift',
+      hasDirectPerp: true,
+      targetSymbol: 'SOL',
+      lowerRatio: 0.99,
+      upperRatio: 1.01,
+    });
+    const cWide10k = computeHedgedCarrySummary({
+      ...wide10k,
+      realizedVolPct: 85,
+      horizonDays: 30,
+      perpAnnualFundingPct: 10,
+      perpVenue: 'Drift',
+      hasDirectPerp: true,
+      targetSymbol: 'SOL',
+      lowerRatio: 0.4,
+      upperRatio: 2.0,
+    });
+    const cWide10m = computeHedgedCarrySummary({
+      ...wide10m,
+      realizedVolPct: 85,
+      horizonDays: 30,
+      perpAnnualFundingPct: 10,
+      perpVenue: 'Drift',
+      hasDirectPerp: true,
+      targetSymbol: 'SOL',
+      lowerRatio: 0.4,
+      upperRatio: 2.0,
+    });
+    const cOor = computeHedgedCarrySummary({
+      ...oor,
+      realizedVolPct: 85,
+      horizonDays: 30,
+      perpAnnualFundingPct: 10,
+      perpVenue: 'Drift',
+      hasDirectPerp: true,
+      targetSymbol: 'SOL',
+      lowerRatio: 1.1,
+      upperRatio: 1.4,
+    });
+
+    expect(cTight.breakEvenVolPct).not.toBeCloseTo(cWide10k.breakEvenVolPct, 2);
+    expect(cWide10m.deltaHedgedCarryAprPct).toBeLessThan(cWide10k.deltaHedgedCarryAprPct);
+    expect(cOor.effectiveRangeFeeAprPct).toBe(0);
+    expect(cOor.breakEvenVolPct).toBe(0);
+
+    // Strict Nonce + SHA-256 CSP contains NO 'unsafe-inline' inside script-src
+    const csp = buildStrictCspHeader('abcNonce123==', 'deadbeefHash==');
+    const scriptDirective = csp.split(';').find((d) => d.trim().startsWith('script-src')) || '';
+    expect(scriptDirective).toContain("'nonce-abcNonce123=='");
+    expect(scriptDirective).toContain("'sha256-deadbeefHash=='");
+    expect(scriptDirective).toContain("'strict-dynamic'");
+    expect(scriptDirective).not.toContain("'unsafe-inline'");
+    expect(ANTI_FOUC_SCRIPT).toContain('tq-theme');
+
+    // Negative zero sanitization
+    expect(fmtNegUsd(-0.002)).toBe('$0.00');
+    expect(fmtNegUsd(0)).toBe('$0.00');
+    expect(fmtNegPct(-0.002, 2)).toBe('0.00%');
+    expect(fmtNegPct(-0.04, 1)).toBe('0.0%');
   });
 });

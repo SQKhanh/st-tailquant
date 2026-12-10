@@ -1,13 +1,18 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImpermanentLossChart } from '@/components/charts/ImpermanentLossChart';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { MetricCard } from '@/components/ui/MetricCard';
-import type { BreakEvenVolatilityReport, DeltaHedgedCarryReport } from '@/domain/lp/carry-hedging';
+import {
+  computeHedgedCarrySummary,
+  type BreakEvenVolatilityReport,
+  type DeltaHedgedCarryReport,
+} from '@/domain/lp/carry-hedging';
+import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
 import { evaluateLpPools } from '@/domain/lp/evaluator';
 import { buildIlCurve } from '@/domain/lp/math';
-import { fmtPct } from '@/domain/shared/format';
+import { fmtNegPct, fmtPct } from '@/domain/shared/format';
 import { PRESET_TOKENS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import type { SolanaPoolSummary, WhaleHolderSummary } from '@/domain/shared/types';
@@ -49,9 +54,17 @@ export function LpPlannerTab({
   const [mint, setMint] = useState(initialMint);
   const [capitalUsd, setCapitalUsd] = useState(10_000);
   const [horizonDays, setHorizonDays] = useState(30);
-  const [lowerPct, setLowerPct] = useState(-15);
-  const [upperPct, setUpperPct] = useState(20);
+  const [lowerPct, setLowerPct] = useState<number>(DEFAULT_LP_RANGE.lowerPct);
+  const [upperPct, setUpperPct] = useState<number>(DEFAULT_LP_RANGE.upperPct);
   const [shockPct, setShockPct] = useState(-20);
+
+  const lowerRatio = Math.max(0.05, 1 + lowerPct / 100);
+  const upperRatio = Math.max(lowerRatio + 0.01, 1 + upperPct / 100);
+  const paramsRef = useRef({ capitalUsd, horizonDays, lowerRatio, upperRatio });
+
+  useEffect(() => {
+    paramsRef.current = { capitalUsd, horizonDays, lowerRatio, upperRatio };
+  }, [capitalUsd, horizonDays, lowerRatio, upperRatio]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +75,15 @@ export function LpPlannerTab({
       setLoading(true);
       setError(null);
       try {
-        const url = `/api/lp?mint=${encodeURIComponent(mint)}`;
+        const cur = paramsRef.current;
+        const params = new URLSearchParams({
+          mint,
+          capital: String(cur.capitalUsd),
+          horizon: String(cur.horizonDays),
+          lower: cur.lowerRatio.toFixed(4),
+          upper: cur.upperRatio.toFixed(4),
+        });
+        const url = `/api/lp?${params.toString()}`;
         const cached = readClientTabCache<LpApiResponse>(url, 30_000);
         if (cached) {
           setData(cached);
@@ -95,9 +116,6 @@ export function LpPlannerTab({
     };
   }, [fetchLp]);
 
-  const lowerRatio = Math.max(0.05, 1 + lowerPct / 100);
-  const upperRatio = Math.max(lowerRatio + 0.01, 1 + upperPct / 100);
-
   const evaluations = useMemo(() => {
     if (!data?.pools?.length) return [];
     const annVol = data.volatility.annualizedVol ?? Math.max(0.05, data.volatility.annualizedVolPct / 100);
@@ -106,6 +124,28 @@ export function LpPlannerTab({
 
   const ilCurve = useMemo(() => buildIlCurve(lowerRatio, upperRatio), [lowerRatio, upperRatio]);
   const topCleanEval = evaluations.find((e) => !e.isAnomalyFlagged) ?? evaluations[0];
+
+  const liveHedgedCarry = useMemo(() => {
+    if (!data || !topCleanEval) return data?.hedgedCarry ?? null;
+    const baseCarry = data.hedgedCarry;
+    const targetSymbol =
+      data.referencePool?.baseSymbol || PRESET_TOKENS.find((t) => t.mint === mint)?.symbol || 'SOL';
+    return computeHedgedCarrySummary({
+      effectiveRangeFeeAprPct: topCleanEval.effectiveRangeFeeAprPct,
+      clmmEfficiencyMultiplier: topCleanEval.clmmEfficiencyMultiplier,
+      timeInRangeProbPct: topCleanEval.timeInRangeProbPct,
+      expectedLvrCostPct: topCleanEval.expectedLvrCostPct,
+      rebalanceDragPct: topCleanEval.rebalanceDragPct,
+      realizedVolPct: data.volatility.annualizedVolPct,
+      horizonDays,
+      perpAnnualFundingPct: baseCarry?.perpAnnualFundingPct ?? 0,
+      perpVenue: baseCarry?.perpVenue ?? `No Direct ${targetSymbol} Perp`,
+      hasDirectPerp: baseCarry?.hasDirectPerp ?? false,
+      targetSymbol,
+      lowerRatio,
+      upperRatio,
+    });
+  }, [data, topCleanEval, horizonDays, lowerRatio, upperRatio, mint]);
 
   return (
     <div className="space-y-4">
@@ -162,7 +202,7 @@ export function LpPlannerTab({
               value={topCleanEval ? fmtPct(topCleanEval.netClmmEdgeAfterLvrPct) : '—'}
               sub={
                 topCleanEval
-                  ? `LVR -${topCleanEval.expectedLvrCostPct.toFixed(2)}% · Rebal -${topCleanEval.rebalanceDragPct.toFixed(2)}%`
+                  ? `LVR ${fmtNegPct(topCleanEval.expectedLvrCostPct)} · Rebal ${fmtNegPct(topCleanEval.rebalanceDragPct)}`
                   : '$0'
               }
               tone={(topCleanEval?.netClmmEdgeAfterLvrPct ?? 0) >= 0 ? 'emerald' : 'rose'}
@@ -196,7 +236,7 @@ export function LpPlannerTab({
           )}
 
           <ImpermanentLossChart curve={ilCurve} lowerRatio={lowerRatio} upperRatio={upperRatio} />
-          <VolatilityAndCarryPanel volEstimators={data.volEstimators} hedgedCarry={data.hedgedCarry} />
+          <VolatilityAndCarryPanel volEstimators={data.volEstimators} hedgedCarry={liveHedgedCarry} />
           <LpPoolsTable evaluations={evaluations} horizonDays={horizonDays} mint={mint} />
           <LpWhaleHoldersSection
             whaleHolders={data.whaleHolders}

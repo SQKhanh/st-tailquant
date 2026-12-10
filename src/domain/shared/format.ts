@@ -34,12 +34,25 @@ export function formatSignedUsd(n: number, compact = false): string {
   return `+${fmtUsd(n, compact)}`;
 }
 
+export function fmtNegUsd(n: number, compact = false): string {
+  if (!Number.isFinite(n) || Math.abs(n) < 0.005) return '$0.00';
+  return `-${fmtUsd(Math.abs(n), compact)}`;
+}
+
 export function fmtPct(n: number, showSign = true): string {
   if (!Number.isFinite(n)) return '0.00%';
   const clean = Math.abs(n) < 0.005 ? 0 : n;
   if (clean === 0) return '0.00%';
   const sign = showSign && clean > 0 ? '+' : '';
   return `${sign}${clean.toFixed(2)}%`;
+}
+
+export function fmtNegPct(n: number, decimals = 2): string {
+  const threshold = 0.5 * 10 ** -decimals;
+  if (!Number.isFinite(n) || Math.abs(n) < threshold) {
+    return `${(0).toFixed(decimals)}%`;
+  }
+  return `-${Math.abs(n).toFixed(decimals)}%`;
 }
 
 export function fmtPrice(n: number): string {

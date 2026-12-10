@@ -1,13 +1,13 @@
-# 04 — Institutional Terminal UX Contract & Dual-Theme Spec (`TailQuant v10.0`)
+# 04 — Institutional Terminal UX Contract & Dual-Theme Spec (`TailQuant v10.1`)
 
 > **Design North Star:** Bloomberg Dark Terminal (Night / Execution Desk, **strict default on first load regardless of OS light mode**) paired with Institutional Research Paper Light Mode — **WCAG 2.1 AA contrast, `<= 115px` Mobile Header with `>= 44px` tap targets everywhere, official SVG Combination Marks (`public/brand/*.svg`), zero silent input clamping, pre-connect `Sign & Send` CTA, and 60s Cross-Desk Handoffs.**
 
 ---
 
-## 1. Information Architecture (`IA v10.0`)
+## 1. Information Architecture (`IA v10.1`)
 
 ```text
-TailQuant Shell (Header: Brand + v10.0 + Compact Status + ThemeToggle + /brief + /methodology)
+TailQuant Shell (Header: Brand + v10.1 + Compact Status + ThemeToggle + /brief + /methodology)
 ├── [Tab 1] DEX Backtester       -> Strategy/Cohort + Carry-Forward Timeline + <footer> Gap Proof + DSR/CF-VaR + Stress LP & Audit Exec Handoffs
 ├── [Tab 2] LP Planner           -> Strict >= $100 Deposit Guard + Yang-Zhang/σ*/Delta-Hedged Carry + CPMM/CLMM Shock
 ├── [Tab 3] Execution Auditor    -> 5-Asset Depth Matrix + Multi-DEX Dislocation + Lazy RWA Correlation Matrix + Net Arb
@@ -17,8 +17,8 @@ TailQuant Shell (Header: Brand + v10.0 + Compact Status + ThemeToggle + /brief +
 ```
 
 ### Header, Tap Target (`WCAG 2.5.5`) & Official SVG Brand Spec (`v9.1`)
-- **Mobile Header (`390×844`):** Full untruncated `TailQuant` brand wordmark + compact `v10.0` badge + 1-row 4-tab bar (`1. Backtest`, `2. LP Risk`, `3. Execution`, `4. Wallet` on `< sm`), capping total `<header>` height at **`<= 115px`**.
-- **Tap Targets (`< sm`):** Every interactive button, `<Link>`, `<select>`, `?` tooltip trigger, and link across Tabs 1–4, `/brief`, and `/methodology` enforces `min-h-[44px]` (`min-w-[44px]` on icon controls) on mobile (`sm:min-h-0` desktop).
+- **Mobile Header (`390×844`):** Full untruncated `TailQuant` brand wordmark + compact `v10.1` badge + 1-row 4-tab bar (`1. Backtest`, `2. LP Risk`, `3. Execution`, `4. Wallet` on `< sm`), capping total `<header>` height at **`<= 115px`**.
+- **Tap Targets (`< sm`):** Every interactive button, `<Link>`, `<select>`, range slider `<input type="range">`, `?` tooltip trigger, and link across Tabs 1–4, `/brief`, and `/methodology` enforces `min-h-[44px]` (`h-11` on sliders, `min-w-[44px]` on icon controls) on mobile (`sm:min-h-0` desktop).
 - **Theme Toggle Consistency:** Single `ThemeToggle` pill with static `aria-label="Toggle Light Paper theme"` and `aria-pressed={theme === 'light'}` (`false` in Dark Void default, `true` in Light Paper), instant `0ms` paint without transition wash.
 - **Official Brand Attribution (`BrandAttribution.tsx`):** Loads all 4 official SVGs in `public/brand/{coingecko-api,geckoterminal}-{dark,light}.svg` via eager Next `<Image unoptimized>` + CSS theme selectors with clickable links to `https://www.coingecko.com/en/api` & `https://www.geckoterminal.com`.
 

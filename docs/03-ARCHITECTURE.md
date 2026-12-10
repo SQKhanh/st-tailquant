@@ -101,20 +101,20 @@ Every invariant below is strictly enforced in `src/domain/*.test.ts`:
 24. **Milionis Break-Even $\sigma^*$ & Carry Identity:** Exact equality holds at $\sigma = \sigma^* \implies \text{AnnualizedLVR}(\sigma^*) \equiv \text{EffectiveRangeFeeAPR}$; short-perp funding carry flips sign cleanly when funding transitions positive -> negative.
 25. **Correlation Symmetry & Cross-DEX Net Arb Bound:** Pearson & Spearman matrices satisfy $\rho_{ii} === 1$, $\rho_{ij} === \rho_{ji}$, $|\rho_{ij}| \le 1$; every Cross-DEX candidate satisfies `0 <= netSpreadBps <= max(0, grossSpreadBps - roundTripFees)`.
 
-### New `v10.0` Integrity, Security & Fault-Tolerance Locks (`31–36`)
-31. **150-Token Whale Parity:** `buildWalletRiskReport` evaluates 100% of valued SPL accounts (`<= 150`) before computing `buckets`, `hhiIndex`, `portfolioBetaVsSol`, `estimatedExitHaircutUsd`, `residualHoldingsSummary` (`slice(40)`), and `stressPositions`; Scenario 2 runs `SOL -30% + 2x Freeze` guaranteeing `0 <= Severe <= Moderate+Freeze <= Base <= TrueExit <= PaperNAV`.
+### New `v10.1` Integrity, Security & Parity Locks (`31–38`)
+31. **150-Token Whale Parity & Buy & Hold Fidelity:** `buildWalletRiskReport` evaluates 100% of valued SPL accounts (`<= 150`) before computing `buckets`, `hhiIndex`, `portfolioBetaVsSol`, `estimatedExitHaircutUsd`, `residualHoldingsSummary` (`slice(40)`), and `stressPositions`; Scenario 2 runs `SOL -30% + 2x Freeze` guaranteeing `0 <= Severe <= Moderate+Freeze <= Base <= TrueExit <= PaperNAV`. `buy_and_hold` forces `positionFrac = 1.0`, disables `stop_loss`, and holds `tradeCount === 1`.
 32. **32-Byte Ed25519 Base58 & Spoof Hardening:** `isValidBase58` decodes exact big-endian bytes requiring `leadingZeros + valueBytes === 32` (blocking 24-byte strings); `STABLE_MINTS` includes `EURC` & `USDG`; `isPhantomAirdropMark` enforces `rawValueUsd / poolReserveUsd > 2.5` quarantine on `< $100` daily volume.
 33. **Boudt analytical `mES`, 6 Strategies & 90d Basket Cutoff:** `statistics.ts` prevents `cfModifiedCvar99Pct === cfModifiedVar95Pct` collapse; `engine.ts` adds `rsi_reversion`, `donchian_breakout`, `buy_and_hold` + Next-Bar VWAP proxy; `basket.ts` cuts trailing daily cohorts at `90` days; `validation.ts` attaches genuine `oosRes.tradeCount`.
-34. **Active-Pool CLMM Concentration Calibration & Asymmetric/Out-of-Range IL:** `evaluateLpPools` scales CLMM fee yield against active baseline ticks + own-capital dilution (`reserve / (reserve + capitalUsd)`), `evaluateClmmRatio` supports single-sided & asymmetric bounds, `hasDirectPerp: false` avoids SOL perp proxy mismatches.
-35. **RPC/Upstream Resilience & Route Security:** `wallet-audit.service.ts` sets `rpcDegraded: true` using CoinGecko `/balances` fallback on RPC failure; `blink.service.ts` enforces public host allowlist, rejects `USDC` self-swap (`400`), throws `502` on missing tx; `MemoryRateLimiter` uses LRU bucket pruning (`0` `.clear()` wipes).
-36. **CSP, Integer Cache Keys & UI Client Resilience:** `next.config.ts` ships `Content-Security-Policy` headers; `correlation`/`backtest`/`lp`/`execution` validate bounds strictly (`400`) & hash integer `clampInt` cache keys; UI tabs route through `safeFetchJson` + 30s client cache.
+34. **Active-Pool CLMM Calibration, Live `σ*` Reactivity & `DEFAULT_LP_RANGE` Parity:** `evaluateLpPools` scales CLMM fee yield against active baseline ticks + own-capital dilution (`reserve / (reserve + capitalUsd)`), returns `0%` fee carry when Out-of-Range (`lower >= 1 || upper <= 1`), `DEFAULT_LP_RANGE = { lowerRatio: 0.80, upperRatio: 1.25 }` aligns Tab 2 & `/brief`, and `LpPlannerTab` runs `computeHedgedCarrySummary` live inside `useMemo`.
+35. **Route-Namespaced LRU Rate Limits, `X-RateLimit-Reset` & Zero `503` Negative Cache (`TQ-V10-01`):** `MemoryRateLimiter` isolates buckets per route namespace and evicts ONLY unblocked entries (never resetting active `429` IPs); `/api/health` never writes `!report.ok` into `withTtlCache` and emits `Cache-Control: no-store` on `503`.
+36. **Strict Nonce + SHA-256 CSP & Race-Free Client Controls:** `src/middleware.ts` injects per-request cryptographic nonces + `ANTI_FOUC_SCRIPT` SHA-256 (`0` `'unsafe-inline'` in `script-src`); `handleSearch` & `BlinkQuoteSimulator` use `AbortController` + monotonic cancellation; `fmtNegUsd`/`fmtNegPct` eliminate `-$0.00`/`-0.0%`; Tab 1 state persists via CSS `hidden` while keeping `/api/correlation` lazy.
 
 ---
 
-## 4. API Surface (`v10.0` Additive Endpoints)
+## 4. API Surface (`v10.1` Additive Endpoints)
 
-All `v7.0`–`v9.1` endpoints preserve backward-compatible JSON schemas while adding `v10.0` resilience:
-- `GET /api/health`: exposes `{ version: '10.0.0', commitSha, cacheBackend, upstashConfigured }` with `30s` TTL cache.
+All `v7.0`–`v10.0` endpoints preserve backward-compatible JSON schemas while adding `v10.1` resilience:
+- `GET /api/health`: exposes `{ version: '10.1.0', commitSha, cacheBackend, upstashConfigured }` with positive-only `30s` TTL cache (`no-store` on `503`).
 - `GET /.well-known/actions.json` & `GET /actions.json`: CORS-enabled Solana Actions v2 rules.
 - `GET /api/backtest?mode=basket`: appends `{ cohortMeta: { activeCandidateCount, deadCandidateCount, skippedShortHistoryPools } }`.
 - `GET /api/wallet`: appends `drawdownVsExitUsd` and `drawdownVsExitPct` on `stressScenarios`.

@@ -63,8 +63,9 @@ export function runBacktest(
 
   const indicators = buildStrategyIndicators(bars, params.paramOverrides);
   const initialCapital = Math.max(100, params.capitalUsd);
+  const isBuyAndHold = params.strategy === 'buy_and_hold';
   const posPct = params.paramOverrides?.positionPct ?? params.positionPct;
-  const positionFrac = Math.min(1, Math.max(0.05, posPct / 100));
+  const positionFrac = isBuyAndHold ? 1.0 : Math.min(1, Math.max(0.05, posPct / 100));
   const feeRate = Math.max(0, params.feeBps) / 10_000;
   const slPct = params.paramOverrides?.stopLossPct ?? params.stopLossPct;
   const stopFrac = Math.max(0.005, slPct / 100);
@@ -171,7 +172,7 @@ export function runBacktest(
     }
     pendingAction = null;
 
-    if (openTrade) {
+    if (openTrade && !isBuyAndHold) {
       const stopPrice = openTrade.entryPrice * (1 - stopFrac);
       if (bar.low <= stopPrice) {
         closeTrade(i, Math.max(1e-12, Math.min(bar.open, stopPrice)), 'stop_loss');

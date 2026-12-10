@@ -35,23 +35,47 @@ export class MemoryLruCacheStore implements CacheStore {
   }
 }
 
+interface RateBucketRecord {
+  timestamps: number[];
+  limit: number;
+}
+
 export class MemoryRateLimiter implements RateLimiter {
-  private readonly buckets = new Map<string, number[]>();
+  private readonly namespaces = new Map<string, Map<string, RateBucketRecord>>();
   private readonly maxBuckets: number;
 
   constructor(maxBuckets = MAX_RATE_LIMIT_BUCKETS) {
     this.maxBuckets = Math.max(20, maxBuckets);
   }
 
-  private pruneExpiredAndEvict(cutoff: number) {
-    for (const [key, timestamps] of this.buckets.entries()) {
-      const latest = timestamps[timestamps.length - 1] ?? 0;
-      if (latest <= cutoff) this.buckets.delete(key);
+  private getNamespaceMap(clientKey: string): Map<string, RateBucketRecord> {
+    const sepIdx = clientKey.indexOf(':');
+    const ns = sepIdx > 0 ? clientKey.slice(0, sepIdx) : 'default';
+    let nsMap = this.namespaces.get(ns);
+    if (!nsMap) {
+      if (this.namespaces.size >= 64) {
+        const oldestNs = this.namespaces.keys().next().value;
+        if (oldestNs !== undefined) this.namespaces.delete(oldestNs);
+      }
+      nsMap = new Map<string, RateBucketRecord>();
+      this.namespaces.set(ns, nsMap);
     }
-    while (this.buckets.size >= this.maxBuckets) {
-      const oldestKey = this.buckets.keys().next().value;
-      if (oldestKey === undefined) break;
-      this.buckets.delete(oldestKey);
+    return nsMap;
+  }
+
+  private pruneExpiredAndEvict(nsMap: Map<string, RateBucketRecord>, cutoff: number) {
+    for (const [key, rec] of nsMap.entries()) {
+      const latest = rec.timestamps[rec.timestamps.length - 1] ?? 0;
+      if (latest <= cutoff) nsMap.delete(key);
+    }
+    if (nsMap.size < this.maxBuckets) return;
+
+    // Evict ONLY unblocked (below limit) oldest entries; NEVER evict active 429-blocked offenders
+    for (const [key, rec] of nsMap.entries()) {
+      if (nsMap.size < this.maxBuckets) break;
+      if (rec.timestamps.length < rec.limit) {
+        nsMap.delete(key);
+      }
     }
   }
 
@@ -62,33 +86,45 @@ export class MemoryRateLimiter implements RateLimiter {
   ): Promise<RateLimitDecision> {
     const nowMs = Date.now();
     const cutoff = nowMs - windowMs;
-    const existing = (this.buckets.get(clientKey) || []).filter((ts) => ts > cutoff);
+    const nsMap = this.getNamespaceMap(clientKey);
+    const prev = nsMap.get(clientKey);
+    const existing = (prev?.timestamps || []).filter((ts) => ts > cutoff);
 
-    if (!this.buckets.has(clientKey) && this.buckets.size >= this.maxBuckets) {
-      this.pruneExpiredAndEvict(cutoff);
+    if (!prev && nsMap.size >= this.maxBuckets) {
+      this.pruneExpiredAndEvict(nsMap, cutoff);
     }
 
-    this.buckets.delete(clientKey);
+    nsMap.delete(clientKey);
     if (existing.length >= maxRequests) {
       const oldest = existing[0] ?? nowMs;
-      this.buckets.set(clientKey, existing);
+      nsMap.set(clientKey, { timestamps: existing, limit: maxRequests });
       return {
         allowed: false,
         retryAfterSeconds: Math.max(1, Math.ceil((oldest + windowMs - nowMs) / 1000)),
         remaining: 0,
+        resetEpochSeconds: Math.ceil((oldest + windowMs) / 1000),
       };
     }
 
     existing.push(nowMs);
-    this.buckets.set(clientKey, existing);
+    nsMap.set(clientKey, { timestamps: existing, limit: maxRequests });
+    const oldestActive = existing[0] ?? nowMs;
     return {
       allowed: true,
       retryAfterSeconds: 0,
       remaining: Math.max(0, maxRequests - existing.length),
+      resetEpochSeconds: Math.ceil((oldestActive + windowMs) / 1000),
     };
   }
 
-  bucketCount(): number {
-    return this.buckets.size;
+  bucketCount(namespacePrefix?: string): number {
+    if (namespacePrefix) {
+      return this.namespaces.get(namespacePrefix)?.size ?? 0;
+    }
+    let total = 0;
+    for (const nsMap of this.namespaces.values()) {
+      total += nsMap.size;
+    }
+    return total;
   }
 }

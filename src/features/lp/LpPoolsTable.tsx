@@ -4,7 +4,7 @@ import React from 'react';
 import { AlertTriangle, Layers } from 'lucide-react';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
 import type { LpPoolEvaluation } from '@/domain/lp/types';
-import { fmtNum, fmtPct, fmtUsd } from '@/domain/shared/format';
+import { fmtNegPct, fmtNum, fmtPct, fmtUsd } from '@/domain/shared/format';
 
 export function LpPoolsTable({
   evaluations,
@@ -70,7 +70,7 @@ export function LpPoolsTable({
                     {fmtPct(ev.clmmEfficiencyMultiplier > 1 ? ev.expectedClmmIlHorizonPct : ev.expectedCpmmIlHorizonPct)}
                   </td>
                   <td className="py-2 pr-3 text-right text-amber-400">
-                    {Math.abs(ev.expectedLvrCostPct) < 0.005 ? '0.00%' : `-${ev.expectedLvrCostPct.toFixed(2)}%`}
+                    {fmtNegPct(ev.expectedLvrCostPct, 2)}
                   </td>
                   <td className={`py-2 pr-3 text-right font-semibold ${ev.netClmmEdgeAfterLvrPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                     {fmtPct(ev.netClmmEdgeAfterLvrPct)}

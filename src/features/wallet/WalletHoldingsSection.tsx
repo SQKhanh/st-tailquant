@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
 import type { WalletHistoricalPnlSummary, WalletRiskReport } from '@/domain/portfolio/types';
-import { fmtNum, fmtPrice, fmtUsd, shortAddr } from '@/domain/shared/format';
+import { fmtNegUsd, fmtNum, fmtPrice, fmtUsd, shortAddr } from '@/domain/shared/format';
 
 export function WalletHoldingsSection({
   report,
@@ -63,7 +63,7 @@ export function WalletHoldingsSection({
             <div className="rounded-lg border border-tq-border bg-tq-surface-alt p-2.5">
               <div className="text-[10px] uppercase text-slate-400">Est. Exit Haircut</div>
               <div className="mt-0.5 text-base font-semibold text-amber-400">
-                -{fmtUsd(report.estimatedExitHaircutUsd)}
+                {fmtNegUsd(report.estimatedExitHaircutUsd)}
               </div>
             </div>
           </div>
@@ -191,7 +191,7 @@ export function WalletHoldingsSection({
             </span>{' '}
             (est. exit haircut{' '}
             <span className="font-mono-num text-amber-300">
-              -{fmtUsd(report.residualHoldingsSummary.estimatedHaircutUsd)}
+              {fmtNegUsd(report.residualHoldingsSummary.estimatedHaircutUsd)}
             </span>
             ) — 100% included in NAV, HHI &amp; Stress Scenarios.
           </div>

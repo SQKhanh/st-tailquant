@@ -71,7 +71,7 @@ export function LpShockSimulator({
             step={5}
             value={shockPct}
             onChange={(e) => setShockPct(Number(e.target.value))}
-            className="w-full accent-emerald-400"
+            className="h-11 min-h-[44px] w-full cursor-pointer accent-emerald-400 sm:h-auto sm:min-h-0"
           />
         </div>
         <div className="flex flex-wrap gap-1.5">

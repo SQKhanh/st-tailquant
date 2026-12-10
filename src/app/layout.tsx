@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
+import { headers } from 'next/headers';
+import { ANTI_FOUC_SCRIPT } from '@/domain/shared/csp';
 import './globals.css';
 
 const inter = Inter({
@@ -16,11 +18,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://st-tailquant.vercel.app'),
-  title: 'TailQuant v10.0 | Institutional Solana DEX Quant & Risk Terminal',
+  title: 'TailQuant v10.1 | Institutional Solana DEX Quant & Risk Terminal',
   description:
     'Survivorship-Bias-Free Solana DEX Backtester (DSR, MinBTL, Cornish-Fisher mVaR/ES, 3-Regime Attribution), Yang-Zhang + Milionis σ* LP Lab, Multi-DEX Net Arb & RWA Crash-Tail Matrix.',
   openGraph: {
-    title: 'TailQuant v10.0 | Institutional Solana DEX Quant & Risk Terminal',
+    title: 'TailQuant v10.1 | Institutional Solana DEX Quant & Risk Terminal',
     description:
       'Are the numbers right, and is the risk visible? DSR, Cornish-Fisher mVaR, Yang-Zhang Vol, Break-Even σ* Delta-Hedged Carry, Cross-DEX Net Arb & RWA Crash-Tail Correlation.',
     type: 'website',
@@ -28,24 +30,16 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'TailQuant v10.0 | Institutional Solana DEX Quant & Risk Terminal',
+    title: 'TailQuant v10.1 | Institutional Solana DEX Quant & Risk Terminal',
     description:
       'Unbiased Solana DEX Backtester, CLMM Breach Lab, Multi-Asset Jupiter Depth Matrix & Wallet Scanner powered by CoinGecko API.',
   },
 };
 
-const ANTI_FOUC_SCRIPT = `
-try {
-  var saved = localStorage.getItem('tq-theme');
-  var theme = saved === 'light' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', theme);
-  document.documentElement.classList.toggle('dark', theme === 'dark');
-} catch (e) {
-  document.documentElement.setAttribute('data-theme', 'dark');
-}
-`;
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const hdrs = await headers();
+  const nonce = hdrs.get('x-nonce') || undefined;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
@@ -53,7 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: ANTI_FOUC_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: ANTI_FOUC_SCRIPT }} />
       </head>
       <body className="min-h-screen bg-tq-bg text-tq-ink selection:bg-emerald-500/30 selection:text-emerald-200">
         {children}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Copy, ExternalLink, Play, Send, Zap } from 'lucide-react';
 import { PRESET_TOKENS, PRESET_WALLETS } from '@/domain/shared/presets';
 import { shortAddr } from '@/domain/shared/format';
@@ -31,6 +31,9 @@ export function BlinkQuoteSimulator({
   } | null>(null);
   const [dryRunning, setDryRunning] = useState(false);
   const [copiedBlink, setCopiedBlink] = useState(false);
+  const dryRunCtrlRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => dryRunCtrlRef.current?.abort(), []);
 
   const loadBlinkGet = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -57,6 +60,9 @@ export function BlinkQuoteSimulator({
   }, [loadBlinkGet]);
 
   const runBlinkPostDryRun = async (usd: number) => {
+    dryRunCtrlRef.current?.abort();
+    const ctrl = new AbortController();
+    dryRunCtrlRef.current = ctrl;
     setDryRunning(true);
     setBlinkDryRun(null);
     try {
@@ -69,15 +75,18 @@ export function BlinkQuoteSimulator({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ account: walletAddress || PRESET_WALLETS[0].address }),
+        signal: ctrl.signal,
       });
+      if (ctrl.signal.aborted) return;
       setBlinkDryRun(json.error ? { type: 'error', message: json.error } : json);
     } catch (err) {
+      if (ctrl.signal.aborted) return;
       setBlinkDryRun({
         type: 'error',
         message: err instanceof Error ? err.message : 'Blink quote transaction build failed.',
       });
     } finally {
-      setDryRunning(false);
+      if (!ctrl.signal.aborted) setDryRunning(false);
     }
   };
 
@@ -100,7 +109,12 @@ export function BlinkQuoteSimulator({
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={blinkMint}
-            onChange={(e) => setBlinkMint(e.target.value)}
+            onChange={(e) => {
+              dryRunCtrlRef.current?.abort();
+              setDryRunning(false);
+              setBlinkDryRun(null);
+              setBlinkMint(e.target.value);
+            }}
             aria-label="Select Blink Token"
             className="min-h-[44px] rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-slate-200 sm:min-h-0 sm:px-2"
           >

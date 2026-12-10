@@ -20,6 +20,12 @@ import { WalletRiskTab } from '@/features/wallet/WalletRiskTab';
 
 export function TailQuantTerminal() {
   const [activeTab, setActiveTab] = useState<DeskTabId>('backtester');
+  const [visitedTabs, setVisitedTabs] = useState<Record<DeskTabId, boolean>>({
+    backtester: true,
+    lp: false,
+    execution: false,
+    wallet: false,
+  });
   const [selectedPoolOverride, setSelectedPoolOverride] = useState<string | null>(null);
   const [selectedMintOverride, setSelectedMintOverride] = useState<string | null>(null);
   const [execOverride, setExecOverride] = useState<{
@@ -32,6 +38,11 @@ export function TailQuantTerminal() {
   const [selectedWalletOverride, setSelectedWalletOverride] = useState<string | null>(null);
   const [health, setHealth] = useState<TerminalHealthStatus | null>(null);
   const [tourStepIdx, setTourStepIdx] = useState<number | null>(null);
+
+  const selectTab = (tab: DeskTabId) => {
+    setActiveTab(tab);
+    setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+  };
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -56,6 +67,7 @@ export function TailQuantTerminal() {
       }
       if (tabParam && ['backtester', 'lp', 'execution', 'wallet'].includes(tabParam)) {
         setActiveTab(tabParam);
+        setVisitedTabs((prev) => ({ ...prev, [tabParam]: true }));
       }
     }, 0);
     return () => clearTimeout(t);
@@ -94,13 +106,13 @@ export function TailQuantTerminal() {
       orderUsd: opts?.orderUsd ?? null,
       direction: opts?.direction ?? 'buy',
     });
-    setActiveTab('execution');
+    selectTab('execution');
   };
 
   const jumpToTourStep = (idx: number) => {
     const clamped = Math.max(0, Math.min(DESK_TOUR_STEPS.length - 1, idx));
     setTourStepIdx(clamped);
-    setActiveTab(DESK_TOUR_STEPS[clamped].tab);
+    selectTab(DESK_TOUR_STEPS[clamped].tab);
   };
 
   return (
@@ -108,7 +120,7 @@ export function TailQuantTerminal() {
       <div className="min-h-screen bg-tq-bg text-tq-ink">
         <TerminalHeader
           activeTab={activeTab}
-          setActiveTab={setActiveTab}
+          setActiveTab={selectTab}
           health={health}
           onStartTour={() => jumpToTourStep(0)}
         />
@@ -122,55 +134,61 @@ export function TailQuantTerminal() {
         )}
 
         <main className="mx-auto max-w-[1440px] px-3 py-4 sm:px-4 sm:py-5">
-          {activeTab === 'backtester' && (
+          <div className={activeTab === 'backtester' ? '' : 'hidden'}>
             <BacktesterTab
               key={selectedPoolOverride || 'bt-default'}
               selectedPoolOverride={selectedPoolOverride}
               onInspectLp={(mint) => {
                 setSelectedMintOverride(mint);
-                setActiveTab('lp');
+                selectTab('lp');
               }}
               onAuditExecution={(mint, pool) => routeToExecution(mint, { pool, direction: 'buy' })}
             />
+          </div>
+          {visitedTabs.lp && (
+            <div className={activeTab === 'lp' ? '' : 'hidden'}>
+              <LpPlannerTab
+                key={selectedMintOverride || 'lp-default'}
+                selectedMintOverride={selectedMintOverride}
+                onScanHolderWallet={(addr) => {
+                  setSelectedWalletOverride(addr);
+                  selectTab('wallet');
+                }}
+              />
+            </div>
           )}
-          {activeTab === 'lp' && (
-            <LpPlannerTab
-              key={selectedMintOverride || 'lp-default'}
-              selectedMintOverride={selectedMintOverride}
-              onScanHolderWallet={(addr) => {
-                setSelectedWalletOverride(addr);
-                setActiveTab('wallet');
-              }}
-            />
+          {visitedTabs.execution && (
+            <div className={activeTab === 'execution' ? '' : 'hidden'}>
+              <ExecutionTab
+                key={execOverride.key}
+                initialMint={execOverride.mint}
+                initialPool={execOverride.pool}
+                initialOrderUsd={execOverride.orderUsd}
+                initialDirection={execOverride.direction}
+                onJumpToBacktest={(poolAddr) => {
+                  setSelectedPoolOverride(poolAddr);
+                  selectTab('backtester');
+                }}
+              />
+            </div>
           )}
-          {activeTab === 'execution' && (
-            <ExecutionTab
-              key={execOverride.key}
-              initialMint={execOverride.mint}
-              initialPool={execOverride.pool}
-              initialOrderUsd={execOverride.orderUsd}
-              initialDirection={execOverride.direction}
-              onJumpToBacktest={(poolAddr) => {
-                setSelectedPoolOverride(poolAddr);
-                setActiveTab('backtester');
-              }}
-            />
-          )}
-          {activeTab === 'wallet' && (
-            <WalletRiskTab
-              key={selectedWalletOverride || 'wallet-default'}
-              selectedWalletOverride={selectedWalletOverride}
-              onRouteDerisk={(mint, orderUsd) =>
-                routeToExecution(mint, { orderUsd, direction: 'sell' })
-              }
-            />
+          {visitedTabs.wallet && (
+            <div className={activeTab === 'wallet' ? '' : 'hidden'}>
+              <WalletRiskTab
+                key={selectedWalletOverride || 'wallet-default'}
+                selectedWalletOverride={selectedWalletOverride}
+                onRouteDerisk={(mint, orderUsd) =>
+                  routeToExecution(mint, { orderUsd, direction: 'sell' })
+                }
+              />
+            </div>
           )}
         </main>
 
         <footer className="border-t border-tq-border/80 bg-tq-surface-alt py-4 text-xs text-tq-muted">
           <div className="mx-auto flex max-w-[1440px] flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono-num text-[11px] text-tq-ink">
-              TailQuant v10.0 — Institutional Solana DEX Quant &amp; Risk Terminal
+              TailQuant v10.1 — Institutional Solana DEX Quant &amp; Risk Terminal
             </span>
             <BrandAttribution />
           </div>

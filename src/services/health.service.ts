@@ -26,35 +26,40 @@ export async function getSystemHealthReport(telemetry?: TelemetryContext): Promi
   telemetry?.addUpstream('solana-rpc');
   telemetry?.addUpstream('jupiter');
 
-  const cachedRes = await withTtlCache('health:system:v1', 30_000, async () => {
-    const start = Date.now();
-    const [cgRes, rpcRes, jupRes] = await Promise.all([
-      pingCoinGecko(),
-      pingSolanaRpc(),
-      pingJupiter(),
-    ]);
+  const cachedRes = await withTtlCache(
+    'health:system:v2',
+    30_000,
+    async () => {
+      const start = Date.now();
+      const [cgRes, rpcRes, jupRes] = await Promise.all([
+        pingCoinGecko(),
+        pingSolanaRpc(),
+        pingJupiter(),
+      ]);
 
-    const rawSha =
-      process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || 'local';
-    const upstashConfigured = Boolean(getUpstashConfig());
+      const rawSha =
+        process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || 'local';
+      const upstashConfigured = Boolean(getUpstashConfig());
 
-    return {
-      ok: cgRes.ok && rpcRes.ok && jupRes.ok,
-      version: '10.0.0',
-      commitSha: rawSha.slice(0, 12),
-      upstashConfigured,
-      cacheBackend: (upstashConfigured ? 'upstash-redis' : 'memory-lru') as
-        | 'upstash-redis'
-        | 'memory-lru',
-      timestamp: new Date().toISOString(),
-      latencyMs: Date.now() - start,
-      services: {
-        coingecko: cgRes,
-        solanaRpc: rpcRes,
-        jupiter: jupRes,
-      },
-    };
-  });
+      return {
+        ok: cgRes.ok && rpcRes.ok && jupRes.ok,
+        version: '10.1.0',
+        commitSha: rawSha.slice(0, 12),
+        upstashConfigured,
+        cacheBackend: (upstashConfigured ? 'upstash-redis' : 'memory-lru') as
+          | 'upstash-redis'
+          | 'memory-lru',
+        timestamp: new Date().toISOString(),
+        latencyMs: Date.now() - start,
+        services: {
+          coingecko: cgRes,
+          solanaRpc: rpcRes,
+          jupiter: jupRes,
+        },
+      };
+    },
+    { shouldCache: (report) => report.ok }
+  );
 
   telemetry?.recordCacheState(cachedRes);
   return {

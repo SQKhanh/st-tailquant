@@ -80,7 +80,9 @@ export class UpstashRateLimiter implements RateLimiter {
     windowMs = 60_000
   ): Promise<RateLimitDecision> {
     const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
-    const bucketKey = `tq:rl:${clientKey}:${Math.floor(Date.now() / windowMs)}`;
+    const windowIdx = Math.floor(Date.now() / windowMs);
+    const bucketKey = `tq:rl:${clientKey}:${windowIdx}`;
+    const resetEpochSeconds = Math.ceil(((windowIdx + 1) * windowMs) / 1000);
     try {
       const [count] = await upstashPipeline<number>(this.cfg, [
         ['INCR', bucketKey],
@@ -91,6 +93,7 @@ export class UpstashRateLimiter implements RateLimiter {
         allowed,
         retryAfterSeconds: allowed ? 0 : windowSec,
         remaining: Math.max(0, maxRequests - count),
+        resetEpochSeconds,
       };
     } catch {
       return this.fallback.check(clientKey, maxRequests, windowMs);

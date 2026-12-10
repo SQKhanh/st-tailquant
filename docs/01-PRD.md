@@ -1,7 +1,7 @@
-# 01 — Product Requirements Document (`TailQuant v10.0`)
+# 01 — Product Requirements Document (`TailQuant v10.1`)
 
-> **Document Status:** Round #4 Hearing & Quant Integrity Remediation Spec (`v9.1 -> v10.0`)  
-> **Target Bar:** Resolve 100% of Round #4 Hearing (`5 BLOCKER + 5 MAJOR + 3 MINOR`) & Bug Bounty (`TQ-01..TQ-10`) findings: whale 150-token valuation & stress parity, Boudt 2008 `mES`, active-pool CLMM concentration calibration, 6-strategy Next-Bar VWAP backtester, strict 32-byte Base58, RPC fault tolerance, CSP & Blink host allowlist hardening.
+> **Document Status:** Final Judge #5 & Red-Team #3 Remediation Spec (`v10.0 -> v10.1`)  
+> **Target Bar:** Eliminate all remaining Judge #5 (`81.0/100 -> >= 95/100`) & Red-Team #3 findings: 100%-allocated unstopped `Buy & Hold`, live reactive client `computeHedgedCarrySummary` (0% out-of-range fees), single `DEFAULT_LP_RANGE` parity between Tab 2 & `/brief`, Strict Nonce + SHA-256 CSP (`0` `'unsafe-inline'` in `script-src`), route-namespaced protected `MemoryRateLimiter` + `X-RateLimit-Reset`, zero negative `503` cache on `/api/health`, search/Blink `AbortController` race fixes, `0` `-$0.00` displays, `44px` mobile range sliders, and Tab 1 state preservation across tab navigation.
 > **Root Lens:** *"The numbers must be right and the risk visible. You don't need to show profits. Are the numbers right, and is the risk handled?"*
 
 ---

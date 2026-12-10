@@ -35,7 +35,8 @@ export function buildPublicCacheHeaders(sMaxAge = 30, swr = 120): Record<string,
 export async function withTtlCache<T>(
   key: string,
   ttlMs: number,
-  fetcher: () => Promise<T>
+  fetcher: () => Promise<T>,
+  options?: { shouldCache?: (value: T) => boolean }
 ): Promise<CachedResult<T>> {
   const store = getCacheStore();
   const now = Date.now();
@@ -59,12 +60,14 @@ export async function withTtlCache<T>(
 
   const promise = fetcher()
     .then(async (value) => {
-      const ts = Date.now();
-      await store.set(
-        key,
-        { value, fetchedAt: ts, expiresAt: ts + ttlMs },
-        Math.max(ttlMs, STALE_FALLBACK_WINDOW_MS)
-      );
+      if (!options?.shouldCache || options.shouldCache(value)) {
+        const ts = Date.now();
+        await store.set(
+          key,
+          { value, fetchedAt: ts, expiresAt: ts + ttlMs },
+          Math.max(ttlMs, STALE_FALLBACK_WINDOW_MS)
+        );
+      }
       return value;
     })
     .finally(() => {

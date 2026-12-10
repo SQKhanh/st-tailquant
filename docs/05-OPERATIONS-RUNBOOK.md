@@ -1,4 +1,4 @@
-# 05 — Operations Runbook, CoinGecko Quota Budget & Scaling (`TailQuant v10.0`)
+# 05 — Operations Runbook, CoinGecko Quota Budget & Scaling (`TailQuant v10.1`)
 
 > **Scope:** Operational engineering manual covering local verification, CoinGecko Analyst API credit economics under `v8.0` upgrades, structured telemetry contracts, production failure playbooks, and multi-tier infrastructure evolution.
 
@@ -25,7 +25,7 @@ npm run start
 ### Mandatory Pre-Release Checklist (All Must Pass 100%)
 1. `npm run check:arch`: `eslint` (`max-lines <= 300`, `0` `eslint-disable`), `depcruise src` (`0` violations), `tsc --noEmit` (`0` errors), `vitest run` (`100%` specs pass across all suites).
 2. `npm run build` (`0` errors, all dynamic API routes + static routes + `/.well-known/actions.json` + `/opengraph-image` compiled cleanly).
-3. Live API security & `v10.0` payload check on `http://localhost:3002`: verify `/api/health` includes `{ version: '10.0.0', commitSha, cacheBackend }`, `Content-Security-Policy` + `X-RateLimit-*` headers present, `2222...2222` Base58 rejected (`400`), `USDC` Blink rejected (`400`), RPC graceful degradation (`200`), monotonic wallet stress across 150 accounts, and `/api/correlation` stays lazy-loaded.
+3. Live API security & `v10.1` payload check on `http://localhost:3002`: verify `/api/health` includes `{ version: '10.1.0', commitSha, cacheBackend }`, Strict Nonce + SHA-256 `Content-Security-Policy` (no `'unsafe-inline'` in `script-src`) + `X-RateLimit-*` + `X-RateLimit-Reset` headers present, Buy & Hold enforces `tradeCount === 1`, Tab 2 & `/brief` match `DEFAULT_LP_RANGE` identically, `503` health responses omit cache, and `/api/correlation` stays lazy-loaded.
 4. Playwright Chromium audit across **BOTH Dark & Light Themes** at Desktop `1440×900` and Mobile `390×844`: `consoleErrors === 0`, `pageErrors === 0`, `unexpectedResponses === 0`, `failedRequests === 0`, `scrollWidth <= 390`, mobile header height `<= 115px`, mobile tap targets `>= 44px`, and first-visit `data-theme="dark"` even under OS light mode.
 5. Secret scan: verify `.gitignore` blocks `.env*` & `*keypair*.json` (`git ls-files "*.env*"` shows only `.env.example`; `0` real `CG-*` keys anywhere in repo history).
 

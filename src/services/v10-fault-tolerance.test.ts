@@ -20,12 +20,16 @@ const mocks = vi.hoisted(() => ({
   auditJupiterSlippageCurve: vi.fn(),
   fetchJupiterQuote: vi.fn(),
   fetchJupiterUnsignedSwapTx: vi.fn(),
+  pingCoinGecko: vi.fn(),
+  pingJupiter: vi.fn(),
+  pingSolanaRpc: vi.fn(),
 }));
 
 vi.mock('@/adapters/solana-rpc', () => ({
   fetchWalletRawHoldings: mocks.fetchWalletRawHoldings,
   getBatchMintAuthorities: mocks.getBatchMintAuthorities,
   getTokenMintAuthorities: mocks.getTokenMintAuthorities,
+  pingSolanaRpc: mocks.pingSolanaRpc,
 }));
 
 vi.mock('@/adapters/coingecko', () => ({
@@ -40,16 +44,19 @@ vi.mock('@/adapters/coingecko', () => ({
   getTokenTopHolders: mocks.getTokenTopHolders,
   getDerivativesTickers: mocks.getDerivativesTickers,
   getTokenOhlcv: mocks.getTokenOhlcv,
+  pingCoinGecko: mocks.pingCoinGecko,
 }));
 
 vi.mock('@/adapters/jupiter', () => ({
   auditJupiterSlippageCurve: mocks.auditJupiterSlippageCurve,
   fetchJupiterQuote: mocks.fetchJupiterQuote,
   fetchJupiterUnsignedSwapTx: mocks.fetchJupiterUnsignedSwapTx,
+  pingJupiter: mocks.pingJupiter,
 }));
 
 import { buildBlinkPostPayload, resolvePublicActionOrigin } from './blink.service';
 import { runCorrelationService } from './correlation.service';
+import { getSystemHealthReport } from './health.service';
 import { runLpService, selectCanonicalPoolsForMint } from './lp.service';
 import { ServiceHttpError } from './telemetry';
 import { runWalletAuditService } from './wallet-audit.service';
@@ -175,5 +182,20 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
     expect(first.days).toBe(30);
     expect(second.cached).toBe(true);
     expect(callsAfterSecond).toBe(callsAfterFirst);
+  });
+
+  it('[TQ-V10-01] never caches degraded !ok (503) health snapshots so upstream recovery returns 200 OK immediately', async () => {
+    mocks.pingSolanaRpc.mockResolvedValue({ ok: true, slot: 999999 });
+    mocks.pingJupiter.mockResolvedValue({ ok: true, solOutUsdc: 61 });
+    mocks.pingCoinGecko.mockResolvedValueOnce({ ok: false, tier: 'pro', status: 503 });
+
+    const degraded = await getSystemHealthReport();
+    expect(degraded.ok).toBe(false);
+    expect(degraded.version).toBe('10.1.0');
+
+    mocks.pingCoinGecko.mockResolvedValueOnce({ ok: true, tier: 'pro', status: 200 });
+    const recovered = await getSystemHealthReport();
+    expect(recovered.ok).toBe(true);
+    expect(recovered.cached).toBe(false);
   });
 });

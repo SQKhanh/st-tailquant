@@ -79,6 +79,7 @@ export async function checkRateLimitWithHeaders(
   const rateHeaders: Record<string, string> = {
     'X-RateLimit-Limit': String(maxRequests),
     'X-RateLimit-Remaining': String(Math.max(0, decision.remaining)),
+    'X-RateLimit-Reset': String(decision.resetEpochSeconds),
   };
 
   if (decision.allowed) {

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { fmtNum, fmtPct, fmtPrice, fmtUsd } from '@/domain/shared/format';
+import { fmtNegPct, fmtNum, fmtPct, fmtPrice, fmtUsd } from '@/domain/shared/format';
 import { getUsEquitySessionStatus } from '@/domain/shared/rwa-session';
 import type { BriefStateView } from './briefExport';
 
@@ -147,7 +147,7 @@ export function BriefSections({
                 <div className="text-[10px] text-slate-500">
                   {brief.lpHedgedCarry
                     ? `0.5× Hedged ${fmtPct(brief.lpHedgedCarry.deltaHedgedCarryAprPct)}`
-                    : `LVR -${brief.lpTop.expectedLvrCostPct.toFixed(2)}%`}{' '}
+                    : `LVR ${fmtNegPct(brief.lpTop.expectedLvrCostPct, 2)}`}{' '}
                   · Touch {brief.lpTop.firstPassageTouchProbPct.toFixed(0)}%
                 </div>
               </div>

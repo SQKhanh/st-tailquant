@@ -22,6 +22,7 @@ export interface RateLimitDecision {
   allowed: boolean;
   retryAfterSeconds: number;
   remaining: number;
+  resetEpochSeconds: number;
 }
 
 export interface RateLimiter {

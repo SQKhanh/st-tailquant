@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Calculator } from 'lucide-react';
+import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
 import { PRESET_TOKENS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import { parseBoundedNumber } from '@/domain/shared/validation-ui';
@@ -154,7 +155,7 @@ export function LpControlsBar({
               setLowerPct(next);
               if (upperPct <= next) setUpperPct(next + 5);
             }}
-            className="w-full accent-cyan-400"
+            className="h-11 min-h-[44px] w-full cursor-pointer accent-cyan-400 sm:h-auto sm:min-h-0"
           />
         </div>
         <div>
@@ -172,7 +173,7 @@ export function LpControlsBar({
               setUpperPct(next);
               if (lowerPct >= next) setLowerPct(next - 5);
             }}
-            className="w-full accent-cyan-400"
+            className="h-11 min-h-[44px] w-full cursor-pointer accent-cyan-400 sm:h-auto sm:min-h-0"
           />
         </div>
         <div className="col-span-2 flex flex-wrap items-end justify-between gap-2 md:col-span-1">
@@ -192,7 +193,7 @@ export function LpControlsBar({
         <span className="uppercase tracking-wider text-slate-400">Range Presets:</span>
         {[
           { label: '±1% Ultra', l: -1, u: 1 },
-          { label: '-15% / +20% Balanced', l: -15, u: 20 },
+          { label: '-20% / +25% Balanced', l: DEFAULT_LP_RANGE.lowerPct, u: DEFAULT_LP_RANGE.upperPct },
           { label: '-60% / +100% Wide', l: -60, u: 100 },
           { label: '+10% / +40% 100% Base', l: 10, u: 40 },
         ].map((rp) => (

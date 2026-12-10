@@ -143,7 +143,7 @@ export function checkRateLimit(
   maxRequests = 120,
   windowMs = 60_000,
   nowMs = Date.now()
-): { allowed: boolean; retryAfterSeconds: number; remaining: number } {
+): { allowed: boolean; retryAfterSeconds: number; remaining: number; resetEpochSeconds: number } {
   const cutoff = nowMs - windowMs;
   const existing = (rateBuckets.get(clientKey) || []).filter((ts) => ts > cutoff);
 
@@ -156,14 +156,21 @@ export function checkRateLimit(
     const oldest = existing[0] ?? nowMs;
     const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - nowMs) / 1000));
     rateBuckets.set(clientKey, existing);
-    return { allowed: false, retryAfterSeconds, remaining: 0 };
+    return {
+      allowed: false,
+      retryAfterSeconds,
+      remaining: 0,
+      resetEpochSeconds: Math.ceil((oldest + windowMs) / 1000),
+    };
   }
 
   existing.push(nowMs);
   rateBuckets.set(clientKey, existing);
+  const oldestActive = existing[0] ?? nowMs;
   return {
     allowed: true,
     retryAfterSeconds: 0,
     remaining: Math.max(0, maxRequests - existing.length),
+    resetEpochSeconds: Math.ceil((oldestActive + windowMs) / 1000),
   };
 }
