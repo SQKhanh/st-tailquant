@@ -16,11 +16,13 @@ import { BrandAttribution } from '@/components/ui/BrandAttribution';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import type { BasketBacktestResult } from '@/domain/backtest/types';
+import { readDeskSnapshot } from '@/features/shared/briefSnapshot';
 import { safeFetchJson } from '@/features/shared/fetchClient';
 import { buildBriefCsvExport, buildBriefMarkdownSummary, type BriefStateView } from './briefExport';
 import { BriefSections } from './BriefSections';
 
 interface BriefBffResponse {
+  stale?: boolean;
   generatedAtIso: string;
   solanaSlot: number | null;
   basket: { ok: boolean; data?: { basket: BasketBacktestResult }; error?: string };
@@ -76,7 +78,14 @@ export function BriefReportView() {
     walletStress: [],
   });
 
+  const [returnUrl, setReturnUrl] = useState('/');
+  const [pinned, setPinned] = useState(false);
   const fetchBriefData = useCallback(async (signal?: AbortSignal) => {
+    const handoff = readDeskSnapshot();
+    const snapshot = handoff?.basket;
+    setReturnUrl('/' + (handoff?.search ?? ''));
+    setPinned(Boolean(snapshot));
+    if (snapshot) setBrief(prev => ({ ...prev, basket: snapshot }));
     try {
       const json = await safeFetchJson<BriefBffResponse>('/api/brief', { signal });
 
@@ -85,12 +94,15 @@ export function BriefReportView() {
       ) as NonNullable<BriefStateView['lpTop']>[];
       const topClean = evals.find((e) => !e.isAnomalyFlagged) ?? evals[0] ?? null;
 
-      setPartialWarnings(json.partialFailures || []);
+      if (signal?.aborted) return;
+      const warnings = (json.partialFailures || []).filter(x => !snapshot || !x.startsWith('basket'));
+      if (json.stale) warnings.push('cached data');
+      setPartialWarnings(warnings);
       setError(null);
       setBrief({
         generatedAt: json.generatedAtIso || new Date().toISOString(),
         slot: json.solanaSlot ?? null,
-        basket: json.basket.ok && json.basket.data ? json.basket.data.basket : null,
+        basket: snapshot ?? (json.basket.ok && json.basket.data ? json.basket.data.basket : null),
         lpTop: topClean,
         lpVolPct: json.lp.ok && json.lp.data ? json.lp.data.volatility.annualizedVolPct : 0,
         lpDailyVolPct: json.lp.ok && json.lp.data ? json.lp.data.volatility.dailyVolPct : 0,
@@ -153,14 +165,14 @@ export function BriefReportView() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <h1 className="font-display text-xl font-bold text-tq-ink-strong sm:text-2xl print:text-black">
-                  TailQuant v13.2 — 60s Risk Brief
+                  TailQuant · 60s Risk Brief
                 </h1>
                 <span className="rounded border border-tq-accent bg-tq-accent-soft px-1.5 py-0.5 tnum text-[10px] font-semibold text-tq-accent">
-                  LIVE BFF SNAPSHOT
+                  {pinned ? 'Backtest held fixed' : 'Default scenarios'}
                 </span>
               </div>
               <p className="tnum text-[10px] text-tq-muted sm:text-[11px]">
-                Unified BFF Telemetry · Solana Slot {brief.slot ? `#${brief.slot.toLocaleString()}` : '...'} ·{' '}
+                Solana slot {brief.slot ? `#${brief.slot.toLocaleString()}` : '...'} ·{' '}
                 {brief.generatedAt ? brief.generatedAt.replace('T', ' ').slice(0, 19) + ' UTC' : 'Syncing...'}
               </p>
             </div>
@@ -170,7 +182,7 @@ export function BriefReportView() {
             <ThemeToggle />
             <button
               type="button"
-              onClick={copyMd}
+              disabled={loading} onClick={copyMd}
               className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2.5 py-1.5 text-[11px] text-tq-ink hover:border-tq-accent lg:min-h-0 sm:text-xs"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-tq-pos" /> : <Copy className="h-3.5 w-3.5 text-tq-info" />}
@@ -178,7 +190,7 @@ export function BriefReportView() {
             </button>
             <button
               type="button"
-              onClick={exportCsv}
+              disabled={loading} onClick={exportCsv}
               className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2.5 py-1.5 text-[11px] text-tq-ink hover:border-tq-accent lg:min-h-0 sm:text-xs"
             >
               <Download className="h-3.5 w-3.5 text-tq-pos" />
@@ -194,7 +206,7 @@ export function BriefReportView() {
             </button>
             <button
               type="button"
-              onClick={handleManualRefresh}
+              title={pinned ? "Refresh other markets and keep this backtest" : "Refresh all markets"} onClick={handleManualRefresh}
               disabled={loading}
               className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2.5 py-1.5 text-[11px] text-tq-ink hover:border-tq-accent disabled:opacity-50 lg:min-h-0 sm:text-xs"
             >
@@ -208,7 +220,7 @@ export function BriefReportView() {
               <BookOpen className="h-3.5 w-3.5" /> Formulas
             </Link>
             <Link
-              href="/"
+              href={returnUrl}
               className="tq-btn-primary inline-flex min-h-[44px] items-center gap-1 rounded px-3 py-1.5 text-[11px] font-semibold lg:min-h-0 sm:text-xs"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Terminal
@@ -219,11 +231,11 @@ export function BriefReportView() {
         {error && <ErrorBanner message={error} onRetry={handleManualRefresh} />}
         {partialWarnings.length > 0 && (
           <div className="mb-4 rounded border border-tq-border border-l-2 border-l-[var(--tq-warn)] bg-tq-surface px-4 py-2 text-xs text-tq-warn">
-            Partial upstream timeout handled gracefully ({partialWarnings.join(', ')}). Remaining telemetry live.
+            Incomplete or cached data for {partialWarnings.join(', ')}. Check sample details before comparing results.
           </div>
         )}
 
-        <BriefSections brief={brief} loading={loading} />
+        <BriefSections backtestUrl={pinned ? returnUrl : undefined} brief={brief} loading={loading} />
         <footer className="mt-6 border-t border-tq-border pt-4">
           <BrandAttribution />
         </footer>

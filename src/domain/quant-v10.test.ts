@@ -32,7 +32,7 @@ function makeSeries(count: number, stepSec = 3600): OhlcvBar[] {
     Math.max(10, 100 + Math.sin(idx / 10) * 28 + (idx % 23 === 0 ? -4 : 0.3 * idx));
   return Array.from({ length: count }, (_, i) => {
     const close = priceAt(i);
-    const open = i === 0 ? close : priceAt(i - 1); // intentionally match prevClose to test next-open VWAP
+    const open = i === 0 ? close : priceAt(i - 1); // intentionally match prevClose to test next-open fills
     return {
       timestamp: start + i * stepSec,
       open,
@@ -145,7 +145,7 @@ describe('TailQuant v10.0 Quantitative, Stress & Security Invariants', () => {
     expect(r1.remaining).toBe(2);
   });
 
-  it('computes Boudt et al. mES strictly > mVaR95 on skewed fat tails & separates Next-Bar VWAP vs Close', () => {
+  it('computes Boudt et al. mES strictly > mVaR95 on skewed fat tails & uses actual next opens and complete sample dates', () => {
     const eq: Array<{
       timestamp: number;
       iso: string;
@@ -195,7 +195,10 @@ describe('TailQuant v10.0 Quantitative, Stress & Security Invariants', () => {
       ...baseParams,
       executionTiming: 'next_open',
     });
-    expect(closeRes.netReturnPct).not.toBeCloseTo(nextRes.netReturnPct, 6);
+    // Contiguous candles can have identical close and next-open prices.
+    expect(closeRes.tradeCount).toBeGreaterThan(0);
+    expect(nextRes.trades[0].entryTimestamp).toBeGreaterThan(closeRes.trades[0].entryTimestamp);
+    expect(nextRes.trades[0].entryPrice).toBe(bars.find(b => b.timestamp === nextRes.trades[0].entryTimestamp)?.open);
 
     const benchmarks = compareAllStrategies('pool1', 'SOL/USDC', bars, baseParams);
     expect(benchmarks).toHaveLength(6);
@@ -239,7 +242,7 @@ describe('TailQuant v10.0 Quantitative, Stress & Security Invariants', () => {
       ...baseParams,
       timeframeSeconds: 86_400,
     });
-    expect(basket.combinedEquityCurve.length).toBeLessThanOrEqual(91);
+    expect(basket.combinedEquityCurve).toHaveLength(longDaily.length);
   });
 
   it('calibrates CLMM APR dilution, supports asymmetric/out-of-range IL, unhedged carry, Cross-DEX & US holidays', () => {

@@ -57,7 +57,6 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
     <button
       type="button"
       onClick={() => applyThemeMode(attrs.nextTheme)}
-      aria-label={attrs.ariaLabel}
       title={attrs.title}
       aria-pressed={attrs.ariaPressed}
       data-testid="theme-toggle"

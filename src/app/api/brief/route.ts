@@ -20,7 +20,12 @@ export async function GET(req: Request) {
         },
         telemetry
       );
-      return { body, headers: buildPublicCacheHeaders(30, 180) };
+      return {
+        body,
+        headers: body.stale || body.partialFailures.length > 0
+          ? { 'Cache-Control': 'no-store' }
+          : buildPublicCacheHeaders(30, 180),
+      };
     },
     rateHeaders
   );

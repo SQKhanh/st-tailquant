@@ -64,7 +64,7 @@ export function LpShockSimulator({
               {shockPct >= 0 ? `+${shockPct}%` : `${shockPct}%`} ({scenario.priceRatio.toFixed(2)}x)
             </span>
           </div>
-          <input
+          <input aria-label="Price shock in percent"
             type="range"
             min={-80}
             max={200}
@@ -94,7 +94,7 @@ export function LpShockSimulator({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 divide-y divide-tq-border rounded border border-tq-border bg-tq-surface-alt md:grid-cols-12 md:divide-x md:divide-y-0">
+      <div className="grid grid-cols-1 divide-y divide-tq-border border-y border-tq-border bg-tq-surface-alt md:grid-cols-12 md:divide-x md:divide-y-0">
         <div className="p-3 md:col-span-4">
           <div className="text-[11px] font-medium text-tq-muted">Initial-Composition HODL</div>
           <div className="mt-1 tnum text-base font-semibold text-tq-ink-strong">
@@ -152,12 +152,12 @@ export function LpShockSimulator({
       </div>
 
       <div
-        className={`mt-2.5 rounded border border-tq-border bg-tq-surface-alt px-3 py-2 tnum text-[11px] ${
+        className={`mt-2.5 border-l-2 bg-tq-surface-alt px-3 py-2 tnum text-[11px] ${
           scenario.clmmBasePct >= 99.9
             ? 'border-l-2 border-l-[var(--tq-neg)] text-tq-neg'
             : scenario.clmmQuotePct >= 99.9
               ? 'border-l-2 border-l-[var(--tq-warn)] text-tq-warn'
-              : 'text-tq-info'
+              : 'border-l-[var(--tq-info)] text-tq-info'
         }`}
       >
         CLMM Inventory Composition at {scenario.priceRatio.toFixed(2)}x: {scenario.compositionAlert}

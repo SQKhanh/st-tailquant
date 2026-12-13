@@ -160,7 +160,7 @@ export function WalletExecutionForensicsPanel({
           </div>
 
           {report.worstFills.length > 0 && (
-            <div className="overflow-x-auto">
+            <div tabIndex={0} className="overflow-x-auto">
               <div className="mb-1.5 text-[11px] font-semibold text-tq-muted">
                 Worst 5 Executed Fills (Ranked by Hidden Shortfall $)
               </div>
@@ -207,7 +207,7 @@ export function WalletExecutionForensicsPanel({
           )}
 
           {report.byVenue.length > 0 && (
-            <div className="overflow-x-auto">
+            <div tabIndex={0} className="overflow-x-auto">
               <div className="mb-1.5 text-[11px] font-semibold text-tq-muted">
                 Execution Cost Breakdown by DEX Venue
               </div>

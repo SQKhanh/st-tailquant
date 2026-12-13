@@ -3,7 +3,7 @@
 import React from 'react';
 import { MetricCard } from '@/components/ui/MetricCard';
 import type { BacktestResult, BasketBacktestResult, StrategyBenchmarkRow } from '@/domain/backtest/types';
-import { fmtNegPct, fmtNegUsd, fmtNum, fmtPct, fmtUsd } from '@/domain/shared/format';
+import { fmtNegPct, fmtNegUsd, fmtNum, fmtPct, fmtPp, fmtUsd } from '@/domain/shared/format';
 
 export function BacktestHeroKpiRail({
   mode,
@@ -101,7 +101,7 @@ export function BacktestHeroKpiRail({
         <MetricCard
           compact
           flush
-          label="Unbiased Cohort Return"
+          label="All Sampled Pools · Net"
           value={fmtPct(basket.unbiasedNetReturnPct)}
           sub={`Gross ${fmtPct(basket.unbiasedGrossReturnPct)} (${basket.poolCount} pools)`}
           tone={basket.unbiasedNetReturnPct >= 0 ? 'emerald' : 'rose'}
@@ -109,32 +109,43 @@ export function BacktestHeroKpiRail({
         <MetricCard
           compact
           flush
-          label="Survivor-Only Illusion"
-          value={fmtPct(basket.survivorOnlyNetReturnPct)}
-          sub={`Ignores ${basket.distressedCount} collapsed pools`}
+          label="Survivors Only · Net"
+          value={basket.survivorCount > 0 ? fmtPct(basket.survivorOnlyNetReturnPct) : 'N/A'}
+          sub={
+            basket.survivorCount > 0
+              ? `Excludes ${basket.distressedCount} distressed pools`
+              : '0 surviving pools in cohort'
+          }
           tone="amber"
         />
         <MetricCard
           compact
           flush
-          label="Survivorship Bias Gap"
-          value={fmtPct(basket.survivorshipBiasGapPct)}
-          sub={`Asset B&H Gap ${fmtPct(basket.assetSurvivorshipGapPct)}`}
-          tone={basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
+          label="Strategy Gap"
+          value={basket.survivorCount > 0 ? fmtPp(basket.survivorshipBiasGapPct) : 'N/A'}
+          sub={
+            basket.survivorCount > 0
+              ? `Asset B&H Gap ${fmtPp(basket.assetSurvivorshipGapPct)}`
+              : 'Asset B&H Gap N/A (0 survivors)'
+          }
+          tone={basket.survivorshipBiasGapPct !== null && basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
           tooltip={{
-            summary: `Survivor Asset Avg (${fmtPct(basket.survivorAssetReturnPct)}) minus Unbiased Cohort Asset Avg (${fmtPct(basket.unbiasedAssetReturnPct)}) = Asset B&H Gap (${fmtPct(basket.assetSurvivorshipGapPct)}). Dead tokens carry forward terminal NAV through latest bar.`,
-            formula: 'Gap = Mean(SURVIVOR) − Mean(ALL Cohort)',
+            summary:
+              basket.survivorCount > 0
+                ? `Reported in percentage points (pp): Survivor Asset Mean (${fmtPct(basket.survivorAssetReturnPct)}) − Sample Asset Mean (${fmtPct(basket.unbiasedAssetReturnPct)}) = ${fmtPp(basket.assetSurvivorshipGapPct)}. Unweighted arithmetic mean; see Cohort Diagnostics below for single-pool outlier skew.`
+                : '0 surviving pools in this cohort, so Survivor-Only return and survivorship gaps are undefined (N/A).',
+            formula: 'Gap (pp) = Mean(SURVIVOR) − Mean(ALL Cohort)',
           }}
         />
         <MetricCard
           compact
           flush
-          label="Dead & Collapsed Cohort"
+          label="Distressed pools"
           value={`${basket.distressedCount}/${basket.poolCount} (${basket.distressedRatePct.toFixed(0)}%)`}
           sub={
             basket.totalInactiveSolanaTracked
               ? `${basket.deadDelistedCount} CG delisted · ${basket.totalInactiveSolanaTracked.toLocaleString()} inactive`
-              : `${basket.deadDelistedCount} delisted + collapsed`
+              : `${basket.deadDelistedCount} delisted`
           }
           tone="rose"
         />

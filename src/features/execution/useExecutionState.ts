@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CashAndCarryScanResult } from '@/domain/execution/carry-scanner';
 import type { CrossDexDislocationRow } from '@/domain/execution/cross-dex';
 import type {
@@ -40,7 +40,7 @@ export interface ExecutionApiResponse {
     recommendedSliceUsd: number;
     recommendedSliceSlippageBps: number | null;
     exceedsTargetBps: boolean;
-    estimatedSavedUsd: number;
+    estimatedSavedUsd: number | null;
     unroutable?: boolean;
   };
   exitLadder: ExitLadderRow[];
@@ -91,8 +91,12 @@ export function useExecutionState(params: {
   const [carryScan, setCarryScan] = useState<CashAndCarryScanResult | null>(null);
   const [refreshEpoch, setRefreshEpoch] = useState(0);
 
+  const execSeq = useRef(0);
+  const matrixSeq = useRef(0);
   const loadExecution = useCallback(
     async (signal?: AbortSignal, bypassCache = false) => {
+      const seq = ++execSeq.current;
+      setData(null);
       setLoading(true);
       setError(null);
       try {
@@ -114,16 +118,17 @@ export function useExecutionState(params: {
           }
         }
         const json = await safeFetchJson<ExecutionApiResponse>(`/api/execution?${queryStr}`, { signal });
+        if (signal?.aborted || seq !== execSeq.current) return;
         writeClientTabCache(cacheKey, json);
         setData(json);
         notifyDeskSynced();
       } catch (e) {
-        if (!signal?.aborted) {
+        if (!signal?.aborted && seq === execSeq.current) {
           setData(null);
           setError(e instanceof Error ? e.message : 'Execution audit failed');
         }
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (!signal?.aborted && seq === execSeq.current) setLoading(false);
       }
     },
     [selectedMint, selectedPool, orderUsd, direction]
@@ -131,6 +136,8 @@ export function useExecutionState(params: {
 
   const loadMatrix = useCallback(
     async (signal?: AbortSignal, bypassCache = false) => {
+      const seq = ++matrixSeq.current;
+      setMatrix(null);
       setMatrixLoading(true);
       setMatrixError(null);
       try {
@@ -147,17 +154,18 @@ export function useExecutionState(params: {
           `/api/execution/matrix?sizeUsd=${orderUsd}&direction=${direction}`,
           { signal }
         );
+        if (signal?.aborted || seq !== matrixSeq.current) return;
         if (json.matrix) {
           writeClientTabCache(cacheKey, json.matrix);
           setMatrix(json.matrix);
         }
       } catch (e) {
-        if (!signal?.aborted) {
+        if (!signal?.aborted && seq === matrixSeq.current) {
           setMatrix(null);
           setMatrixError(e instanceof Error ? e.message : 'Depth matrix fetch failed');
         }
       } finally {
-        if (!signal?.aborted) setMatrixLoading(false);
+        if (!signal?.aborted && seq === matrixSeq.current) setMatrixLoading(false);
       }
     },
     [orderUsd, direction]
@@ -188,6 +196,7 @@ export function useExecutionState(params: {
   }, [loadExecution, loadMatrix]);
 
   const exportExecutionBundle = useCallback(() => {
+    if (!data || loading || matrixLoading) return;
     downloadDeskAuditBundle({
       desk: 'execution',
       filenameSlug: `${data?.symbol || 'SOL'}-${orderUsd}`,
@@ -201,7 +210,7 @@ export function useExecutionState(params: {
       inputs: { mint: selectedMint, pool: selectedPool || null, orderUsd, direction },
       outputs: { execution: data, matrix, cashAndCarry: carryScan },
     });
-  }, [data, matrix, carryScan, selectedMint, selectedPool, orderUsd, direction]);
+  }, [loading, matrixLoading, data, matrix, carryScan, selectedMint, selectedPool, orderUsd, direction]);
 
   useDeskCommandListener('execution', {
     onRefresh: refreshAll,

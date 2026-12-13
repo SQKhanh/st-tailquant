@@ -109,6 +109,7 @@ export function exportBacktestBundleFile(params: {
         : `cohort-${params.strategy}`,
     permalinkState: {
       tab: 'backtester',
+      customPools: params.data?.basket?.cohortMeta?.customCandidates,
       mode: params.mode,
       pool: params.mode === 'single' ? params.poolAddress : undefined,
       strategy: params.strategy,

@@ -417,10 +417,12 @@ describe('TailQuant v12.1 Wave 2 Quant Engines & Terminal Utilities', () => {
     }));
     const twap = recommendTwapSplits(unroutableTiers, 5_000_000, 25);
     expect(twap.unroutable).toBe(true);
+    expect(twap.estimatedSavedUsd).toBeNull();
     expect(twap.recommendedSliceSlippageBps).toBeNull();
     const { rows } = buildExitLadder(unroutableTiers, 5_000_000, twap.optimalSlices, {});
     for (const r of rows) {
       expect(r.unroutable).toBe(true);
+      expect(r.savingsVsSingleClipUsd).toBeNull();
       expect(r.estimatedSlippageBps).toBeNull();
       expect(r.historicalReplayWinRatePct).toBeNull();
     }

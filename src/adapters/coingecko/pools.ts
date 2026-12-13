@@ -45,8 +45,8 @@ export async function getPoolOhlcv(
 }
 
 export async function getSolanaPoolsDiscovery(signal?: AbortSignal) {
-  return withTtlCache('pools:discovery:v2', 60_000, async () => {
-    const [trendingRes, newRes, microRes, bluechipMulti] = await Promise.all([
+  return withTtlCache('pools:discovery:v3', 60_000, async () => {
+    const results = await Promise.allSettled([
       cgFetch<{ data: RawPool[] }>(
         '/onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1',
         signal
@@ -55,14 +55,21 @@ export async function getSolanaPoolsDiscovery(signal?: AbortSignal) {
       cgFetch<{ data: RawPool[] }>(
         '/onchain/pools/megafilter?networks=solana&reserve_in_usd_min=2500&reserve_in_usd_max=80000&h24_volume_usd_min=5000&sort=h24_volume_usd_desc&page=1',
         signal
-      ).catch(() => ({ data: [] as RawPool[] })),
+      ),
       cgFetch<{ data: RawPool[] }>(
         `/onchain/networks/solana/pools/multi/${PRESET_POOLS.map((p) => p.address).join(',')}`,
         signal
-      ).catch(() => ({ data: [] as RawPool[] })),
+      ),
     ]);
 
+    const names = ['trending', 'new pools', 'megafilter', 'bluechips'];
+    const sourceFailures = names.filter((_, i) => results[i].status === 'rejected');
+    if (sourceFailures.length === names.length) throw new Error('Pool discovery unavailable');
+    const [trendingRes, newRes, microRes, bluechipMulti] = results.map(r =>
+      r.status === 'fulfilled' ? r.value : { data: [] as RawPool[] }
+    );
     return {
+      sourceFailures,
       bluechips: (bluechipMulti.data || []).map((p) => mapRawPool(p, 'bluechip')),
       trending: (trendingRes.data || []).map((p) => mapRawPool(p, 'trending')).filter((p) => !p.isAnomalyFlagged),
       newPools: (newRes.data || []).map((p) => mapRawPool(p, 'new_longtail')).filter((p) => !p.isAnomalyFlagged),

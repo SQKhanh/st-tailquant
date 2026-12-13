@@ -57,7 +57,7 @@ export function MarketPulseRibbon({
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 tnum text-tq-muted">
           <span className="inline-flex items-center gap-1.5 font-medium text-tq-ink">
             <Clock className="h-3 w-3 text-tq-accent" />
-            <span data-testid="freshness-clock">Synced {ageSec}s ago</span>
+            <span data-testid="freshness-clock"><span className="hidden sm:inline">Desk </span>{ageSec}s ago</span>
           </span>
           <span className="hidden text-tq-border sm:inline">|</span>
           <span className="hidden text-tq-muted 2xl:inline">{DESK_NAMES[activeTab]}</span>
@@ -73,7 +73,7 @@ export function MarketPulseRibbon({
           <span className="hidden font-medium text-tq-ink md:inline">
             Powered by CoinGecko API ·{' '}
             <span className={health?.services?.coingecko?.ok === false ? 'text-tq-warn' : 'text-tq-pos'}>
-              {health?.services?.coingecko?.ok === false ? 'Syncing' : 'Live'}
+              {health?.services?.coingecko?.ok ? 'Online' : health ? 'Degraded' : 'Checking'}
             </span>
           </span>
           {rpcSlot && (
@@ -102,11 +102,11 @@ export function MarketPulseRibbon({
           <button
             type="button"
             onClick={onRefreshActiveDesk}
-            aria-label="Refresh active desk"
-            className="inline-flex min-h-[44px] items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-tq-ink hover:bg-tq-surface hover:text-tq-accent lg:min-h-0"
+            title="Refresh active desk"
+            className="inline-flex min-h-[44px] min-w-[44px] justify-center lg:min-w-0 items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-tq-ink hover:bg-tq-surface hover:text-tq-accent lg:min-h-0"
           >
             <RefreshCw className="h-3 w-3 text-tq-accent" />
-            <span>Sync Now</span>
+            <span className="sr-only sm:not-sr-only">Sync Now</span>
             <kbd className="hidden rounded border border-tq-border px-1 tq-code text-[10px] text-tq-muted sm:inline">
               R
             </kbd>
@@ -115,6 +115,7 @@ export function MarketPulseRibbon({
           <button
             type="button"
             aria-pressed={autoRefreshEnabled}
+            title="Auto-refresh every 30 seconds"
             onClick={onToggleAutoRefresh}
             className={`inline-flex min-h-[44px] items-center gap-1.5 rounded px-2 py-0.5 text-[11px] font-medium lg:min-h-0 ${
               autoRefreshEnabled
@@ -123,14 +124,14 @@ export function MarketPulseRibbon({
             }`}
           >
             <Radio className={`h-3 w-3 ${autoRefreshEnabled ? 'text-tq-accent' : 'text-tq-muted'}`} />
-            <span>Auto-Refresh (30s): {autoRefreshEnabled ? 'ON' : 'OFF'}</span>
+            <span><span className="hidden sm:inline">Auto-refresh (30s)</span><span className="sm:hidden">30s</span> {autoRefreshEnabled ? 'ON' : 'OFF'}</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenShortcuts}
             aria-label="Open keyboard shortcuts help"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-tq-ink hover:text-tq-accent lg:min-h-0 lg:min-w-0"
+            className="hidden sm:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-tq-ink hover:text-tq-accent lg:min-h-0 lg:min-w-0"
           >
             <Keyboard className="h-3.5 w-3.5 text-tq-accent" />
             <span className="tq-code">?</span>

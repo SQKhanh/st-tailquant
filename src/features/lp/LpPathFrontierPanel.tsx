@@ -148,7 +148,7 @@ export function LpPathFrontierPanel({
             </svg>
           </div>
 
-          <div className="min-w-0 overflow-x-auto p-2.5 lg:col-span-7">
+          <div tabIndex={0} className="min-w-0 overflow-x-auto p-2.5 lg:col-span-7">
             <table className="w-full text-left text-[11px] tnum">
               <thead className="border-b border-tq-border text-[10px] font-medium text-tq-muted">
                 <tr>

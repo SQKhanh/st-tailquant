@@ -50,15 +50,15 @@ body {
   --tq-ink-strong: #030712;
   --tq-muted: #4b5563;
   --tq-muted-soft: #6b7280;
-  --tq-accent: #047857;
+  --tq-accent: #006447;
   --tq-accent-soft: rgba(4, 120, 87, 0.08);
-  --tq-cta-bg: #047857;
+  --tq-cta-bg: #006447;
   --tq-cta-border: #065f46;
   --tq-cta-fg: #ffffff;
-  --tq-pos: #047857;
-  --tq-neg: #be123c;
-  --tq-warn: #a16207;
-  --tq-info: #0369a1;
+  --tq-pos: #006447;
+  --tq-neg: #a61138;
+  --tq-warn: #804900;
+  --tq-info: #075985;
   --tq-chart-grid: #e2e8f0;
   --tq-chart-axis: #6b7280;
   --tq-cone-fill: rgba(3, 105, 161, 0.12);
@@ -166,8 +166,8 @@ body {
     --tq-ink: #111827;
     --tq-ink-strong: #030712;
     --tq-muted: #4b5563;
-    --tq-accent: #047857;
-    --tq-pos: #047857;
+    --tq-accent: #006447;
+    --tq-pos: #006447;
     --tq-neg: #be123c;
     --tq-warn: #a16207;
     --tq-info: #0369a1;
@@ -226,4 +226,26 @@ body {
 
 [data-theme="light"] .tq-only-when-light {
   display: inline-flex;
+}
+
+:where(button, a, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--tq-info);
+  outline-offset: 2px;
+}
+html { scroll-padding-top: 7rem; }
+@media (max-width: 1023px) {
+  main .overflow-x-auto:has(table) { max-width: 100%; overscroll-behavior-x: contain; }
+  main .overflow-x-auto table { width: max-content; min-width: 100%; }
+  .depth-matrix :is(td, th):first-child { display: none; }
+  main .overflow-x-auto .depth-matrix :is(td, th):nth-child(2),
+  main .overflow-x-auto :is(td, th):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    max-width: 36vw;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    background: var(--tq-surface);
+    box-shadow: 1px 0 var(--tq-border);
+  }
 }

@@ -57,7 +57,7 @@ export function RwaMonitorTable({
         )}
       </div>
 
-      <div className="overflow-x-auto">
+      <div tabIndex={0} className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
             <tr>

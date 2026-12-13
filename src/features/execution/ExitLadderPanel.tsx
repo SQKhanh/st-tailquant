@@ -63,7 +63,7 @@ export function ExitLadderPanel({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div tabIndex={0} className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
               <tr>
@@ -112,7 +112,7 @@ export function ExitLadderPanel({
                       {row.unroutable || row.estimatedSlippageBps === null ? '—' : fmtUsd(row.totalSlippageCostUsd)}
                     </td>
                     <td className="py-2 pr-3 text-right text-tq-pos">
-                      {row.unroutable || row.estimatedSlippageBps === null ? '—' : fmtUsd(row.savingsVsSingleClipUsd)}
+                      {row.unroutable || row.savingsVsSingleClipUsd === null ? '—' : fmtUsd(row.savingsVsSingleClipUsd)}
                     </td>
                     <td className="py-2 pr-3 text-right whitespace-nowrap text-tq-ink">
                       {row.almgrenDrift90Usd > 0.05 ? `±${fmtUsd(row.almgrenDrift90Usd)}` : '$0.00'}
@@ -127,7 +127,7 @@ export function ExitLadderPanel({
                             : 'Single clip'}
                     </td>
                     <td className="py-2 text-right font-sans text-[10px] text-tq-muted">
-                      {row.routeLabels.slice(0, 2).join(', ') || 'Jupiter'}
+                      {row.unroutable ? '—' : row.routeLabels.slice(0, 2).join(', ') || 'Jupiter'}
                     </td>
                   </tr>
                 );

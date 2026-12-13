@@ -158,7 +158,7 @@ export function StatsAndRegimePanel({
         </div>
 
         {regimes.length > 0 ? (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="w-full text-left text-xs tnum">
               <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
                 <tr>

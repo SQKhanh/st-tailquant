@@ -1,31 +1,35 @@
 'use client';
 
 import React from 'react';
+import { SampleSummary } from '@/features/backtester/SampleSummary';
 import Link from 'next/link';
-import { fmtNegPct, fmtNum, fmtPct, fmtPrice, fmtUsd } from '@/domain/shared/format';
+import { fmtNegPct, fmtNum, fmtPct, fmtPp, fmtPrice, fmtUsd } from '@/domain/shared/format';
 import { getUsEquitySessionStatus } from '@/domain/shared/rwa-session';
-import type { BriefStateView } from './briefExport';
+import { splitExample, type BriefStateView } from './briefExport';
 
 export function BriefSections({
+  backtestUrl,
   brief,
   loading,
 }: {
+  backtestUrl?: string;
   brief: BriefStateView;
   loading: boolean;
 }) {
+  const example = splitExample(brief.matrix);
   const equitySession = getUsEquitySessionStatus();
 
   return (
     <div className="space-y-3.5">
       <section className="min-w-0 rounded-md border border-tq-border bg-tq-surface p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold text-tq-pos">
-            1. Survivorship-Bias Verdict (90d Solana Cohort + Delisted Dead Tokens)
-          </h3>
+          <h2 className="text-xs font-bold text-tq-pos">
+            1. How much does pool selection change the result?
+          </h2>
           <div className="flex items-center gap-2">
-            <span className="tnum text-[11px] text-tq-muted">EMA (9/21) Breakout · 1d (90d)</span>
+
             <Link
-              href="/?tab=backtester"
+              href={backtestUrl ?? "/?tab=backtester"}
               className="inline-flex min-h-[44px] items-center rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[10px] font-semibold text-tq-pos hover:border-tq-accent lg:min-h-0 sm:px-2 sm:py-0.5"
             >
               Open Backtester →
@@ -33,27 +37,34 @@ export function BriefSections({
           </div>
         </div>
         {brief.basket ? (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 tnum">
+          <>
+          <SampleSummary basket={brief.basket} />
+          <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4 tnum">
             <div className="rounded border border-tq-border bg-tq-surface-alt p-3">
-              <div className="text-[11px] font-medium text-tq-muted">Unbiased Cohort Net</div>
+              <div className="text-[11px] font-medium text-tq-muted">All sampled · Net</div>
               <div className={`mt-1 text-lg font-bold ${brief.basket.unbiasedNetReturnPct >= 0 ? 'text-tq-pos' : 'text-tq-neg'}`}>
                 {fmtPct(brief.basket.unbiasedNetReturnPct)}
               </div>
-              <div className="text-[10px] text-tq-muted">{brief.basket.poolCount} pools incl. delisted</div>
+              <div className="text-[10px] text-tq-muted">{brief.basket.poolCount} pools sampled</div>
             </div>
             <div className="rounded border border-tq-border bg-tq-surface-alt p-3">
-              <div className="text-[11px] font-medium text-tq-muted">Survivor-Only Illusion</div>
+              <div className="text-[11px] font-medium text-tq-muted">Survivors only</div>
               <div className="mt-1 text-lg font-bold text-tq-warn">
-                {fmtPct(brief.basket.survivorOnlyNetReturnPct)}
+                {brief.basket.survivorCount > 0 ? fmtPct(brief.basket.survivorOnlyNetReturnPct) : 'N/A'}
               </div>
               <div className="text-[10px] text-tq-muted">{brief.basket.survivorCount} surviving pools</div>
             </div>
             <div className="rounded border border-tq-border bg-tq-surface-alt p-3">
-              <div className="text-[11px] font-medium text-tq-muted">Strategy Bias Gap</div>
+              <div className="text-[11px] font-medium text-tq-muted">Strategy gap</div>
               <div className="mt-1 text-lg font-bold text-tq-neg">
-                {fmtPct(brief.basket.survivorshipBiasGapPct)}
+                {brief.basket.survivorCount > 0 ? fmtPp(brief.basket.survivorshipBiasGapPct) : 'N/A'}
               </div>
-              <div className="text-[10px] text-tq-muted">Asset B&amp;H Gap {fmtPct(brief.basket.assetSurvivorshipGapPct)}</div>
+              <div className="text-[10px] text-tq-muted">
+                Asset B&amp;H Gap{' '}
+                {brief.basket.survivorCount > 0
+                  ? fmtPp(brief.basket.assetSurvivorshipGapPct)
+                  : 'N/A (0 survivors)'}
+              </div>
             </div>
             <div className="rounded border border-tq-border bg-tq-surface-alt p-3">
               <div className="text-[11px] font-medium text-tq-muted">Dead / Collapsed</div>
@@ -61,10 +72,11 @@ export function BriefSections({
                 {brief.basket.distressedCount}/{brief.basket.poolCount} ({brief.basket.distressedRatePct.toFixed(0)}%)
               </div>
               <div className="text-[10px] text-tq-muted">
-                {brief.basket.totalInactiveSolanaTracked?.toLocaleString() ?? 0} SOL inactive tracked
+                {brief.basket.totalInactiveSolanaTracked?.toLocaleString() ?? 'N/A'} in directory
               </div>
             </div>
           </div>
+          </>
         ) : (
           <div className="text-xs text-tq-muted">{loading ? 'Evaluating historical cohort...' : 'Unavailable'}</div>
         )}
@@ -72,23 +84,33 @@ export function BriefSections({
 
       <section className="min-w-0 rounded-md border border-tq-border bg-tq-surface p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold text-tq-info">
-            2. Execution Dispersion &amp; RWA Net Arbitrage Check ($25K Notional)
-          </h3>
+          <h2 className="text-xs font-bold text-tq-info">
+            2. What could splitting a {brief.matrix ? fmtUsd(brief.matrix.orderSizeUsd, true) : 'Solana'} order save?
+          </h2>
           <div className="flex items-center gap-2">
             <span className="tnum text-[11px] text-tq-muted">
               US Equity Session: {equitySession.label}
             </span>
             <Link
-              href="/?tab=execution"
+              href={example && brief.matrix
+                ? `/?tab=execution&mint=${example.mint}&pool=${example.poolAddress}&sizeUsd=${brief.matrix.orderSizeUsd}&dir=${brief.matrix.direction}`
+                : '/?tab=execution'}
               className="inline-flex min-h-[44px] items-center rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[10px] font-semibold text-tq-info hover:border-tq-accent lg:min-h-0 sm:px-2 sm:py-0.5"
             >
-              Audit Execution →
+              Audit {example?.symbol ?? 'execution'}
             </Link>
           </div>
         </div>
+        {example && (
+          <p className="mb-3 text-xs leading-relaxed text-tq-ink">
+            Largest modeled saving in this sample · <strong>{example.symbol}</strong> in {example.optimalSlices} clips of {fmtUsd(example.optimalClipSizeUsd)}
+            {' '}cuts estimated impact by <strong>{fmtUsd(example.savingsUsd)}</strong>. The 90% price drift estimate is {fmtUsd(example.almgrenDrift90Usd)}.
+            {' '}Quotes can change between clips.
+          </p>
+        )}
+        {!brief.matrix && <p className="text-xs text-tq-muted">{loading ? 'Checking Jupiter routes…' : 'Execution quotes unavailable.'}</p>}
         {brief.matrix && (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="w-full text-left text-xs tnum">
               <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
                 <tr>
@@ -126,9 +148,9 @@ export function BriefSections({
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
         <section className="min-w-0 rounded-md border border-tq-border bg-tq-surface p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-bold text-tq-warn">
+            <h2 className="text-xs font-bold text-tq-warn">
               3. LP Yield vs LVR Arbitrage Bleed ({brief.lpTop?.poolName ?? 'SOL/USDC'})
-            </h3>
+            </h2>
             <Link
               href="/?tab=lp"
               className="inline-flex min-h-[44px] items-center rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[10px] font-semibold text-tq-warn hover:border-tq-accent lg:min-h-0 sm:px-2 sm:py-0.5"
@@ -167,9 +189,9 @@ export function BriefSections({
 
         <section className="min-w-0 rounded-md border border-tq-border bg-tq-surface p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-bold text-tq-info">
+            <h2 className="text-xs font-bold text-tq-info">
               4. Wallet Anti-Spoof NAV &amp; Concentration Audit
-            </h3>
+            </h2>
             <Link
               href="/?tab=wallet"
               className="inline-flex min-h-[44px] items-center rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[10px] font-semibold text-tq-info hover:border-tq-accent lg:min-h-0 sm:px-2 sm:py-0.5"

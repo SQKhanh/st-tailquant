@@ -9,6 +9,7 @@ import type { SolanaPoolSummary } from '@/domain/shared/types';
 
 export function CohortControls({
   mode,
+  canExport,
   setMode,
   customInput,
   setCustomInput,
@@ -27,6 +28,7 @@ export function CohortControls({
   permalinkState,
   isActive,
 }: {
+  canExport: boolean;
   mode: 'single' | 'basket';
   setMode: (m: 'single' | 'basket') => void;
   customInput: string;
@@ -52,25 +54,25 @@ export function CohortControls({
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setMode('basket')}
+            aria-pressed={mode === 'basket'} onClick={() => setMode('basket')}
             className={`min-h-[44px] rounded border px-2.5 py-1 text-xs font-semibold lg:min-h-0 ${
               mode === 'basket'
                 ? 'border-tq-accent bg-tq-accent-soft text-tq-accent'
                 : 'border-tq-border bg-tq-surface-alt text-tq-muted hover:text-tq-ink'
             }`}
           >
-            Unbiased Cohort (Live + Dead)
+            All Sampled Pools
           </button>
           <button
             type="button"
-            onClick={() => setMode('single')}
+            aria-pressed={mode === 'single'} onClick={() => setMode('single')}
             className={`min-h-[44px] rounded border px-2.5 py-1 text-xs font-semibold lg:min-h-0 ${
               mode === 'single'
                 ? 'border-tq-accent bg-tq-accent-soft text-tq-accent'
                 : 'border-tq-border bg-tq-surface-alt text-tq-muted hover:text-tq-ink'
             }`}
           >
-            Single Pool Audit
+            Single Pool
           </button>
         </div>
 
@@ -80,12 +82,12 @@ export function CohortControls({
               e.preventDefault();
               onSearch();
             }}
-            className="flex min-w-[220px] flex-1 items-center gap-1.5"
+            className="flex w-full min-w-0 flex-col gap-1.5 min-[380px]:w-auto min-[380px]:min-w-[220px] min-[380px]:flex-1 min-[380px]:flex-row min-[380px]:items-center"
           >
             <input
               data-tq-focus-desk="backtester"
               type="text"
-              value={searchQuery}
+              aria-label="Ticker or pool address" value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search ticker or pool address..."
               className="min-h-[44px] w-full min-w-0 flex-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs text-tq-ink placeholder:text-tq-muted lg:min-h-0"
@@ -109,7 +111,7 @@ export function CohortControls({
             <input
               data-tq-focus-desk="backtester"
               type="text"
-              value={customInput}
+              aria-label="Custom Solana pool address" value={customInput}
               onChange={(e) => setCustomInput(e.target.value)}
               placeholder="Paste pool address..."
               className="min-h-[44px] w-full min-w-0 flex-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 tq-code text-xs text-tq-ink placeholder:text-tq-muted lg:min-h-0"
@@ -119,38 +121,32 @@ export function CohortControls({
               className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-accent bg-tq-accent-soft px-2.5 py-1 text-xs font-semibold text-tq-accent hover:opacity-90 lg:min-h-0"
             >
               <Plus className="h-3.5 w-3.5" />
-              Inject Pool
+              Add Pool
             </button>
           </form>
         )}
 
         <div className="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            onClick={onExportCsv}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-xs text-tq-ink hover:border-tq-accent lg:min-h-0"
-          >
-            <Download className="h-3 w-3 text-tq-info" />
-            Export CSV
-          </button>
-          <button
-            type="button"
-            onClick={onExportJson}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-xs text-tq-ink hover:border-tq-accent lg:min-h-0"
-          >
-            <Download className="h-3 w-3 text-tq-accent" />
-            Export JSON
-          </button>
-          {onExportBundle && (
-            <button
-              type="button"
-              onClick={onExportBundle}
-              className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-xs text-tq-ink hover:border-tq-accent lg:min-h-0"
-            >
-              <Download className="h-3 w-3 text-tq-accent" />
-              Export Bundle
-            </button>
-          )}
+          <details className="relative" onBlur={e => {
+            if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+          }} onKeyDown={e => {
+            if (e.key === 'Escape') {
+              e.currentTarget.open = false;
+              e.currentTarget.querySelector('summary')?.focus();
+            }
+          }}>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded border border-tq-border px-3 text-xs font-medium lg:min-h-7">
+              <Download className="h-3.5 w-3.5" /> Export ▾
+            </summary>
+            <div className="absolute left-0 z-20 mt-1 grid w-40 rounded border border-tq-border bg-tq-elevated p-1 shadow-lg sm:left-auto sm:right-0">
+              {([['CSV', onExportCsv], ['JSON', onExportJson], ['Audit bundle', onExportBundle]] as const).map(([name, action]) => action && (
+                <button key={name} type="button" disabled={!canExport} className="min-h-11 rounded px-2 text-left text-xs hover:bg-tq-surface-alt disabled:opacity-50"
+                  onClick={e => { action(); e.currentTarget.closest('details')!.open = false; }}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          </details>
           {permalinkState && <PermalinkButton state={permalinkState} syncUrl={Boolean(isActive)} />}
         </div>
       </div>

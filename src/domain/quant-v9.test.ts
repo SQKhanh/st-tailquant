@@ -147,7 +147,7 @@ describe('TailQuant v9.1 Audit Remediation Invariants (26–30)', () => {
     const lastPt = basket.combinedEquityCurve[basket.combinedEquityCurve.length - 1];
     expect(lastPt.iso.slice(0, 10)).toBe('2026-12-09');
     expect(basket.assetSurvivorshipGapPct).toBeCloseTo(
-      basket.survivorAssetReturnPct - basket.unbiasedAssetReturnPct,
+      basket.survivorAssetReturnPct! - basket.unbiasedAssetReturnPct,
       10
     );
   });

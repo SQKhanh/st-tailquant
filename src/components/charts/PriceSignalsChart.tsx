@@ -176,7 +176,7 @@ export function PriceSignalsChart({
         </div>
       </div>
 
-      <div ref={containerRef} className="h-[196px] w-full" aria-label="Interactive Price and Trade Signals Canvas" />
+      <div ref={containerRef} className="h-[196px] w-full" role="img" aria-label="Interactive Price and Trade Signals Canvas" />
     </div>
   );
 }

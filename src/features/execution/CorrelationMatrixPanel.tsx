@@ -136,7 +136,7 @@ export function CorrelationMatrixPanel() {
       ) : (
         matrix && (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <div className="overflow-x-auto">
+            <div tabIndex={0} className="overflow-x-auto">
               <table className="w-full border-separate border-spacing-1 text-center tnum text-[11px]">
                 <thead>
                   <tr className="text-[10px] text-tq-muted">
@@ -166,7 +166,7 @@ export function CorrelationMatrixPanel() {
               </table>
             </div>
 
-            <div className="overflow-x-auto">
+            <div tabIndex={0} className="overflow-x-auto">
               <table className="w-full text-left tnum text-xs">
                 <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
                   <tr>

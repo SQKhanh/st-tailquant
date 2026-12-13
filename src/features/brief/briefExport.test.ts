@@ -31,6 +31,25 @@ function makeUnroutableRow(symbol: string): ExecutionMatrixRow {
 }
 
 describe('Brief Export Formula Injection & UNROUTABLE Parity', () => {
+  it('pairs the quoted split with drift and excludes missing baselines from savings', () => {
+    const row: ExecutionMatrixRow = {
+      ...makeUnroutableRow('TEST'), status: 'ROUTABLE', singleClipImpactBps: 100,
+      optimalTwapImpactBps: 60, optimalSlices: 4, optimalClipSizeUsd: 250, savingsUsd: 4, almgrenDrift90Usd: 8,
+    };
+    const state = {
+      generatedAt: '2026-12-13T00:00:00Z', slot: null, basket: null, lpTop: null,
+      lpVolPct: 0, lpDailyVolPct: 0, topRwas: [], wallet: null, walletStress: [],
+      matrix: {
+        orderSizeUsd: 1000, direction: 'buy' as const, bestSymbol: 'TEST', worstSymbol: 'TEST',
+        dispersionBps: 0, rows: [row, { ...row, symbol: 'MISSING', singleClipImpactBps: null, savingsUsd: 999 }],
+      },
+    };
+    for (const output of [buildBriefMarkdownSummary(state), buildBriefCsvExport(state)]) {
+      expect(output).toContain('$4.00 | 90% drift ±$8.00');
+      expect(output).not.toContain('$999');
+    }
+  });
+
   it('escapes dangerous spreadsheet formulas via escapeCsvCell while keeping UNROUTABLE honest', () => {
     const csv = buildBriefCsvExport({
       generatedAt: '2026-12-10T12:00:00Z',

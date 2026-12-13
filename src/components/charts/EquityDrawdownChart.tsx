@@ -197,7 +197,7 @@ export function EquityDrawdownChart({
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5 font-medium text-tq-pos">
             <span className="h-0.5 w-3.5 bg-[var(--tq-pos)]" />
-            {mode === 'basket' ? 'Unbiased Net Equity' : 'Net Equity'}
+            {mode === 'basket' ? 'Sample net' : 'Net Equity'}
           </span>
           <span className="inline-flex items-center gap-1.5 text-tq-muted">
             <span className="h-0.5 w-3.5 border-t border-dotted border-[var(--tq-muted)]" />
@@ -206,12 +206,12 @@ export function EquityDrawdownChart({
           {hasSurvivor && (
             <span className="inline-flex items-center gap-1.5 font-medium text-tq-warn">
               <span className="h-0.5 w-3.5 border-t border-dashed border-[var(--tq-warn)]" />
-              Survivor-Only Illusion
+              Survivors only
             </span>
           )}
           <span className="inline-flex items-center gap-1.5 text-tq-neg">
             <span className="h-2 w-2.5 rounded-[1px] bg-[var(--tq-neg)] opacity-75" />
-            Underwater DD
+            Drawdown
           </span>
         </div>
 
@@ -241,7 +241,7 @@ export function EquityDrawdownChart({
       <div
         ref={containerRef}
         className="h-[304px] w-full rounded border border-tq-border"
-        aria-label="Interactive Equity & Drawdown Canvas"
+        role="img" aria-label="Interactive Equity & Drawdown Canvas"
       />
     </div>
   );

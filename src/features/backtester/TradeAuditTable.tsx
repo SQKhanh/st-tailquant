@@ -26,7 +26,7 @@ export function TradeAuditTable({
           <h3 className="mb-2 text-xs font-semibold text-tq-ink">
             Cross-Strategy Benchmark (Same Live OHLCV + Friction)
           </h3>
-          <div className="overflow-x-auto">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
                 <tr>
@@ -82,7 +82,7 @@ export function TradeAuditTable({
           )}
         </div>
 
-        <div className="max-h-64 overflow-x-auto overflow-y-auto">
+        <div tabIndex={0} className="max-h-64 overflow-x-auto overflow-y-auto">
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 bg-tq-surface text-[11px] font-medium text-tq-muted">
               <tr className="border-b border-tq-border">

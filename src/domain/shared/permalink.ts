@@ -7,6 +7,7 @@ export interface TailQuantPermalinkState {
   tab?: PermalinkTabId;
   mode?: 'single' | 'basket';
   pool?: string;
+  customPools?: string[];
   strategy?: BacktestStrategyId;
   timeframe?: 'hour' | '4h' | 'day' | 'minute';
   timing?: 'close' | 'next_open';
@@ -59,6 +60,9 @@ export function parsePermalinkSearchParams(search: string): TailQuantPermalinkSt
 
   const rawMode = sp.get('mode');
   if (rawMode === 'single' || rawMode === 'basket') out.mode = rawMode;
+
+  const custom = [...new Set((sp.get('customPools') || '').split(',').filter(isValidBase58))].slice(0, 6);
+  if (custom.length) out.customPools = custom;
 
   const pool = sp.get('pool')?.trim() || '';
   if (pool && isValidBase58(pool)) out.pool = pool;
@@ -116,6 +120,9 @@ export function buildPermalinkSearchString(state: TailQuantPermalinkState): stri
     sp.set('tab', state.tab === 'backtester' ? 'backtest' : state.tab);
   }
   if (state.mode) sp.set('mode', state.mode);
+  if (state.mode === 'basket' && state.customPools?.length) {
+    sp.set('customPools', state.customPools.filter(isValidBase58).slice(0, 6).join(','));
+  }
   if (state.pool && isValidBase58(state.pool)) sp.set('pool', state.pool);
   if (state.mint && isValidBase58(state.mint)) sp.set('mint', state.mint);
   if (state.address && isValidBase58(state.address)) sp.set('address', state.address);

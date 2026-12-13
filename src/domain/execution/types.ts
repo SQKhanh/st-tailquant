@@ -73,7 +73,7 @@ export interface ExitLadderRow {
   estimatedSlippageBps: number | null;
   totalSlippageCostUsd: number;
   netProceedsUsd: number;
-  savingsVsSingleClipUsd: number;
+  savingsVsSingleClipUsd: number | null;
   hasLiveJupiterQuote: boolean;
   routeLabels: string[];
   scheduleDurationHours: number;

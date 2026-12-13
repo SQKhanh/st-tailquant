@@ -317,7 +317,8 @@ describe('Execution Slippage, Microstructure & Wallet HHI', () => {
     const { rows: flatLadder } = buildExitLadder(flatHighTiers, 25_000, flatTwap.optimalSlices);
     const matchingRow = flatLadder.find((r) => r.clips === flatTwap.optimalSlices);
     expect(matchingRow).toBeDefined();
-    expect(flatTwap.estimatedSavedUsd).toBeCloseTo(matchingRow!.savingsVsSingleClipUsd, 6);
+    if (matchingRow?.savingsVsSingleClipUsd == null) throw new Error('Expected a quoted reference and a routable split');
+    expect(flatTwap.estimatedSavedUsd).toBeCloseTo(matchingRow.savingsVsSingleClipUsd, 6);
     expect(flatTwap.estimatedSavedUsd).toBeCloseTo(1.25, 2); // never $624!
 
     // Deep liquid market (size impact <= 25 bps across all tiers) -> 1 clip, $0 saved

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { rememberDesk } from '@/features/shared/briefSnapshot';
 import Link from 'next/link';
 import {
   ArrowLeftRight,
@@ -34,10 +35,10 @@ const TABS: Array<{
   mobileLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'backtester', label: '1. DEX Backtester', mobileLabel: '1. Backtest', icon: TrendingUp },
-  { id: 'lp', label: '2. LP Planner', mobileLabel: '2. LP Risk', icon: Layers },
-  { id: 'execution', label: '3. Execution Auditor', mobileLabel: '3. Exec', icon: ArrowLeftRight },
-  { id: 'wallet', label: '4. Wallet Risk & Blink', mobileLabel: '4. Wallet', icon: ShieldCheck },
+  { id: 'backtester', label: 'DEX Backtester', mobileLabel: 'Backtest', icon: TrendingUp },
+  { id: 'lp', label: 'LP Planner', mobileLabel: 'LP Planner', icon: Layers },
+  { id: 'execution', label: 'Execution Auditor', mobileLabel: 'Execution', icon: ArrowLeftRight },
+  { id: 'wallet', label: 'Wallet Risk', mobileLabel: 'Wallet', icon: ShieldCheck },
 ];
 
 export function TerminalHeader({
@@ -56,7 +57,7 @@ export function TerminalHeader({
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1 sm:px-4">
         <div className="flex min-w-0 items-center gap-2">
           <div
-            className="hidden h-6 w-6 shrink-0 items-center justify-center rounded border border-tq-border bg-tq-surface min-[380px]:flex"
+            className="hidden h-6 w-6 shrink-0 items-center justify-center rounded border border-tq-border bg-tq-surface min-[420px]:flex"
             aria-hidden="true"
           >
             <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5">
@@ -78,12 +79,9 @@ export function TerminalHeader({
           </div>
 
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="font-display shrink-0 whitespace-nowrap text-sm font-bold text-tq-ink-strong sm:text-base">
-              TailQuant
-            </span>
-            <span className="tnum shrink-0 rounded bg-tq-surface-alt px-1.5 py-0.5 text-[10px] font-semibold text-tq-accent">
-              v13.2
-            </span>
+            <h1 style={{ fontSize: '1rem' }} className="font-display shrink-0 whitespace-nowrap font-bold text-tq-ink-strong">
+              TailQuant<span className="sr-only"> — {TABS.find(t => t.id === activeTab)?.label}</span>
+            </h1>
             <span
               className={`inline-block h-1.5 w-1.5 shrink-0 rounded-[1px] ${
                 health?.ok ? 'bg-[var(--tq-pos)]' : 'bg-[var(--tq-warn)]'
@@ -102,6 +100,8 @@ export function TerminalHeader({
               return (
                 <button
                   key={t.id}
+                aria-current={active ? 'page' : undefined}
+                aria-keyshortcuts={String(TABS.indexOf(t) + 1)}
                   type="button"
                   onClick={() => setActiveTab(t.id)}
                   className={`flex items-center gap-1.5 border-b-2 px-2.5 py-1.5 text-xs font-semibold ${
@@ -132,13 +132,13 @@ export function TerminalHeader({
           </button>
 
           <Link
-            href="/brief"
-            aria-label="60s Risk Brief"
-            className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface px-2 py-1 text-[11px] font-medium text-tq-ink hover:border-tq-accent hover:text-tq-accent lg:min-h-0 lg:border-transparent lg:bg-transparent sm:px-2"
+            href="/brief?from=desk"
+            onClick={() => rememberDesk(activeTab)}
+            aria-label="60s Brief — risk report"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded bg-tq-accent px-2 py-1.5 text-xs font-bold text-tq-bg hover:opacity-90 lg:min-h-0"
           >
-            <FileText className="h-3.5 w-3.5 text-tq-warn" />
-            <span className="hidden sm:inline">60s Brief</span>
-            <span className="sm:hidden">Brief</span>
+            <FileText className="hidden h-3.5 w-3.5 sm:inline" />
+            <span>60s Brief</span>
           </Link>
 
           <Link
@@ -163,6 +163,8 @@ export function TerminalHeader({
             return (
               <button
                 key={t.id}
+                aria-current={active ? 'page' : undefined}
+                aria-keyshortcuts={String(TABS.indexOf(t) + 1)}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
                 className={`flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 border-b-2 px-1 py-1.5 text-center ${

@@ -74,7 +74,7 @@ export function recommendTwapSplits(
   recommendedSliceUsd: number;
   recommendedSliceSlippageBps: number | null;
   exceedsTargetBps: boolean;
-  estimatedSavedUsd: number;
+  estimatedSavedUsd: number | null;
   unroutable?: boolean;
 } {
   const valid = tiers.filter(isRoutablePoint);
@@ -85,7 +85,7 @@ export function recommendTwapSplits(
       recommendedSliceUsd: targetOrderUsd,
       recommendedSliceSlippageBps: null,
       exceedsTargetBps: true,
-      estimatedSavedUsd: 0,
+      estimatedSavedUsd: null,
       unroutable: true,
     };
   }
@@ -111,7 +111,7 @@ export function recommendTwapSplits(
       recommendedSliceUsd: targetOrderUsd,
       recommendedSliceSlippageBps: singleUnroutable ? null : singleClipBps,
       exceedsTargetBps: true,
-      estimatedSavedUsd: 0,
+      estimatedSavedUsd: singleUnroutable ? null : 0,
       unroutable: singleUnroutable,
     };
   }
@@ -129,7 +129,7 @@ export function recommendTwapSplits(
   const sliceBps = interpolateImpactBps(valid, sliceUsd);
   const twapCostUsd = computeHiddenCostUsd(targetOrderUsd, sliceBps);
   const estimatedSavedUsd = singleUnroutable
-    ? 0
+    ? null
     : Math.min(targetOrderUsd, Math.max(0, singleCostUsd - twapCostUsd));
   return {
     optimalSlices: chosenClips,

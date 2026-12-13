@@ -55,8 +55,8 @@ export function BacktestParamGrid({
     <div className="space-y-2 p-3">
       <div className="grid grid-cols-2 gap-2">
         <div className={mode === 'single' ? '' : 'col-span-2'}>
-          <label className="mb-0.5 block text-[11px] font-medium text-tq-muted">Strategy</label>
-          <select
+          <label htmlFor="bt-strategy" className="mb-0.5 block text-[11px] font-medium text-tq-muted">Strategy</label>
+          <select id="bt-strategy"
             value={strategy}
             onChange={(e) => setStrategy(e.target.value as BacktestStrategyId)}
             className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-xs text-tq-ink lg:min-h-0"
@@ -72,8 +72,8 @@ export function BacktestParamGrid({
 
         {mode === 'single' && (
           <div>
-            <label className="mb-0.5 block text-[11px] font-medium text-tq-muted">Horizon</label>
-            <select
+            <label htmlFor="bt-horizon" className="mb-0.5 block text-[11px] font-medium text-tq-muted">Horizon</label>
+            <select id="bt-horizon"
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value as 'hour' | '4h' | 'day' | 'minute')}
               className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-xs text-tq-ink lg:min-h-0"
@@ -87,32 +87,32 @@ export function BacktestParamGrid({
         )}
 
         <div>
-          <label className="mb-0.5 block text-[11px] font-medium text-tq-muted">Fill Timing</label>
-          <select
+          <label htmlFor="bt-fill" className="mb-0.5 block text-[11px] font-medium text-tq-muted">Fill Timing</label>
+          <select id="bt-fill"
             value={executionTiming}
             onChange={(e) => setExecutionTiming(e.target.value as 'close' | 'next_open')}
             className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1 text-xs text-tq-ink lg:min-h-0"
           >
             <option value="close">Bar Close</option>
-            <option value="next_open">Next Bar Exec (VWAP)</option>
+            <option value="next_open">Next Bar Open</option>
           </select>
         </div>
 
         <div>
-          <label className="mb-0.5 block text-[11px] font-medium text-tq-muted">Capital ($)</label>
-          <input
+          <label htmlFor="bt-capital" className="mb-0.5 block text-[11px] font-medium text-tq-muted">Capital ($)</label>
+          <input id="bt-capital"
             type="number"
             min={100}
-            max={100_000_000}
-            step={1000}
+            max={10_000_000}
+            step={1}
             value={capitalInput}
             aria-invalid={Boolean(capErr)}
             onChange={(e) => {
               const raw = e.target.value;
               setCapitalInput(raw);
-              const v = parseBoundedNumber(raw, 100, 100_000_000, 'Capital', '$');
-              setCapErr(v.warning);
-              if (v.valid) setCapital(v.clampedValue);
+              const v = parseBoundedNumber(raw, 100, 10_000_000, 'Capital', '$');
+              setCapErr(v.warning ?? (Number.isInteger(v.parsed) ? null : "Use a whole number."));
+              if (v.valid && Number.isInteger(v.parsed)) setCapital(v.clampedValue);
             }}
             className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1 tnum text-xs text-tq-ink lg:min-h-0 ${
               capErr ? 'border-[var(--tq-neg)] ring-1 ring-[var(--tq-neg)]' : 'border-tq-border'
@@ -121,8 +121,8 @@ export function BacktestParamGrid({
         </div>
 
         <div>
-          <label className="mb-0.5 block text-[11px] font-medium text-tq-muted">Fee (bps)</label>
-          <input
+          <label htmlFor="bt-fee" className="mb-0.5 block text-[11px] font-medium text-tq-muted">Fee (bps, 0 = pool)</label>
+          <input id="bt-fee"
             type="number"
             min={0}
             max={500}
@@ -132,8 +132,8 @@ export function BacktestParamGrid({
               const raw = e.target.value;
               setFeeInput(raw);
               const v = parseBoundedNumber(raw, 0, 500, 'Fee', ' bps');
-              setFeeErr(v.warning);
-              if (v.valid) setFeeBps(v.clampedValue);
+              setFeeErr(v.warning ?? (Number.isInteger(v.parsed) ? null : "Use a whole number."));
+              if (v.valid && Number.isInteger(v.parsed)) setFeeBps(v.clampedValue);
             }}
             className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1 tnum text-xs text-tq-ink lg:min-h-0 ${
               feeErr ? 'border-[var(--tq-neg)] ring-1 ring-[var(--tq-neg)]' : 'border-tq-border'
@@ -142,8 +142,8 @@ export function BacktestParamGrid({
         </div>
 
         <div>
-          <label className="mb-0.5 block text-[11px] font-medium text-tq-muted">Stop Loss %</label>
-          <input
+          <label htmlFor="bt-stop" className="mb-0.5 block text-[11px] font-medium text-tq-muted">Stop Loss %</label>
+          <input id="bt-stop"
             type="number"
             min={1}
             max={50}
@@ -153,8 +153,8 @@ export function BacktestParamGrid({
               const raw = e.target.value;
               setStopInput(raw);
               const v = parseBoundedNumber(raw, 1, 50, 'Stop Loss', '%');
-              setStopErr(v.warning);
-              if (v.valid) setStopLossPct(v.clampedValue);
+              setStopErr(v.warning ?? (Number.isInteger(v.parsed) ? null : "Use a whole number."));
+              if (v.valid && Number.isInteger(v.parsed)) setStopLossPct(v.clampedValue);
             }}
             className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1 tnum text-xs text-tq-ink lg:min-h-0 ${
               stopErr ? 'border-[var(--tq-neg)] ring-1 ring-[var(--tq-neg)]' : 'border-tq-border'
@@ -168,7 +168,7 @@ export function BacktestParamGrid({
             <div className="flex gap-1">
               {[1, 2, 3].map((m) => (
                 <button
-                  key={m}
+                  aria-pressed={stressMultiplier === m} key={m}
                   type="button"
                   onClick={() => setStressMultiplier(m)}
                   className={`min-h-[44px] min-w-[44px] flex-1 rounded border py-1 tnum text-xs font-medium lg:min-h-0 lg:min-w-0 ${
@@ -187,7 +187,7 @@ export function BacktestParamGrid({
             <button
               type="button"
               onClick={onRun}
-              disabled={loading}
+              disabled={loading || Boolean(paramWarning)}
               className="tq-btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded px-2.5 py-1 text-xs font-semibold lg:min-h-0 lg:py-1.5"
             >
               <Play className="h-3.5 w-3.5" />
@@ -202,7 +202,7 @@ export function BacktestParamGrid({
           role="alert"
           className="rounded border-l-2 border-l-[var(--tq-neg)] bg-tq-surface-alt px-2.5 py-1.5 text-[11px] font-medium text-tq-neg"
         >
-          {paramWarning}
+          {paramWarning} Showing last valid inputs.
         </div>
       )}
     </div>

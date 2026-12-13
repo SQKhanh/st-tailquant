@@ -72,7 +72,7 @@ export async function getDeadSolanaCohort(
 ) {
   const safeAgg = Math.max(1, Math.round(aggregate));
   const safeLimit = Math.max(1, Math.round(limit));
-  return withTtlCache(`deadcohort:v1:${timeframe}:${safeAgg}:${safeLimit}`, 120_000, async () => {
+  return withTtlCache(`deadcohort:v3:${timeframe}:${safeAgg}:${safeLimit}`, 120_000, async () => {
     const dirRes = await getInactiveSolanaDirectory().catch(() => ({
       data: {
         totalInactiveGlobal: 0,
@@ -97,14 +97,7 @@ export async function getDeadSolanaCohort(
     const candidates = [...DEAD_COHORT_SEED_MINTS, ...dynamicCandidates];
     const settled = await Promise.allSettled(
       candidates.map(async (cand) => {
-        let barsRes = await getTokenOhlcv(cand.mint, timeframe, aggregate, limit, true).catch(
-          () => ({ data: [] as OhlcvBar[] })
-        );
-        if (barsRes.data.length < 8 && timeframe !== 'day') {
-          barsRes = await getTokenOhlcv(cand.mint, 'day', 1, 90, true).catch(() => ({
-            data: [] as OhlcvBar[],
-          }));
-        }
+        const barsRes = await getTokenOhlcv(cand.mint, timeframe, safeAgg, safeLimit, true);
         if (barsRes.data.length < 6) return null;
 
         const poolsRes = await cgFetch<{ data: RawPool[] }>(
@@ -113,55 +106,39 @@ export async function getDeadSolanaCohort(
         const rawTop = poolsRes.data?.[0];
         const mapped = rawTop ? mapRawPool(rawTop, 'delisted_dead') : null;
         const isListedInactive =
-          Boolean(inactiveDir.inactiveByMint[cand.mint]) || cand.cohortStatus === 'DEAD_DELISTED';
+          Boolean(inactiveDir.inactiveByMint[cand.mint]);
 
-        const pool: SolanaPoolSummary = mapped
-          ? {
-              ...mapped,
-              name: mapped.name || `${cand.symbol} / SOL`,
-              category: 'delisted_dead',
-              cohortStatus: isListedInactive ? 'DEAD_DELISTED' : 'DRAWDOWN_COLLAPSED',
-              isInactiveSource: true,
-              feeTierBps: mapped.feeTierBps || 25,
-            }
-          : {
-              address: cand.mint,
-              name: `${cand.symbol} / SOL (Delisted)`,
-              dex: 'solana-inactive',
-              baseMint: cand.mint,
-              quoteMint: 'So11111111111111111111111111111111111111112',
-              baseSymbol: cand.symbol,
-              quoteSymbol: 'SOL',
-              basePriceUsd: barsRes.data[barsRes.data.length - 1]?.close ?? 0,
-              quotePriceUsd: 1,
-              reserveUsd: 1_500,
-              volume24hUsd: 0,
-              volume1hUsd: 0,
-              priceChange24hPct: 0,
-              priceChange1hPct: 0,
-              buys24h: 0,
-              sells24h: 0,
-              poolCreatedAt: null,
-              feeTierBps: 25,
-              isAnomalyFlagged: false,
-              category: 'delisted_dead',
-              cohortStatus: isListedInactive ? 'DEAD_DELISTED' : 'DRAWDOWN_COLLAPSED',
-              isInactiveSource: true,
-            };
-
-        return { pool, bars: barsRes.data };
+        if (!mapped || mapped.baseMint !== cand.mint || !(mapped.reserveUsd > 0)) {
+          throw new Error('Missing matching pool liquidity');
+        }
+        const pool: SolanaPoolSummary = {
+          ...mapped, category: 'delisted_dead', isInactiveSource: true,
+          cohortStatus: isListedInactive ? 'DEAD_DELISTED' : 'DRAWDOWN_COLLAPSED',
+        };
+        return { pool, bars: barsRes.data, stale: barsRes.stale, fetchedAt: barsRes.fetchedAt };
       })
     );
 
     const entries: Array<{ pool: SolanaPoolSummary; bars: OhlcvBar[] }> = [];
-    for (const r of settled) {
-      if (r.status === 'fulfilled' && r.value) entries.push(r.value);
-    }
+    const fetchFailures: string[] = [];
+    const skippedShortHistoryPools: string[] = [];
+    let stale = 'stale' in dirRes && dirRes.stale;
+    let oldestBars = Date.now();
+    settled.forEach((r, i) => {
+      if (r.status === 'rejected') fetchFailures.push(candidates[i].mint);
+      else if (!r.value) skippedShortHistoryPools.push(candidates[i].mint);
+      else {
+        entries.push({ pool: r.value.pool, bars: r.value.bars });
+        stale ||= r.value.stale;
+        oldestBars = Math.min(oldestBars, r.value.fetchedAt);
+      }
+    });
 
     return {
       totalInactiveGlobal: inactiveDir.totalInactiveGlobal,
       totalInactiveSolana: inactiveDir.totalInactiveSolana,
-      entries,
+      entries, fetchFailures, skippedShortHistoryPools, stale, oldestBars,
+      directoryUnavailable: !('stale' in dirRes),
     };
   });
 }

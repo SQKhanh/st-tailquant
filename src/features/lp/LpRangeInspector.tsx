@@ -73,7 +73,7 @@ export function LpRangeInspector({
 
         <div>
           <label className="mb-1 block text-[11px] font-medium text-tq-muted">Horizon (Days)</label>
-          <select
+          <select aria-label="LP horizon in days"
             value={horizonDays}
             onChange={(e) => setHorizonDays(Number(e.target.value))}
             className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2 py-1 tnum text-xs text-tq-ink lg:min-h-0"
@@ -85,7 +85,7 @@ export function LpRangeInspector({
         </div>
       </div>
 
-      <div className="space-y-2 rounded border border-tq-border bg-tq-surface-alt p-2">
+      <div className="space-y-2 border-y border-tq-border py-2">
         <div>
           <div className="mb-0.5 flex items-center justify-between text-[11px] tnum">
             <span className="font-medium text-tq-muted">CLMM Lower</span>

@@ -48,7 +48,7 @@ export function useBacktestState(
     p?.timing ?? 'close'
   );
 
-  const [customPools, setCustomPools] = useState<string[]>([]);
+  const [customPools, setCustomPools] = useState<string[]>(p?.customPools ?? []);
   const [customInput, setCustomInput] = useState('');
   const [customNote, setCustomNote] = useState<string | null>(null);
 
@@ -62,9 +62,12 @@ export function useBacktestState(
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<BacktestApiResponse | null>(null);
 
+  const requestId = useRef(0);
   const runFetch = useCallback(
     async (signal?: AbortSignal, bypassCache = false) => {
+      const id = ++requestId.current;
       setLoading(true);
+      setData(null);
       setError(null);
       try {
         const params = new URLSearchParams({
@@ -103,15 +106,16 @@ export function useBacktestState(
           }
         }
         const json = await safeFetchJson<BacktestApiResponse>(`/api/backtest?${queryStr}`, { signal });
-        writeClientTabCache(cacheKey, json);
+        if (signal?.aborted || id !== requestId.current) return;
+        if (!json.stale && !json.basket?.cohortMeta?.partial) writeClientTabCache(cacheKey, json);
         setData(json);
         notifyDeskSynced();
       } catch (err) {
-        if (signal?.aborted) return;
+        if (signal?.aborted || id !== requestId.current) return;
         setData(null);
         setError(err instanceof Error ? err.message : 'Backtest request failed');
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (!signal?.aborted && id === requestId.current) setLoading(false);
       }
     },
     [
@@ -129,6 +133,7 @@ export function useBacktestState(
   );
 
   useEffect(() => {
+    requestId.current++;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       void runFetch(ctrl.signal);
@@ -195,6 +200,10 @@ export function useBacktestState(
       setCustomNote('Invalid Solana pool address — requires valid 32–44 char Base58.');
       return;
     }
+    if (customPools.length >= 6 && !customPools.includes(trimmed)) {
+      setCustomNote('Remove a pool before adding another. Limit of six.');
+      return;
+    }
     if (!customPools.includes(trimmed)) {
       setCustomPools((prev) => [trimmed, ...prev].slice(0, 6));
     }
@@ -206,11 +215,11 @@ export function useBacktestState(
   const handleExportJson = () => exportBacktestJsonFile(mode, strategy, data);
   const handleExportBundle = useCallback(
     () =>
-      exportBacktestBundleFile({
+      !loading && data && exportBacktestBundleFile({
         mode,
         poolAddress,
         strategy,
-        timeframe,
+        timeframe: mode === 'basket' ? 'day' : timeframe,
         executionTiming,
         capital,
         feeBps,
@@ -218,7 +227,7 @@ export function useBacktestState(
         stressMultiplier,
         data,
       }),
-    [mode, poolAddress, strategy, timeframe, executionTiming, capital, feeBps, stopLossPct, stressMultiplier, data]
+    [mode, poolAddress, strategy, timeframe, executionTiming, capital, feeBps, stopLossPct, stressMultiplier, data, loading]
   );
 
   useDeskCommandListener('backtester', {

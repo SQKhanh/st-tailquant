@@ -94,6 +94,8 @@ export function TvLpReplayChart({
       wickUpColor: palette.pos,
       wickDownColor: palette.neg,
       borderVisible: true,
+      lastValueVisible: false,
+      priceLineVisible: false,
       priceFormat: {
         type: 'custom',
         formatter: precision.format,
@@ -251,7 +253,7 @@ export function TvLpReplayChart({
             <button
               type="button"
               onClick={() => fitChartWithPadding(chartRef.current, basePath.candles.length)}
-              aria-label="Reset LP path zoom"
+              aria-label="Fit LP chart"
               className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2 py-0.5 text-[10px] font-medium text-tq-muted hover:border-tq-accent hover:text-tq-ink lg:min-h-0"
             >
               <RotateCcw className="h-3 w-3" />
@@ -282,8 +284,8 @@ export function TvLpReplayChart({
 
       <div
         ref={containerRef}
-        className="h-[304px] w-full rounded border border-tq-border"
-        aria-label="Interactive Historical LP Path Canvas"
+        className="h-[304px] w-full overflow-hidden border-t border-tq-border pt-1"
+        role="img" aria-label="Interactive Historical LP Path Canvas"
       />
     </div>
   );

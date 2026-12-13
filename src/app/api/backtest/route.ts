@@ -31,7 +31,12 @@ export async function GET(req: Request) {
         telemetry,
         req.signal
       );
-      return { body, headers: buildPublicCacheHeaders(30, 180) };
+      return {
+        body,
+        headers: body.stale || (body.mode === 'basket' && body.basket.cohortMeta?.partial)
+          ? { 'Cache-Control': 'no-store' }
+          : buildPublicCacheHeaders(30, 180),
+      };
     },
     rateHeaders
   );

@@ -63,7 +63,7 @@ export function runBacktest(
   if (bars.length < 3) return emptyResult(poolAddress, poolName, bars, params.strategy);
 
   const indicators = buildStrategyIndicators(bars, params.paramOverrides);
-  const initialCapital = Math.max(100, params.capitalUsd);
+  const initialCapital = params.capitalUsd > 0 ? params.capitalUsd : 100;
   const isBuyAndHold = params.strategy === 'buy_and_hold';
   const posPct = params.paramOverrides?.positionPct ?? params.positionPct;
   const positionFrac = isBuyAndHold ? 1.0 : Math.min(1, Math.max(0.05, posPct / 100));
@@ -71,15 +71,6 @@ export function runBacktest(
   const slPct = params.paramOverrides?.stopLossPct ?? params.stopLossPct;
   const stopFrac = Math.max(0.005, slPct / 100);
   const useNextOpen = params.executionTiming === 'next_open';
-
-  const nextBarFill = (idx: number): number => {
-    const bar = bars[idx];
-    const prev = idx > 0 ? bars[idx - 1] : undefined;
-    if (prev && Math.abs(bar.open - prev.close) <= Math.max(1e-12, prev.close * 1e-6)) {
-      return Math.max(1e-12, (bar.open + bar.high + bar.low + bar.close) / 4);
-    }
-    return bar.open;
-  };
 
   let realizedGrossPnl = 0;
   let realizedFeeDrag = 0;
@@ -157,10 +148,10 @@ export function runBacktest(
   for (let i = 0; i < bars.length; i++) {
     const bar = bars[i];
     if (useNextOpen && pendingAction === 'exit' && openTrade) {
-      closeTrade(i, nextBarFill(i), 'signal');
+      closeTrade(i, bar.open, 'signal');
       openTrade = null;
     } else if (useNextOpen && pendingAction === 'enter' && !openTrade) {
-      openTrade = createOpenTrade(i, nextBarFill(i));
+      openTrade = createOpenTrade(i, bar.open);
     }
     pendingAction = null;
 

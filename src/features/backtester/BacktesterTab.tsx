@@ -12,7 +12,10 @@ import { SavedPresetsBar } from '@/components/ui/SavedPresetsBar';
 import { fmtPct, fmtUsd } from '@/domain/shared/format';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import { PRESET_POOLS } from '@/domain/shared/presets';
+import { updateCurrentBasket } from '@/features/shared/briefSnapshot';
+import { SampleSummary } from './SampleSummary';
 import { BacktestHeroKpiRail } from './BacktestHeroKpiRail';
+import { CohortAuditPanel } from './CohortAuditPanel';
 import { BacktestParamGrid } from './BacktestParamGrid';
 import { CohortBreakdownTable } from './CohortBreakdownTable';
 import { CohortControls } from './CohortControls';
@@ -38,6 +41,11 @@ export function BacktesterTab({
   const single = s.data?.mode === 'single' ? s.data.result : undefined;
   const basket = s.data?.mode === 'basket' ? s.data.basket : undefined;
 
+  React.useEffect(() => {
+    updateCurrentBasket(s.loading ? undefined : basket);
+    return () => updateCurrentBasket();
+  }, [basket, s.loading]);
+
   const chartData: EquitySeriesPoint[] = useMemo(() => {
     if (s.mode === 'single' && single) {
       return single.equityCurve.map((pt) => ({
@@ -52,7 +60,7 @@ export function BacktesterTab({
         label: pt.iso || `Bar ${pt.index}`,
         grossEquity: pt.unbiasedGrossEquity,
         netEquity: pt.unbiasedNetEquity,
-        survivorEquity: pt.survivorEquity,
+        survivorEquity: pt.survivorEquity ?? undefined,
         drawdownPct: pt.drawdownPct,
       }));
     }
@@ -64,6 +72,7 @@ export function BacktesterTab({
   return (
     <div className="space-y-2.5">
       <CohortControls
+        canExport={!s.loading && Boolean(s.data)}
         mode={s.mode}
         setMode={s.setMode}
         customInput={s.customInput}
@@ -86,7 +95,8 @@ export function BacktesterTab({
           mode: s.mode,
           pool: s.mode === 'single' ? s.poolAddress : undefined,
           strategy: s.strategy,
-          timeframe: s.timeframe,
+          timeframe: s.mode === 'basket' ? 'day' : s.timeframe,
+          customPools: s.customPools,
           timing: s.executionTiming,
           cap: s.capital,
           fee: s.feeBps,
@@ -95,27 +105,30 @@ export function BacktesterTab({
         }}
       />
 
+      {s.mode === 'basket' && s.customPools.length > 0 && (
+        <div className="flex flex-wrap gap-2 text-xs">
+          {s.customPools.map(address => <button type="button" key={address} className="min-h-11 px-2 text-tq-info lg:min-h-7"
+            onClick={() => s.setCustomPools(prev => prev.filter(a => a !== address))}>
+            Remove {address.slice(0, 6)}…{address.slice(-4)} {s.data?.customPoolsRejected?.includes(address) && '(excluded)'}
+          </button>)}
+        </div>
+      )}
       {s.error && <ErrorBanner message={s.error} onRetry={() => void s.runFetch()} />}
 
       {/* Chart-First 8/4 Asymmetric Workstation Stage */}
       <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
-        <div className="min-w-0 space-y-2.5 lg:col-span-8">
+        <div className="contents lg:block lg:min-w-0 lg:space-y-2.5 lg:col-span-8">
           <div className="rounded-md border border-tq-border bg-tq-surface p-3">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-tq-border pb-1.5">
-              <div>
-                <div className="text-[11px] font-medium text-tq-muted">
-                  {s.mode === 'basket'
-                    ? 'Equal-Weighted Survivorship Illusion Verdict'
-                    : `${single?.poolName ?? 'Pool'} Realized Audit Verdict`}
+              {basket ? <SampleSummary basket={basket} /> : (
+                <div role="status">
+                  <div className="text-xs text-tq-muted">{single?.poolName ?? 'Solana backtest'}</div>
+                  <h2 className="font-display tnum text-2xl font-bold text-tq-ink-strong">
+                    {single ? `${fmtUsd(single.netPnlUsd)} (${fmtPct(single.netReturnPct)})`
+                      : s.error ? 'Results unavailable' : 'Loading CoinGecko candles…'}
+                  </h2>
                 </div>
-                <h2 className="font-display tnum text-2xl font-bold text-tq-ink-strong sm:text-[26px]">
-                  {s.mode === 'basket' && basket
-                    ? `Gap ${fmtPct(basket.survivorshipBiasGapPct)} (${fmtPct(basket.unbiasedNetReturnPct)} Net)`
-                    : single
-                      ? `${fmtUsd(single.netPnlUsd)} (${fmtPct(single.netReturnPct)})`
-                      : 'Running Cohort Telemetry...'}
-                </h2>
-              </div>
+              )}
 
               {s.mode === 'single' && s.data?.pool?.baseMint && (onInspectLp || onAuditExecution) && (
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -164,7 +177,7 @@ export function BacktesterTab({
         </div>
 
         {/* Unified Right Hairline Inspector Sidebar: KPIs + Parameters + Presets */}
-        <aside className="min-w-0 lg:col-span-4">
+        <aside className="order-1 min-w-0 lg:order-none lg:col-span-4">
           <div
             data-tour="backtester-kpi"
             className="divide-y divide-tq-border rounded-md border border-tq-border bg-tq-surface"
@@ -222,7 +235,7 @@ export function BacktesterTab({
               </div>
             )}
 
-            <div className="px-3 pb-2.5">
+            {s.mode === 'single' && <div className="px-3 pb-2.5">
               <SavedPresetsBar
                 kind="pool"
                 currentValue={s.poolAddress}
@@ -233,7 +246,7 @@ export function BacktesterTab({
                   s.setSearchQuery(val);
                 }}
               />
-            </div>
+            </div>}
 
             <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 text-[11px] text-tq-muted">
               <span>
@@ -249,6 +262,8 @@ export function BacktesterTab({
               </Link>
             </div>
           </div>
+
+          {s.mode === 'basket' && basket && <CohortAuditPanel basket={basket} />}
         </aside>
       </div>
 

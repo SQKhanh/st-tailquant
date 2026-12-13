@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://st-tailquant.vercel.app'),
   title: 'TailQuant v13.2 — Institutional Solana DEX Quant & Risk Workstation',
   description:
-    'Survivorship-Bias-Free Solana DEX Backtester, Interactive TradingView CLMM Impermanent-Loss Lab, Jupiter Execution Slippage Auditor, and Non-Custodial Wallet Risk Scanner powered by live CoinGecko Analyst API telemetry.',
+    'Sampled Solana DEX Backtester, Interactive TradingView CLMM Impermanent-Loss Lab, Jupiter Execution Slippage Auditor, and Non-Custodial Wallet Risk Scanner powered by live CoinGecko Analyst API telemetry.',
   openGraph: {
     title: 'TailQuant v13.2 — Institutional Solana DEX Quant & Risk Workstation',
     description:

@@ -53,8 +53,8 @@ export function DepthMatrixPanel({
       ) : error ? (
         <ErrorBanner message={error} onRetry={onRetry} />
       ) : matrix && matrix.rows.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+        <div tabIndex={0} className="overflow-x-auto">
+          <table className="depth-matrix w-full text-left text-xs">
             <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
               <tr>
                 <th className="py-2 pr-3">#</th>
@@ -80,8 +80,8 @@ export function DepthMatrixPanel({
                   <td className="py-2 pr-3 text-tq-muted">{r.rank}</td>
                   <td className="py-2 pr-3 font-sans">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-tq-ink-strong">{r.symbol}</span>
-                      <span className="rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] text-tq-muted">
+                      <button type="button" aria-pressed={activeMint === r.mint} className="min-h-11 font-semibold text-tq-ink-strong lg:min-h-0">{r.symbol}</button>
+                      <span className="hidden sm:inline rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[10px] text-tq-muted">
                         {r.badge}
                       </span>
                     </div>
@@ -116,7 +116,7 @@ export function DepthMatrixPanel({
                         : '$0.00'}
                   </td>
                   <td className="py-2 pr-3 text-right whitespace-nowrap text-tq-warn">
-                    {r.almgrenDrift90Usd > 0.05 ? `±${fmtUsd(r.almgrenDrift90Usd)}` : '$0.00'}
+                    {r.optimalTwapImpactBps === null ? '—' : r.almgrenDrift90Usd > 0.05 ? `±${fmtUsd(r.almgrenDrift90Usd)}` : '$0.00'}
                   </td>
                   <td className="py-2 text-right font-sans">
                     <span

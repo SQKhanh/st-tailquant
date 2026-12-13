@@ -150,7 +150,12 @@ export function WalletRiskTab({
     <div className="space-y-2.5">
       <div className="rounded-md border border-tq-border bg-tq-surface p-2.5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <select aria-label="Sample wallets" value={address} className="min-h-11 w-full min-w-0 rounded border border-tq-border bg-tq-surface-alt px-2 text-xs lg:hidden"
+            onChange={e => { setInputWarning(null); setAddress(e.target.value); setInputAddr(e.target.value); }}>
+            {!PRESET_WALLETS.some(w => w.address === address) && <option value={address}>Custom wallet</option>}
+            {PRESET_WALLETS.map(w => <option key={w.address} value={w.address}>{w.label}</option>)}
+          </select>
+          <div className="hidden flex-wrap items-center gap-1.5 lg:flex">
             <span className="mr-1 text-[11px] font-medium text-tq-muted">Sample Wallets:</span>
             {PRESET_WALLETS.map((w) => (
               <button

@@ -178,7 +178,7 @@ export function BlinkQuoteSimulator({
               <input
                 type="number"
                 min={1}
-                max={250000}
+                aria-label="Blink amount in dollars" max={250000}
                 aria-invalid={Boolean(amountWarning)}
                 value={blinkAmountInput}
                 onChange={(e) => {
@@ -275,7 +275,7 @@ export function BlinkQuoteSimulator({
           )}
         </div>
 
-        <pre className="min-w-0 max-h-56 overflow-auto rounded border border-tq-border bg-tq-bg p-3 tq-code text-[11px] text-tq-pos">
+        <pre tabIndex={0} className="min-w-0 max-h-56 overflow-auto rounded border border-tq-border bg-tq-bg p-3 tq-code text-[11px] text-tq-pos">
           {blinkPayload ? JSON.stringify(blinkPayload, null, 2) : 'Loading Solana Blink payload...'}
         </pre>
       </div>

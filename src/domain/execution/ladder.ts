@@ -121,7 +121,7 @@ export function buildExitLadder(
     const savingsVsSingleClipUsd =
       singleCost !== null && !clipUnroutable
         ? Math.min(targetOrderUsd, Math.max(0, singleCost - totalSlippageCostUsd))
-        : 0;
+        : null;
 
     return {
       label: clips === 1 ? '1 × Full Market Clip' : `${clips} × $${Math.round(clipSizeUsd).toLocaleString()} TWAP Ladder`,

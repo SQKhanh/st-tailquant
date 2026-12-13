@@ -39,7 +39,7 @@ export function TailQuantTerminal() {
     wallet: false,
   });
   const [selectedPoolOverride, setSelectedPoolOverride] = useState<string | null>(null);
-  const [selectedMintOverride, setSelectedMintOverride] = useState<string | null>(null);
+  const [lpTarget, setLpTarget] = useState({ mint: '', id: 0 });
   const [execOverride, setExecOverride] = useState<{
     key: string;
     mint?: string | null;
@@ -58,6 +58,7 @@ export function TailQuantTerminal() {
   const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number>(() => Date.now());
 
   const selectTab = (tab: DeskTabId) => {
+    if (activeTabRef.current !== tab) window.scrollTo({ top: 0, behavior: 'instant' });
     activeTabRef.current = tab;
     setActiveTab(tab);
     setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
@@ -78,7 +79,7 @@ export function TailQuantTerminal() {
         setPermalinkKey(window.location.search || 'qs');
       }
       if (parsed.tab === 'backtester' && parsed.pool) setSelectedPoolOverride(parsed.pool);
-      if (parsed.tab === 'lp' && parsed.mint) setSelectedMintOverride(parsed.mint);
+      if (parsed.tab === 'lp' && parsed.mint) setLpTarget({ mint: parsed.mint, id: 1 });
       if (parsed.tab === 'wallet' && parsed.address) setSelectedWalletOverride(parsed.address);
       if (parsed.tab === 'execution' && (parsed.mint || parsed.pool || parsed.sizeUsd || parsed.dir)) {
         setExecOverride({
@@ -220,7 +221,7 @@ export function TailQuantTerminal() {
               initialPermalink={initialPermalink}
               isActive={urlHydrated && activeTab === 'backtester'}
               onInspectLp={(mint) => {
-                setSelectedMintOverride(mint);
+                setLpTarget(prev => ({ mint, id: prev.id + 1 }));
                 selectTab('lp');
               }}
               onAuditExecution={(mint, pool) => routeToExecution(mint, { pool, direction: 'buy' })}
@@ -229,8 +230,8 @@ export function TailQuantTerminal() {
           {visitedTabs.lp && (
             <div className={activeTab === 'lp' ? 'min-w-0' : 'hidden'}>
               <LpPlannerTab
-                key={selectedMintOverride || `lp-${permalinkKey}`}
-                selectedMintOverride={selectedMintOverride}
+                key={`lp-${permalinkKey}-${lpTarget.id}`}
+                selectedMintOverride={lpTarget.mint}
                 initialPermalink={initialPermalink}
                 isActive={urlHydrated && activeTab === 'lp'}
                 onScanHolderWallet={(addr) => {

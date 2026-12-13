@@ -71,7 +71,7 @@ export function WalletHoldingsSection({
           </div>
 
           {historicalPnl.tokenStats.length > 0 && (
-            <div className="max-h-44 overflow-x-auto overflow-y-auto">
+            <div tabIndex={0} className="max-h-44 overflow-x-auto overflow-y-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 bg-tq-surface text-[11px] font-medium text-tq-muted">
                   <tr className="border-b border-tq-border">
@@ -117,7 +117,7 @@ export function WalletHoldingsSection({
           </span>
         </div>
 
-        <div className="max-h-72 overflow-x-auto overflow-y-auto">
+        <div tabIndex={0} className="max-h-72 overflow-x-auto overflow-y-auto">
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 bg-tq-surface text-[11px] font-medium text-tq-muted">
               <tr className="border-b border-tq-border">

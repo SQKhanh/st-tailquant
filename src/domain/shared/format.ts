@@ -1,4 +1,5 @@
-export function fmtNum(n: number, decimals = 2): string {
+export function fmtNum(n: number | null, decimals = 2): string {
+  if (n === null) return 'N/A';
   if (!Number.isFinite(n)) return '0';
   const threshold = 0.5 * 10 ** -decimals;
   const clean = Math.abs(n) < threshold ? 0 : n;
@@ -39,12 +40,25 @@ export function fmtNegUsd(n: number, compact = false): string {
   return `-${fmtUsd(Math.abs(n), compact)}`;
 }
 
-export function fmtPct(n: number, showSign = true): string {
+export function fmtPct(n: number | null, showSign = true): string {
+  if (n === null) return 'N/A';
   if (!Number.isFinite(n)) return '0.00%';
   const clean = Math.abs(n) < 0.005 ? 0 : n;
   if (clean === 0) return '0.00%';
   const sign = showSign && clean > 0 ? '+' : '';
   return `${sign}${clean.toFixed(2)}%`;
+}
+
+/**
+ * Formats a difference between two percentage returns in percentage points (pp).
+ */
+export function fmtPp(n: number | null, showSign = true): string {
+  if (n === null) return 'N/A';
+  if (!Number.isFinite(n)) return '0.00 pp';
+  const clean = Math.abs(n) < 0.005 ? 0 : n;
+  if (clean === 0) return '0.00 pp';
+  const sign = showSign && clean > 0 ? '+' : '';
+  return `${sign}${clean.toFixed(2)} pp`;
 }
 
 export function fmtNegPct(n: number, decimals = 2): string {

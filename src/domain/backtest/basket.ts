@@ -1,10 +1,10 @@
 import type { OhlcvBar, SolanaPoolSummary } from '../shared/types';
+import { computeBasketDiagnostics } from './diagnostics';
 import { runBacktest } from './engine';
 import type { BacktestParams, BasketBacktestResult, BasketPoolRun } from './types';
 
 /**
- * Strict economic cohort classifier so positively surging assets (+400% rallies) or healthy
- * multi-million-dollar pools are NEVER mislabeled COLLAPSED.
+ * Ex-post classification. Confirmed inactive status takes priority over positive returns.
  */
 export function classifyCohortPool(
   pool: SolanaPoolSummary,
@@ -51,15 +51,16 @@ export function runBasketBacktest(
       totalInactiveSolanaTracked: meta?.totalInactiveSolanaTracked,
       unbiasedGrossReturnPct: 0,
       unbiasedNetReturnPct: 0,
-      survivorOnlyNetReturnPct: 0,
-      survivorshipBiasGapPct: 0,
+      survivorOnlyNetReturnPct: null,
+      survivorshipBiasGapPct: null,
       unbiasedAssetReturnPct: 0,
-      survivorAssetReturnPct: 0,
-      assetSurvivorshipGapPct: 0,
+      survivorAssetReturnPct: null,
+      assetSurvivorshipGapPct: null,
       totalCostDragUsd: 0,
       totalFeeDragUsd: 0,
       totalSlippageDragUsd: 0,
       weightedMaxDrawdownPct: 0,
+      diagnostics: computeBasketDiagnostics([], 0),
       runs: [],
       combinedEquityCurve: [],
     };
@@ -124,20 +125,9 @@ export function runBasketBacktest(
       tsSet.add(pt.timestamp);
     }
   }
-  const allTs = Array.from(tsSet).sort((a, b) => a - b);
-  const windowDays =
-    baseParams.maxTimelineDays && baseParams.maxTimelineDays > 0
-      ? baseParams.maxTimelineDays
-      : baseParams.timeframeSeconds === 86_400
-        ? 90
-        : 0;
-  const latestTs = allTs[allTs.length - 1] ?? 0;
-  const windowedTs =
-    windowDays > 0 && latestTs > 0
-      ? allTs.filter((ts) => ts >= latestTs - windowDays * 86_400)
-      : allTs;
-  const timelineTs =
-    windowedTs.length > 180 ? windowedTs.slice(windowedTs.length - 180) : windowedTs;
+  // Use the union, including older inactive windows. A leg holds cash before
+  // its first bar and carries its last marked value after the final bar.
+  const timelineTs = Array.from(tsSet).sort((a, b) => a - b);
   const cursors = new Array<number>(runs.length).fill(0);
 
   const sampleAtTs = (runIdx: number, ts: number, key: 'netEquity' | 'grossEquity') => {
@@ -168,7 +158,7 @@ export function runBasketBacktest(
           ) /
             survivorRuns.length) *
           count
-        : unbiasedNetEquity;
+        : null;
 
     if (unbiasedNetEquity > peakUnbiased) peakUnbiased = unbiasedNetEquity;
     const dd = peakUnbiased > 0 ? ((peakUnbiased - unbiasedNetEquity) / peakUnbiased) * 100 : 0;
@@ -195,11 +185,15 @@ export function runBasketBacktest(
     totalInactiveSolanaTracked: meta?.totalInactiveSolanaTracked,
     unbiasedGrossReturnPct,
     unbiasedNetReturnPct,
-    survivorOnlyNetReturnPct,
-    survivorshipBiasGapPct: survivorOnlyNetReturnPct - unbiasedNetReturnPct,
+    survivorOnlyNetReturnPct: survivorRuns.length ? survivorOnlyNetReturnPct : null,
+    survivorshipBiasGapPct: survivorRuns.length ? survivorOnlyNetReturnPct - unbiasedNetReturnPct : null,
     unbiasedAssetReturnPct,
-    survivorAssetReturnPct,
-    assetSurvivorshipGapPct: survivorAssetReturnPct - unbiasedAssetReturnPct,
+    survivorAssetReturnPct: survivorRuns.length ? survivorAssetReturnPct : null,
+    assetSurvivorshipGapPct: survivorRuns.length ? survivorAssetReturnPct - unbiasedAssetReturnPct : null,
+    diagnostics: computeBasketDiagnostics(
+      runs,
+      survivorAssetReturnPct - unbiasedAssetReturnPct
+    ),
     totalCostDragUsd: totalFeeDragUsd + totalSlippageDragUsd,
     totalFeeDragUsd,
     totalSlippageDragUsd,

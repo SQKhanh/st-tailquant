@@ -126,7 +126,7 @@ export function CashCarryScannerPanel({
       {error && <ErrorBanner message={error} onRetry={() => void loadCarry(undefined, true)} />}
 
       {scan && (
-        <div className="max-h-80 overflow-x-auto overflow-y-auto">
+        <div tabIndex={0} className="max-h-80 overflow-x-auto overflow-y-auto">
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 bg-tq-surface text-[11px] font-medium text-tq-muted">
               <tr className="border-b border-tq-border">

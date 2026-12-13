@@ -33,7 +33,6 @@ export interface BacktestParams {
   stopLossPct: number; // e.g. 8%
   poolReserveUsd: number;
   timeframeSeconds?: number;
-  maxTimelineDays?: number;
   slippageMultiplier?: number; // 1x normal, 2x thin, 3x panic stress
   executionTiming?: 'close' | 'next_open';
   paramOverrides?: StrategyParamOverrides;
@@ -185,27 +184,77 @@ export interface BasketBacktestResult {
   totalInactiveSolanaTracked?: number;
   unbiasedGrossReturnPct: number;
   unbiasedNetReturnPct: number;
-  survivorOnlyNetReturnPct: number;
-  survivorshipBiasGapPct: number;
+  survivorOnlyNetReturnPct: number | null;
+  survivorshipBiasGapPct: number | null;
   unbiasedAssetReturnPct: number;
-  survivorAssetReturnPct: number;
-  assetSurvivorshipGapPct: number;
+  survivorAssetReturnPct: number | null;
+  assetSurvivorshipGapPct: number | null;
   totalCostDragUsd: number;
   totalFeeDragUsd: number;
   totalSlippageDragUsd: number;
   weightedMaxDrawdownPct: number;
   cohortMeta?: {
+    sampledAt: string;
+    oldestInputAt: string;
+    stale: boolean;
+    partial: boolean;
+    candidateCount: number;
+    customCandidates: string[];
+    customPoolsRejected: string[];
+    fetchFailures: string[];
+    sourceFailures: string[];
+    assetGapPp: number | null;
+    strategyGapPp: number | null;
+    matchedWindow: {
+      startUtc: string;
+      endUtc: string;
+      count: number;
+      survivors: number;
+      assetGapPp: number | null;
+    };
+    capitalUsd: number;
+    feeBps: number;
+    positionPct: number;
+    stopLossPct: number;
+    slippageMultiplier: number;
+    executionTiming: 'close' | 'next_open';
+    timeframe: string;
+    selection: string;
     activeCandidateCount: number;
     deadCandidateCount: number;
     skippedShortHistoryPools: string[];
   };
+  diagnostics?: BasketDiagnostics;
   runs: BasketPoolRun[];
   combinedEquityCurve: Array<{
     index: number;
     iso: string;
     unbiasedNetEquity: number;
     unbiasedGrossEquity: number;
-    survivorEquity: number;
+    survivorEquity: number | null;
     drawdownPct: number;
   }>;
+}
+
+export interface BasketOutlierAttribution {
+  poolName: string;
+  poolAddress: string;
+  cohortStatus: string;
+  underlyingReturnPct: number;
+  gapWithoutOutlierPp: number | null;
+  impactOnGapPp: number;
+}
+
+export interface BasketWindowAlignment {
+  latestTimestamp: number;
+  misalignedPoolCount: number;
+  shortHistoryPoolCount: number;
+  tinyStartPricePoolCount: number;
+}
+
+export interface BasketDiagnostics {
+  hasSurvivors: boolean;
+  assetGapUnit: 'pp';
+  topAssetOutlier: BasketOutlierAttribution | null;
+  windowAlignment: BasketWindowAlignment;
 }

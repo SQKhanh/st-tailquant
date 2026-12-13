@@ -12,10 +12,10 @@ export default function MethodologyPage() {
         'Exact PnL Accounting: Net_PnL = Gross_PnL − Fee_Drag − Slippage_Drag (strict cent-level identity)',
         'Deflated Sharpe Ratio (Bailey & López de Prado 2014): DSR = Φ[(SR − E[max SR]) · √(T − 1) / √(1 − γ₃·SR + ((γ₄ − 1)/4)·SR²)] alongside MinBTL = 2·ln(N) / SR² and MinTRL sample sufficiency gate',
         'Cornish-Fisher 4-Moment mVaR/mES (Boudt et al. 2008 analytical Edgeworth left-tail integral + φ(z99)) + Maillard (2018) Monotonicity Guard: adjusts Gaussian quantiles cleanly for γ₃ skewness & γ₄ kurtosis so mES99 strictly exceeds mVaR95 on fat-tailed left tails, plus 500-iter Bootstrap 95% CIs',
-        '6 Strategy Families (EMA, Z-Score, Vol-Breakout, RSI Mean-Reversion, Donchian Channel, Buy & Hold) + Next-Bar VWAP Execution Timing: eliminates in-bar close bias and separates Close vs Next-Bar OOS returns truthfully',
+        '6 Strategy Families (EMA, Z-Score, Vol-Breakout, RSI Mean-Reversion, Donchian Channel, Buy & Hold) + Next-Bar Open fills use the actual opening price of the following candle',
         'Walk-Forward (60/40 IS/OOS), 3×3 Stability & 3-Regime Attribution: each cell in the 3×3 grid displays genuine OOS trade counts and flags negative grids explicitly as UNPROFITABLE (0/9)',
-        'Dead-Pool Terminal Carry-Forward (Trailing 90d Daily Window): multi-pool equity curves align strictly on calendar timestamps through the latest live bar, carrying forward delisted terminal NAV cleanly across the trailing 90-day cohort window',
-        'Strict Economic Classifier (classifyCohortPool): DEAD_DELISTED (status=inactive); DRAWDOWN_COLLAPSED only if Return ≤ −35% & (DD ≥ 70% OR TVL < $25K) or TVL < $10K',
+        'Dead-Pool Terminal Carry-Forward & Percentage-Point (pp) Gap Diagnostics: multi-pool equity curves align on calendar timestamps through the latest live bar; Survivorship Bias Gap & Asset B&H Gap are reported in percentage points (pp) using exact unweighted arithmetic means, paired with leave-one-out single-pool outlier attribution, window-alignment counts, and explicit N/A handling when 0 survivors remain',
+        'Strict Economic Classifier (classifyCohortPool): DEAD_DELISTED (status=inactive); DRAWDOWN_COLLAPSED only if Return ≤ −35% & (DD ≥ 70% OR TVL < $25K) or Return ≤ −10% and TVL < $10K',
       ],
     },
     {
@@ -59,8 +59,8 @@ export default function MethodologyPage() {
       proof: 'prioritizeWalletMintsForPricing guarantees SOL & USDC rank #1/#2 before batch slicing on 250+ SPL wallets (unit-tested).',
     },
     {
-      claim: 'Economic Cohort Integrity Locked',
-      proof: 'classifyCohortPool forbids tagging +402% rallies or deep pools as collapsed; default cohort opens at 90d daily horizon.',
+      claim: 'Sample selection',
+      proof: 'CoinGecko inactive status takes priority. Each member uses up to 90 daily bars by default. Their first and last dates can differ.',
     },
     {
       claim: 'Zero Synthetic Slippage & Blink Safety',
@@ -74,7 +74,7 @@ export default function MethodologyPage() {
 
   const limitations = [
     'Backtest fills occur at bar close (and bar low for stop-loss checks) without sub-block MEV sandwich simulation beyond the selectable 1x/2x/3x illiquidity stress multiplier.',
-    'Delisted tokens whose short-horizon 24h/7d candles ceased earlier automatically fall back to trailing 90-day inactive-source daily OHLCV so crashed tokens are never silently dropped.',
+    'Historical candidates use token candles with inactive sources enabled. Other candidates use pool candles. The sample excludes missing liquidity and histories with fewer than six bars. Failed lookups are listed separately. This retrospective comparison cannot estimate population bias.',
     'CoinGecko /derivatives returns the top 100 global perpetual tickers by open interest; long-tail tokens absent from top-100 OI display SOL ecosystem perp funding as benchmark.',
     'Almgren-Chriss drift cones and LP breach probabilities assume lognormal price diffusion calibrated to trailing realized volatility.',
   ];
@@ -183,7 +183,7 @@ export default function MethodologyPage() {
               <BrandAttribution showDisclaimer={true} />
             </div>
             <p className="break-words tq-code text-[11px] text-tq-muted">
-              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (95 Vitest specs across 15 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
+              Reproduce automated architectural, mathematical &amp; security verification locally with: <code>npm run check:arch</code> (99 Vitest specs across 16 test files + ESLint <code>max-lines</code> + Dependency Cruiser).
             </p>
           </section>
         </div>

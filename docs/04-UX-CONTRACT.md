@@ -48,3 +48,7 @@ TailQuant Shell (Unified Top Bar: Architectural SVG Mark + v13.2 + Flat Telemetr
 ## 3. Interactive TradingView `lightweight-charts@5.4.0` Canvases & Safety Invariants
 1. **Strict CSP Canvas Isolation (`src/components/charts/tvTheme.ts`):** Pure HTML5 `<canvas>` rendering with `attributionLogo: false`, strict monotonic ascending `UTCTimestamp` normalization via `for` loops (zero React Compiler closure mutation warnings), `Fit` zoom-reset triggers, wheel zoom, crosshair HUDs, and clean `chart.remove()` on unmount.
 2. **Tabular Numerals & Greek Integrity:** `.tnum` (`font-variant-numeric: tabular-nums`) on `IBM Plex Sans` across all numeric columns and KPIs; lowercase mathematical Greek (`β`, `σ`, `σ*`, `ρ`, `γ`); zero signed-zero (`-$0.00`/`-0.00%`); no literal markdown backticks in JSX; client Base58 pre-validation.
+
+## Mobile desk controls
+
+The mint input and Load Mint share a dedicated row on phones. Export and refresh wrap independently. The sampled-pool table becomes expandable rows below the desktop breakpoint. Wide data tables keep their identifying column visible and support keyboard scrolling.

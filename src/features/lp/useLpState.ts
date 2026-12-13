@@ -75,9 +75,12 @@ export function useLpState(
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<LpApiResponse | null>(null);
 
+  const requestId = useRef(0);
   const fetchLp = useCallback(
     async (signal?: AbortSignal, bypassCache = false) => {
+      const id = ++requestId.current;
       setLoading(true);
+      setData(null);
       setError(null);
       try {
         const cur = paramsRef.current;
@@ -99,22 +102,24 @@ export function useLpState(
           }
         }
         const json = await safeFetchJson<LpApiResponse>(url, { signal });
+        if (signal?.aborted || id !== requestId.current) return;
         writeClientTabCache(url, json);
         setData(json);
         notifyDeskSynced();
       } catch (e) {
-        if (!signal?.aborted) {
+        if (!signal?.aborted && id === requestId.current) {
           setData(null);
           setError(e instanceof Error ? e.message : 'LP evaluation failed');
         }
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (!signal?.aborted && id === requestId.current) setLoading(false);
       }
     },
     [mint]
   );
 
   useEffect(() => {
+    requestId.current++;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       void fetchLp(ctrl.signal);
@@ -191,6 +196,7 @@ export function useLpState(
   }, [data, topCleanEval, capitalUsd, horizonDays]);
 
   const exportLpBundle = useCallback(() => {
+    if (!data || data.mint !== mint || loading) return;
     downloadDeskAuditBundle({
       desk: 'lp',
       filenameSlug: `${mint.slice(0, 6)}-${horizonDays}d`,
@@ -210,7 +216,7 @@ export function useLpState(
         liveRangeFrontier,
       },
     });
-  }, [mint, capitalUsd, horizonDays, lowerPct, upperPct, data, liveHedgedCarry, liveEmpiricalReplay, liveRangeFrontier]);
+  }, [loading, mint, capitalUsd, horizonDays, lowerPct, upperPct, data, liveHedgedCarry, liveEmpiricalReplay, liveRangeFrontier]);
 
   useDeskCommandListener('lp', {
     onRefresh: () => void fetchLp(undefined, true),

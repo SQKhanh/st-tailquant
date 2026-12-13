@@ -55,7 +55,7 @@ export function ExecutionControlsBar({
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-tq-border bg-tq-surface px-2.5 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] font-medium text-tq-muted">Audit Asset:</span>
+          <span className="mr-1 hidden sm:inline text-[11px] font-medium text-tq-muted">Audit Asset:</span>
           {PRESET_TOKENS.map((t) => (
             <button
               key={t.mint}
@@ -92,7 +92,7 @@ export function ExecutionControlsBar({
             className="flex items-center gap-1"
           >
             <input
-              data-tq-focus-desk="execution"
+              aria-label="Execution token mint" data-tq-focus-desk="execution"
               type="text"
               value={customMint}
               onChange={(e) => setCustomMint(e.target.value)}
@@ -117,7 +117,7 @@ export function ExecutionControlsBar({
             className="flex items-center gap-1"
           >
             <input
-              type="number"
+              aria-label="Order size in dollars" type="number"
               min={100}
               max={5000000}
               aria-invalid={Boolean(orderWarning)}

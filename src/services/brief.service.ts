@@ -82,6 +82,10 @@ export async function buildExecutiveBriefData(
     ]);
 
   const partialFailures: string[] = [];
+  if (basketSettled.status === 'fulfilled' && basketSettled.value.mode === 'basket' &&
+      (basketSettled.value.basket.cohortMeta?.partial || basketSettled.value.stale)) {
+    partialFailures.push('basket inputs');
+  }
   const solanaSlot = slotSettled.status === 'fulfilled' ? slotSettled.value.slot : null;
 
   return {
@@ -125,7 +129,7 @@ export async function runExecutiveBriefService(
 
   const orderUsd = clampInt(input.executionOrderUsd, 1_000, 5_000_000, 25_000);
   const capitalUsd = clampInt(input.capitalUsd, 100, 10_000_000, 10_000);
-  const cacheKey = `brief:v2:${rawWallet}:${orderUsd}:${capitalUsd}`;
+  const cacheKey = `brief:v3:${rawWallet}:${orderUsd}:${capitalUsd}`;
 
   const cachedRes = await withTtlCache(cacheKey, 30_000, () =>
     buildExecutiveBriefData({ walletAddress: rawWallet, orderUsd, capitalUsd }, telemetry)
@@ -135,6 +139,6 @@ export async function runExecutiveBriefService(
   return {
     ...cachedRes.data,
     cached: cachedRes.cached,
-    stale: cachedRes.stale,
+    stale: cachedRes.stale || Boolean(cachedRes.data.basket.data?.stale),
   };
 }

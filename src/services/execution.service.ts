@@ -57,7 +57,7 @@ export interface ExecutionServiceResult {
     recommendedSliceUsd: number;
     recommendedSliceSlippageBps: number | null;
     exceedsTargetBps: boolean;
-    estimatedSavedUsd: number;
+    estimatedSavedUsd: number | null;
     unroutable?: boolean;
   };
   exitLadder: ExitLadderRow[];

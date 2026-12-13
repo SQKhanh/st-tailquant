@@ -128,7 +128,7 @@ export function PerpsAndFlowPanel({
           </div>
         </div>
 
-        <div className="max-h-44 overflow-x-auto overflow-y-auto">
+        <div tabIndex={0} className="max-h-44 overflow-x-auto overflow-y-auto">
           <table className="w-full text-left tnum text-[11px]">
             <thead className="sticky top-0 bg-tq-surface text-tq-muted">
               <tr className="border-b border-tq-border">

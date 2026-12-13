@@ -31,8 +31,10 @@ export function ExecutionTab({
 }) {
   const s = useExecutionState({ initialMint, initialPool, initialOrderUsd, initialDirection });
   const tierMax =
-    s.data?.curve?.find((p) => p.orderUsd === s.orderUsd) ||
-    s.data?.curve?.[s.data.curve.length - 1];
+    s.data?.curve?.find((p) => p.orderUsd === s.orderUsd);
+
+  const saved = !tierMax || tierMax.unroutable || tierMax.error || tierMax.slippageBps === null
+    ? null : s.data?.twapRecommendation.estimatedSavedUsd ?? null;
 
   return (
     <div className="min-w-0 space-y-2.5">
@@ -98,15 +100,15 @@ export function ExecutionTab({
               value={
                 tierMax && !tierMax.error && !tierMax.unroutable && tierMax.slippageBps !== null
                   ? `${fmtNum(tierMax.slippageBps, 1)} bps`
-                  : 'Unroutable'
+                  : tierMax?.unroutable ? 'Unroutable' : 'Unavailable'
               }
               sub={
-                tierMax?.unroutable || tierMax?.slippageBps === null
-                  ? tierMax?.errorReason || 'No Jupiter route at size'
+                !tierMax ? 'No quote for this size' : tierMax.error || tierMax.unroutable || tierMax.slippageBps === null
+                  ? tierMax.errorReason || 'No Jupiter route at size'
                   : `Hidden cost ${fmtUsd(tierMax?.hiddenCostUsd ?? 0)}`
               }
               tone={
-                tierMax?.unroutable || tierMax?.slippageBps === null || (tierMax?.slippageBps ?? 0) > 25
+                !tierMax || tierMax.error || tierMax.unroutable || tierMax.slippageBps === null || tierMax.slippageBps > 25
                   ? 'rose'
                   : 'emerald'
               }
@@ -139,9 +141,9 @@ export function ExecutionTab({
               compact
               flush
               label="Est. Savings vs 1× Clip"
-              value={fmtUsd(s.data.twapRecommendation.estimatedSavedUsd)}
+              value={saved === null ? 'N/A' : fmtUsd(saved)}
               sub={`Pacing σ(1h) ${s.data.pacing.hourlyVolPct.toFixed(2)}%`}
-              tone="emerald"
+              tone={saved === null ? 'amber' : 'emerald'}
             />
           </div>
 
