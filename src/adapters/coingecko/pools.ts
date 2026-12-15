@@ -1,6 +1,6 @@
-import { sortAndCleanOhlcv } from '@/domain/shared/ohlcv';
+import { decodeCandles } from './ohlcv';
 import { PRESET_POOLS } from '@/domain/shared/presets';
-import type { OhlcvBar, TradePrint } from '@/domain/shared/types';
+import type { TradePrint } from '@/domain/shared/types';
 import { withTtlCache } from '../cache';
 import { cgFetch, mapRawPool, type RawPool } from './client';
 
@@ -10,6 +10,7 @@ export async function getPoolDetails(poolAddress: string, signal?: AbortSignal) 
       `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}?include=base_token,quote_token,dex`,
       signal
     );
+    if (res.data?.attributes?.address !== poolAddress) throw new Error('Mismatched pool address');
     return mapRawPool(res.data);
   });
 }
@@ -25,27 +26,18 @@ export async function getPoolOhlcv(
   const safeAgg = Math.max(1, Math.round(aggregate));
   const safeLimit = Math.max(1, Math.round(limit));
   const curParam = currency === 'token' ? '&currency=token' : '';
-  const key = `ohlcv:${poolAddress}:${timeframe}:${safeAgg}:${safeLimit}:${currency}`;
+  const key = `ohlcv:v2:${poolAddress}:${timeframe}:${safeAgg}:${safeLimit}:${currency}`;
   return withTtlCache(key, 60_000, async () => {
     const res = await cgFetch<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
       `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${encodeURIComponent(timeframe)}?aggregate=${safeAgg}&limit=${safeLimit}${curParam}`,
       signal
     );
-    const list = res.data?.attributes?.ohlcv_list || [];
-    const bars: OhlcvBar[] = list.map((row) => ({
-      timestamp: Number(row[0]),
-      open: Number(row[1]),
-      high: Number(row[2]),
-      low: Number(row[3]),
-      close: Number(row[4]),
-      volume: Number(row[5] || 0),
-    }));
-    return sortAndCleanOhlcv(bars);
+    return decodeCandles(res?.data?.attributes?.ohlcv_list);
   });
 }
 
 export async function getSolanaPoolsDiscovery(signal?: AbortSignal) {
-  return withTtlCache('pools:discovery:v3', 60_000, async () => {
+  return withTtlCache('pools:discovery:v4', 60_000, async () => {
     const results = await Promise.allSettled([
       cgFetch<{ data: RawPool[] }>(
         '/onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1',
@@ -63,18 +55,18 @@ export async function getSolanaPoolsDiscovery(signal?: AbortSignal) {
     ]);
 
     const names = ['trending', 'new pools', 'megafilter', 'bluechips'];
-    const sourceFailures = names.filter((_, i) => results[i].status === 'rejected');
+    const sourceFailures: string[] = [];
+    const [trending, newPools, microLongTail, bluechips] = results.map((r, i) => {
+      const list = r.status === 'fulfilled' ? r.value?.data : undefined;
+      if (!Array.isArray(list) || list.some(p => !p?.attributes?.address)) {
+        sourceFailures.push(names[i]);
+        return [];
+      }
+      const category = i === 3 ? 'bluechip' : i === 0 ? 'trending' : 'new_longtail';
+      return list.map(p => mapRawPool(p, category)).filter(p => i === 3 || !p.isAnomalyFlagged);
+    });
     if (sourceFailures.length === names.length) throw new Error('Pool discovery unavailable');
-    const [trendingRes, newRes, microRes, bluechipMulti] = results.map(r =>
-      r.status === 'fulfilled' ? r.value : { data: [] as RawPool[] }
-    );
-    return {
-      sourceFailures,
-      bluechips: (bluechipMulti.data || []).map((p) => mapRawPool(p, 'bluechip')),
-      trending: (trendingRes.data || []).map((p) => mapRawPool(p, 'trending')).filter((p) => !p.isAnomalyFlagged),
-      newPools: (newRes.data || []).map((p) => mapRawPool(p, 'new_longtail')).filter((p) => !p.isAnomalyFlagged),
-      microLongTail: (microRes.data || []).map((p) => mapRawPool(p, 'new_longtail')).filter((p) => !p.isAnomalyFlagged),
-    };
+    return { sourceFailures, bluechips, trending, newPools, microLongTail };
   });
 }
 

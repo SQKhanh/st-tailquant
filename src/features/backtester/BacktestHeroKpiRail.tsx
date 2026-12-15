@@ -1,5 +1,6 @@
 'use client';
 
+import { hasComparison } from '@/domain/backtest/comparison';
 import React from 'react';
 import { MetricCard } from '@/components/ui/MetricCard';
 import type { BacktestResult, BasketBacktestResult, StrategyBenchmarkRow } from '@/domain/backtest/types';
@@ -41,19 +42,19 @@ export function BacktestHeroKpiRail({
           sub={`Fee ${fmtUsd(single.feeDragUsd)} · Slip ${fmtUsd(single.slippageDragUsd)} (${stressMultiplier}x)`}
           tone="amber"
           tooltip={{
-            summary: 'Pool swap fees plus dynamic AMM orderbook impact capped at 10% of TVL.',
+            summary: 'Pool swap fees plus modeled AMM slippage (rate capped at 2,500 bps per fill).',
             formula: 'Slip_bps = min(2500, (2 + 10000 × Size/TVL) × Stress)',
           }}
         />
         <MetricCard
           compact
           flush
-          label="Net PnL (Realized)"
+          label="Net PnL (Modeled)"
           value={fmtUsd(single.netPnlUsd)}
           sub={`${fmtPct(single.netReturnPct)} vs HODL ${fmtPct(bhBenchmark?.netReturnPct ?? single.underlyingReturnPct)}`}
           tone={single.netPnlUsd >= 0 ? 'emerald' : 'rose'}
           tooltip={{
-            summary: 'Realized PnL after deducting swap fees and slippage on every trade.',
+            summary: 'Modeled PnL after deducting swap fees and slippage on every trade.',
             formula: 'Net_PnL = Gross_PnL − Fee_Drag − Slippage_Drag',
           }}
         />
@@ -66,7 +67,7 @@ export function BacktestHeroKpiRail({
           tone={single.maxDrawdownPct > 15 ? 'rose' : 'slate'}
           tooltip={{
             summary: 'Peak-to-trough drawdown, 95% VaR, and 99% Expected Shortfall.',
-            formula: 'CVaR = mean(worst 3% negative bar returns) ≥ VaR',
+            formula: '99% CVaR = mean loss over the worst 1% of bars (fractional cutoff; worst bar below 100 observations)',
           }}
         />
         <MetricCard
@@ -96,6 +97,7 @@ export function BacktestHeroKpiRail({
   }
 
   if (mode === 'basket' && basket) {
+    const comparable = hasComparison(basket);
     return (
       <div className="grid grid-cols-2 divide-x divide-y divide-tq-border">
         <MetricCard
@@ -122,19 +124,14 @@ export function BacktestHeroKpiRail({
           compact
           flush
           label="Strategy Gap"
-          value={basket.survivorCount > 0 ? fmtPp(basket.survivorshipBiasGapPct) : 'N/A'}
-          sub={
-            basket.survivorCount > 0
-              ? `Asset B&H Gap ${fmtPp(basket.assetSurvivorshipGapPct)}`
-              : 'Asset B&H Gap N/A (0 survivors)'
-          }
-          tone={basket.survivorshipBiasGapPct !== null && basket.survivorshipBiasGapPct > 0 ? 'rose' : 'amber'}
+          value={comparable ? fmtPp(basket.survivorshipBiasGapPct) : 'N/A'}
+          sub={comparable ? `Asset B&H Gap ${fmtPp(basket.assetSurvivorshipGapPct)}` : 'Both groups required'}
+          tone={comparable && (basket.survivorshipBiasGapPct ?? 0) > 0 ? 'rose' : 'amber'}
           tooltip={{
-            summary:
-              basket.survivorCount > 0
-                ? `Reported in percentage points (pp): Survivor Asset Mean (${fmtPct(basket.survivorAssetReturnPct)}) − Sample Asset Mean (${fmtPct(basket.unbiasedAssetReturnPct)}) = ${fmtPp(basket.assetSurvivorshipGapPct)}. Unweighted arithmetic mean; see Cohort Diagnostics below for single-pool outlier skew.`
-                : '0 surviving pools in this cohort, so Survivor-Only return and survivorship gaps are undefined (N/A).',
-            formula: 'Gap (pp) = Mean(SURVIVOR) − Mean(ALL Cohort)',
+            summary: comparable
+              ? `Survivor strategy net (${fmtPct(basket.survivorOnlyNetReturnPct)}) minus all sampled pools (${fmtPct(basket.unbiasedNetReturnPct)}). The separate asset gap uses buy-and-hold returns.`
+              : 'Comparing selection requires both surviving and distressed pools.',
+            formula: 'Strategy gap (pp) = mean survivor net return − mean sample net return',
           }}
         />
         <MetricCard

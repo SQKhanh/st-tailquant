@@ -56,7 +56,7 @@ export interface SlippageTierPoint {
   slippageBps: number | null;
   crossVenueBasisBps?: number;
   hiddenCostUsd: number;
-  jupiterPriceImpactPct: number;
+  jupiterPriceImpactPct: number | null;
   routeLabels: string[];
   unroutable?: boolean;
   errorReason?: string;

@@ -12,6 +12,7 @@ export function LpControlsBar({
   setMint,
   loading,
   onRefresh,
+  canExport,
   onExportBundle,
   permalinkState,
   isActive,
@@ -20,6 +21,7 @@ export function LpControlsBar({
   setMint: (m: string) => void;
   loading: boolean;
   onRefresh: () => void;
+  canExport: boolean;
   onExportBundle?: () => void;
   permalinkState?: TailQuantPermalinkState;
   isActive?: boolean;
@@ -104,7 +106,7 @@ export function LpControlsBar({
           {onExportBundle && (
             <button
               type="button"
-              disabled={loading} onClick={onExportBundle}
+              disabled={loading || !canExport} onClick={onExportBundle}
               className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[11px] text-tq-ink hover:border-tq-accent lg:min-h-0"
             >
               <Download className="h-3.5 w-3.5 text-tq-accent" />

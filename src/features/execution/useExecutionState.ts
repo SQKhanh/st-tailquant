@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CashAndCarryScanResult } from '@/domain/execution/carry-scanner';
 import type { CrossDexDislocationRow } from '@/domain/execution/cross-dex';
 import type {
   DerivativesDivergenceReport,
@@ -20,12 +19,12 @@ import {
   useDeskCommandListener,
 } from '@/features/shared/deskCommands';
 import {
-  readClientTabCache,
   safeFetchJson,
-  writeClientTabCache,
 } from '@/features/shared/fetchClient';
+import { useCarryScan } from './useCarryScan';
 
 export interface ExecutionApiResponse {
+  stale?: boolean;
   mint: string;
   symbol: string;
   poolAddress: string;
@@ -81,20 +80,27 @@ export function useExecutionState(params: {
   const [orderWarning, setOrderWarning] = useState<string | null>(null);
   const [direction, setDirection] = useState<'buy' | 'sell'>(params.initialDirection || 'buy');
 
-  const [loading, setLoading] = useState(true);
+  const [fetching, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<ExecutionApiResponse | null>(null);
+  const [loaded, setData] = useState<ExecutionApiResponse | null>(null);
 
-  const [matrixLoading, setMatrixLoading] = useState(true);
+  const [fetchingMatrix, setMatrixLoading] = useState(true);
   const [matrixError, setMatrixError] = useState<string | null>(null);
-  const [matrix, setMatrix] = useState<ExecutionDepthMatrixResult | null>(null);
-  const [carryScan, setCarryScan] = useState<CashAndCarryScanResult | null>(null);
+  const [depth, setMatrix] = useState<ExecutionDepthMatrixResult | null>(null);
   const [refreshEpoch, setRefreshEpoch] = useState(0);
+
+  // During the debounce window, never export a previous quote under new controls.
+  const data = loaded?.mint === selectedMint && loaded.orderUsd === orderUsd &&
+    loaded.direction === direction && (!selectedPool || loaded.poolAddress === selectedPool) ? loaded : null;
+  const carry = useCarryScan(data, refreshEpoch);
+  const matrix = depth?.orderSizeUsd === orderUsd && depth.direction === direction ? depth : null;
+  const loading = fetching || (!data && !error);
+  const matrixLoading = fetchingMatrix || (!matrix && !matrixError);
 
   const execSeq = useRef(0);
   const matrixSeq = useRef(0);
   const loadExecution = useCallback(
-    async (signal?: AbortSignal, bypassCache = false) => {
+    async (signal?: AbortSignal) => {
       const seq = ++execSeq.current;
       setData(null);
       setLoading(true);
@@ -107,19 +113,12 @@ export function useExecutionState(params: {
         });
         if (selectedPool) qp.set('pool', selectedPool);
         const queryStr = qp.toString();
-        const cacheKey = `exec:${queryStr}`;
-        if (!bypassCache) {
-          const cached = readClientTabCache<ExecutionApiResponse>(cacheKey);
-          if (cached) {
-            setData(cached);
-            notifyDeskSynced();
-            setLoading(false);
-            return;
-          }
-        }
         const json = await safeFetchJson<ExecutionApiResponse>(`/api/execution?${queryStr}`, { signal });
         if (signal?.aborted || seq !== execSeq.current) return;
-        writeClientTabCache(cacheKey, json);
+        if (json.stale || json.mint !== selectedMint || json.orderUsd !== orderUsd ||
+            json.direction !== direction || (selectedPool && json.poolAddress !== selectedPool)) {
+          throw new Error('No current quote for the selected order.');
+        }
         setData(json);
         notifyDeskSynced();
       } catch (e) {
@@ -135,30 +134,21 @@ export function useExecutionState(params: {
   );
 
   const loadMatrix = useCallback(
-    async (signal?: AbortSignal, bypassCache = false) => {
+    async (signal?: AbortSignal) => {
       const seq = ++matrixSeq.current;
       setMatrix(null);
       setMatrixLoading(true);
       setMatrixError(null);
       try {
-        const cacheKey = `matrix:${orderUsd}:${direction}`;
-        if (!bypassCache) {
-          const cached = readClientTabCache<ExecutionDepthMatrixResult>(cacheKey);
-          if (cached) {
-            setMatrix(cached);
-            setMatrixLoading(false);
-            return;
-          }
-        }
-        const json = await safeFetchJson<{ matrix?: ExecutionDepthMatrixResult }>(
+        const json = await safeFetchJson<{ matrix?: ExecutionDepthMatrixResult; stale?: boolean }>(
           `/api/execution/matrix?sizeUsd=${orderUsd}&direction=${direction}`,
           { signal }
         );
         if (signal?.aborted || seq !== matrixSeq.current) return;
-        if (json.matrix) {
-          writeClientTabCache(cacheKey, json.matrix);
-          setMatrix(json.matrix);
+        if (json.stale || json.matrix?.orderSizeUsd !== orderUsd || json.matrix.direction !== direction) {
+          throw new Error('No current matrix for the selected order.');
         }
+        setMatrix(json.matrix);
       } catch (e) {
         if (!signal?.aborted && seq === matrixSeq.current) {
           setMatrix(null);
@@ -190,8 +180,8 @@ export function useExecutionState(params: {
   }, [loadMatrix]);
 
   const refreshAll = useCallback(() => {
-    void loadExecution(undefined, true);
-    void loadMatrix(undefined, true);
+    void loadExecution();
+    void loadMatrix();
     setRefreshEpoch((e) => e + 1);
   }, [loadExecution, loadMatrix]);
 
@@ -208,9 +198,9 @@ export function useExecutionState(params: {
         dir: direction,
       },
       inputs: { mint: selectedMint, pool: selectedPool || null, orderUsd, direction },
-      outputs: { execution: data, matrix, cashAndCarry: carryScan },
+      outputs: { execution: data, matrix, cashAndCarry: carry.scan },
     });
-  }, [loading, matrixLoading, data, matrix, carryScan, selectedMint, selectedPool, orderUsd, direction]);
+  }, [loading, matrixLoading, data, matrix, carry.scan, selectedMint, selectedPool, orderUsd, direction]);
 
   useDeskCommandListener('execution', {
     onRefresh: refreshAll,
@@ -228,7 +218,7 @@ export function useExecutionState(params: {
     direction, setDirection,
     loading, error, data,
     matrixLoading, matrixError, matrix,
-    refreshEpoch, setCarryScan,
+    carry,
     loadMatrix, refreshAll, exportExecutionBundle,
   };
 }

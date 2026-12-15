@@ -1,8 +1,10 @@
 'use client';
 
 import React from 'react';
+import type { HealthProbe } from '@/domain/shared/health';
 import { rememberDesk } from '@/features/shared/briefSnapshot';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeftRight,
   BookOpen,
@@ -14,20 +16,6 @@ import {
 } from 'lucide-react';
 import type { DeskTabId } from '@/components/ui/GuidedWalkthroughBanner';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
-
-export interface TerminalHealthStatus {
-  ok: boolean;
-  version?: string;
-  commitSha?: string;
-  upstashConfigured?: boolean;
-  cacheBackend?: string;
-  latencyMs?: number;
-  services?: {
-    coingecko?: { ok: boolean; tier: string; status: number };
-    solanaRpc?: { ok: boolean; slot: number | null };
-    jupiter?: { ok: boolean; solOutUsdc: number | null };
-  };
-}
 
 const TABS: Array<{
   id: DeskTabId;
@@ -49,9 +37,10 @@ export function TerminalHeader({
 }: {
   activeTab: DeskTabId;
   setActiveTab: (t: DeskTabId) => void;
-  health: TerminalHealthStatus | null;
+  health: HealthProbe;
   onStartTour: () => void;
 }) {
+  const router = useRouter();
   return (
     <header className="sticky top-0 z-30 border-b border-tq-border bg-tq-bg">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1 sm:px-4">
@@ -84,9 +73,11 @@ export function TerminalHeader({
             </h1>
             <span
               className={`inline-block h-1.5 w-1.5 shrink-0 rounded-[1px] ${
-                health?.ok ? 'bg-[var(--tq-pos)]' : 'bg-[var(--tq-warn)]'
+                health.state === 'Passed' ? 'bg-[var(--tq-pos)]' : 'bg-[var(--tq-warn)]'
               }`}
-              title={health?.ok ? 'CoinGecko + RPC + Jupiter Live' : 'Checking telemetry'}
+              role="img"
+              aria-label={`Service probe: ${health.state}`}
+              title={`CoinGecko + RPC + Jupiter · Probe ${health.state}`}
             />
           </div>
 
@@ -133,7 +124,10 @@ export function TerminalHeader({
 
           <Link
             href="/brief?from=desk"
-            onClick={() => rememberDesk(activeTab)}
+            onNavigate={(event) => {
+              event.preventDefault();
+              router.push(rememberDesk(activeTab));
+            }}
             aria-label="60s Brief — risk report"
             className="inline-flex min-h-[44px] items-center gap-1 rounded bg-tq-accent px-2 py-1.5 text-xs font-bold text-tq-bg hover:opacity-90 lg:min-h-0"
           >

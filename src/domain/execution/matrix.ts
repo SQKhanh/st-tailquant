@@ -1,6 +1,6 @@
 import type { OhlcvBar } from '../shared/types';
 import { buildExitLadder } from './ladder';
-import { isClipUnroutable, recommendTwapSplits } from './pacing';
+import { isClipUnroutable, recommendTwapSplits, signedImpactDeltaUsd } from './pacing';
 import type {
   ExecutionDepthMatrixResult,
   ExecutionMatrixRow,
@@ -18,7 +18,8 @@ export interface ExecutionMatrixAssetInput {
   isRwa: boolean;
   reserveUsd: number;
   poolVolume24hUsd: number;
-  referencePriceUsd: number;
+  referencePriceUsd: number | null;
+  unavailableReason?: ExecutionMatrixRow['unavailableReason'];
   crossVenueBasisBps: number;
   points: SlippageTierPoint[];
   barsHourly: OhlcvBar[];
@@ -40,14 +41,21 @@ export function buildExecutionDepthMatrix(
   orderSizeUsd: number,
   direction: 'buy' | 'sell'
 ): ExecutionDepthMatrixResult {
-  const safeOrderUsd = Math.max(1_000, orderSizeUsd);
+  if (!Number.isSafeInteger(orderSizeUsd) || orderSizeUsd < 100 || orderSizeUsd > 5_000_000) {
+    throw new RangeError('Order size must be a whole dollar amount from 100 to 5,000,000');
+  }
 
   const rawRows: Omit<ExecutionMatrixRow, 'rank'>[] = inputs.map((item) => {
-    const singleUnroutable = isClipUnroutable(item.points, safeOrderUsd);
-    const twap = recommendTwapSplits(item.points, safeOrderUsd, 25);
+    // A missing reference is not a $1 asset or evidence of an illiquid market.
+    const referencePriceUsd = item.referencePriceUsd !== null && Number.isFinite(item.referencePriceUsd) &&
+      item.referencePriceUsd > 0 ? item.referencePriceUsd : null;
+    const unavailableReason = item.unavailableReason ?? (referencePriceUsd === null ? 'Reference unavailable' : undefined);
+    const points = unavailableReason ? [] : item.points;
+    const singleUnroutable = isClipUnroutable(points, orderSizeUsd);
+    const twap = recommendTwapSplits(points, orderSizeUsd, 25);
     const { rows: ladder, pacing } = buildExitLadder(
-      item.points,
-      safeOrderUsd,
+      points,
+      orderSizeUsd,
       twap.optimalSlices,
       {
         barsHourly: item.barsHourly,
@@ -71,14 +79,11 @@ export function buildExecutionDepthMatrix(
         : singleClipImpactBps;
     const optimalTwapCostUsd = optimalTwapImpactBps !== null ? (rowOpt?.totalSlippageCostUsd ?? singleClipCostUsd) : 0;
     const almgrenDrift90Usd = rowOpt?.almgrenDrift90Usd ?? 0;
-    const savingsUsd =
-      singleClipImpactBps !== null && optimalTwapImpactBps !== null
-        ? Math.min(safeOrderUsd, Math.max(0, singleClipCostUsd - optimalTwapCostUsd))
-        : 0;
+    const savingsUsd = signedImpactDeltaUsd(orderSizeUsd, singleClipImpactBps, optimalTwapImpactBps);
     const netAllInCostBps =
-      (optimalTwapImpactBps ?? 10_000) + (almgrenDrift90Usd / safeOrderUsd) * 10_000 * 0.5;
-    const fillabilityTier = classifyFillabilityTier(singleClipImpactBps);
-    const status: ExecutionMatrixRow['status'] =
+      (optimalTwapImpactBps ?? 10_000) + (almgrenDrift90Usd / orderSizeUsd) * 10_000 * 0.5;
+    const fillabilityTier = unavailableReason ? 'NOT_MEASURED' : classifyFillabilityTier(singleClipImpactBps);
+    const status: ExecutionMatrixRow['status'] = unavailableReason ? 'UNAVAILABLE' :
       singleClipImpactBps === null
         ? 'UNROUTABLE'
         : singleClipImpactBps > 5_000
@@ -94,12 +99,16 @@ export function buildExecutionDepthMatrix(
       isRwa: item.isRwa,
       reserveUsd: item.reserveUsd,
       poolVolume24hUsd: item.poolVolume24hUsd,
-      referencePriceUsd: item.referencePriceUsd,
+      referencePriceUsd,
+      unavailableReason,
+      scheduleDurationHours: rowOpt?.scheduleDurationHours,
+      clipAtQuotedTier: rowOpt?.hasLiveJupiterQuote,
+      hourlyVolSource: pacing.hourlyVolSource,
       crossVenueBasisBps: item.crossVenueBasisBps,
       singleClipImpactBps,
       singleClipCostUsd,
       optimalSlices: optimalTwapImpactBps === null ? 1 : twap.optimalSlices,
-      optimalClipSizeUsd: rowOpt?.clipSizeUsd ?? safeOrderUsd / Math.max(1, twap.optimalSlices),
+      optimalClipSizeUsd: rowOpt?.clipSizeUsd ?? orderSizeUsd / Math.max(1, twap.optimalSlices),
       optimalTwapImpactBps,
       optimalTwapCostUsd,
       savingsUsd,
@@ -111,19 +120,13 @@ export function buildExecutionDepthMatrix(
     };
   });
 
-  rawRows.sort((a, b) => {
-    if (a.singleClipImpactBps === null && b.singleClipImpactBps !== null) return 1;
-    if (a.singleClipImpactBps !== null && b.singleClipImpactBps === null) return -1;
-    if (a.singleClipImpactBps !== null && b.singleClipImpactBps !== null) {
-      if (Math.abs(a.singleClipImpactBps - b.singleClipImpactBps) > 0.05) {
-        return a.singleClipImpactBps - b.singleClipImpactBps;
-      }
-    }
-    const optA = a.optimalTwapImpactBps ?? 100_000;
-    const optB = b.optimalTwapImpactBps ?? 100_000;
-    if (Math.abs(optA - optB) > 0.05) return optA - optB;
-    return b.reserveUsd - a.reserveUsd;
-  });
+  // A tolerance comparison is not transitive; round only for display.
+  const last = 10_001;
+  rawRows.sort((a, b) =>
+    (a.singleClipImpactBps ?? last) - (b.singleClipImpactBps ?? last) ||
+    (a.optimalTwapImpactBps ?? last) - (b.optimalTwapImpactBps ?? last) ||
+    b.reserveUsd - a.reserveUsd || a.mint.localeCompare(b.mint) || a.poolAddress.localeCompare(b.poolAddress)
+  );
 
   const rows: ExecutionMatrixRow[] = rawRows.map((row, idx) => ({ ...row, rank: idx + 1 }));
   const routableRows = rows.filter(
@@ -131,7 +134,7 @@ export function buildExecutionDepthMatrix(
       r.status !== 'UNROUTABLE' && r.singleClipImpactBps !== null
   );
   return {
-    orderSizeUsd: safeOrderUsd,
+    orderSizeUsd,
     direction,
     rows,
     bestSymbol: routableRows[0]?.symbol || '—',

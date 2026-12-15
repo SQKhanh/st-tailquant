@@ -1,5 +1,5 @@
 import type { OhlcvBar } from '../shared/types';
-import type { SlippageTierPoint } from './types';
+import type { HourlyVolSource, SlippageTierPoint } from './types';
 
 export const LADDER_CLIP_STEPS = [1, 4, 10, 25] as const;
 
@@ -15,13 +15,25 @@ export function computeHiddenCostUsd(orderUsd: number, slippageBps: number): num
   return Math.max(0, orderUsd) * (Math.max(0, slippageBps) / 10_000);
 }
 
+/** Positive = lower impact when split; negative = more expensive.
+ * Both legs must be measurable. These bps already include the loss-cap bound.
+ */
+export function signedImpactDeltaUsd(
+  notionalUsd: number, singleBps: number | null, splitBps: number | null
+): number | null {
+  if (!Number.isFinite(notionalUsd) || notionalUsd <= 0 ||
+      singleBps == null || !Number.isFinite(singleBps) || singleBps < 0 || singleBps > 10_000 ||
+      splitBps == null || !Number.isFinite(splitBps) || splitBps < 0 || splitBps > 10_000) return null;
+  return notionalUsd * ((singleBps - splitBps) / 10_000);
+}
+
 function isRoutablePoint(t: SlippageTierPoint): t is SlippageTierPoint & { slippageBps: number } {
   return !t.error && !t.unroutable && t.slippageBps !== null && Number.isFinite(t.slippageBps) && t.orderUsd > 0;
 }
 
 export function isClipUnroutable(tiers: SlippageTierPoint[], clipUsd: number): boolean {
   const exactFailed = tiers.find(
-    (t) => Math.abs(t.orderUsd - clipUsd) <= 1 && (t.unroutable || t.error || t.slippageBps === null)
+    (t) => t.orderUsd === clipUsd && (t.unroutable || t.error || t.slippageBps === null)
   );
   if (exactFailed) return true;
   const valid = tiers.filter(isRoutablePoint);
@@ -31,16 +43,16 @@ export function isClipUnroutable(tiers: SlippageTierPoint[], clipUsd: number): b
     (t) => (t.unroutable || t.error || t.slippageBps === null) && t.orderUsd > maxRoutable
   );
   const hasSmallerOrEqualFail = tiers.some(
-    (t) => (t.unroutable || t.error || t.slippageBps === null) && t.orderUsd <= clipUsd + 1
+    (t) => (t.unroutable || t.error || t.slippageBps === null) && t.orderUsd <= clipUsd
   );
-  return clipUsd > maxRoutable + 1 && (hasFailedAboveMax || hasSmallerOrEqualFail);
+  return clipUsd > maxRoutable && (hasFailedAboveMax || hasSmallerOrEqualFail);
 }
 
 export function interpolateImpactBps(tiers: SlippageTierPoint[], clipUsd: number): number {
   const valid = tiers.filter(isRoutablePoint).sort((a, b) => a.orderUsd - b.orderUsd);
   if (valid.length === 0) return 0;
 
-  const exact = valid.find((t) => Math.abs(t.orderUsd - clipUsd) <= 1);
+  const exact = valid.find((t) => t.orderUsd === clipUsd);
   if (exact) return Math.min(10_000, Math.max(0, exact.slippageBps));
 
   if (clipUsd <= valid[0].orderUsd) return Math.min(10_000, Math.max(0, valid[0].slippageBps));
@@ -51,7 +63,7 @@ export function interpolateImpactBps(tiers: SlippageTierPoint[], clipUsd: number
     if (clipUsd <= valid[i].orderUsd) {
       const a = valid[i - 1];
       const b = valid[i];
-      const frac = (clipUsd - a.orderUsd) / Math.max(1, b.orderUsd - a.orderUsd);
+      const frac = (clipUsd - a.orderUsd) / (b.orderUsd - a.orderUsd);
       return Math.min(10_000, Math.max(0, a.slippageBps + frac * (b.slippageBps - a.slippageBps)));
     }
   }
@@ -62,7 +74,7 @@ export function findExactTier(
   tiers: SlippageTierPoint[],
   clipUsd: number
 ): (SlippageTierPoint & { slippageBps: number }) | undefined {
-  return tiers.filter(isRoutablePoint).find((t) => Math.abs(t.orderUsd - clipUsd) <= 1);
+  return tiers.filter(isRoutablePoint).find((t) => t.orderUsd === clipUsd);
 }
 
 export function recommendTwapSplits(
@@ -91,7 +103,6 @@ export function recommendTwapSplits(
   }
 
   const singleClipBps = singleUnroutable ? 10_000 : interpolateImpactBps(valid, targetOrderUsd);
-  const singleCostUsd = singleUnroutable ? targetOrderUsd : computeHiddenCostUsd(targetOrderUsd, singleClipBps);
   if (!singleUnroutable && singleClipBps <= targetBps) {
     return {
       optimalSlices: 1,
@@ -127,10 +138,7 @@ export function recommendTwapSplits(
 
   const sliceUsd = targetOrderUsd / chosenClips;
   const sliceBps = interpolateImpactBps(valid, sliceUsd);
-  const twapCostUsd = computeHiddenCostUsd(targetOrderUsd, sliceBps);
-  const estimatedSavedUsd = singleUnroutable
-    ? null
-    : Math.min(targetOrderUsd, Math.max(0, singleCostUsd - twapCostUsd));
+  const estimatedSavedUsd = signedImpactDeltaUsd(targetOrderUsd, singleUnroutable ? null : singleClipBps, sliceBps);
   return {
     optimalSlices: chosenClips,
     recommendedSliceUsd: sliceUsd,
@@ -152,6 +160,7 @@ export function computeRealizedHourlyVol(
   barsHourly: OhlcvBar[],
   barsDaily: OhlcvBar[]
 ): {
+  hourlyVolSource: HourlyVolSource;
   hourlySigma: number;
   dailySigma: number;
 } {
@@ -171,5 +180,6 @@ export function computeRealizedHourlyVol(
   const rawDaily = calcLogStd(barsDaily);
   const hourlySigma = rawHourly > 0 ? rawHourly : rawDaily > 0 ? rawDaily / Math.sqrt(24) : 0.012;
   const dailySigma = rawDaily > 0 ? rawDaily : hourlySigma * Math.sqrt(24);
-  return { hourlySigma, dailySigma };
+  const hourlyVolSource = rawHourly > 0 ? 'hourly' : rawDaily > 0 ? 'daily' : 'assumed';
+  return { hourlySigma, dailySigma, hourlyVolSource };
 }

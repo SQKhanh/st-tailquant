@@ -1,4 +1,5 @@
 import type { BacktestStrategyId } from '../backtest/types';
+import { parseLpCapital } from '../lp/constants';
 import { isValidBase58 } from './security';
 
 export type PermalinkTabId = 'backtester' | 'lp' | 'execution' | 'wallet';
@@ -12,6 +13,7 @@ export interface TailQuantPermalinkState {
   timeframe?: 'hour' | '4h' | 'day' | 'minute';
   timing?: 'close' | 'next_open';
   cap?: number;
+  invalidLpCapital?: boolean;
   fee?: number;
   sl?: number;
   mult?: number;
@@ -82,8 +84,15 @@ export function parsePermalinkSearchParams(search: string): TailQuantPermalinkSt
   const timing = sp.get('timing');
   if (timing === 'close' || timing === 'next_open') out.timing = timing;
 
-  const cap = finiteIntInRange(sp.get('cap') || sp.get('capital'), 100, 10_000_000);
-  if (cap !== undefined) out.cap = cap;
+  const amount = sp.get('cap') ?? sp.get('capital');
+  if (out.tab === 'lp' && amount !== null) {
+    const cap = parseLpCapital(amount);
+    if (cap === null) out.invalidLpCapital = true;
+    else out.cap = cap;
+  } else {
+    const cap = finiteIntInRange(sp.get('cap') || sp.get('capital'), 100, 10_000_000);
+    if (cap !== undefined) out.cap = cap;
+  }
 
   const fee = finiteIntInRange(sp.get('fee'), 0, 500);
   if (fee !== undefined) out.fee = fee;
@@ -129,7 +138,9 @@ export function buildPermalinkSearchString(state: TailQuantPermalinkState): stri
   if (state.strategy && VALID_STRATEGIES.has(state.strategy)) sp.set('strategy', state.strategy);
   if (state.timeframe && VALID_TIMEFRAMES.has(state.timeframe)) sp.set('timeframe', state.timeframe);
   if (state.timing) sp.set('timing', state.timing);
-  if (state.cap !== undefined && Number.isFinite(state.cap)) sp.set('cap', String(Math.round(state.cap)));
+  if (state.tab === 'lp' && (state.invalidLpCapital || state.cap !== undefined)) {
+    sp.set('cap', state.invalidLpCapital ? '' : String(state.cap));
+  } else if (state.cap !== undefined && Number.isFinite(state.cap)) sp.set('cap', String(Math.round(state.cap)));
   if (state.fee !== undefined && Number.isFinite(state.fee)) sp.set('fee', String(Math.round(state.fee)));
   if (state.sl !== undefined && Number.isFinite(state.sl)) sp.set('sl', String(Math.round(state.sl)));
   if (state.mult !== undefined && Number.isFinite(state.mult)) sp.set('mult', String(Math.round(state.mult)));

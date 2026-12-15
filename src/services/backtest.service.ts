@@ -5,6 +5,7 @@ import type {
   BacktestResult,
   BacktestStrategyId,
   ParameterSensitivitySummary,
+  SingleRunMeta,
   StrategyBenchmarkRow,
   WalkForwardValidationReport,
 } from '@/domain/backtest/types';
@@ -45,6 +46,7 @@ export interface BacktestQueryInput {
 
 export interface SingleBacktestResponse {
   mode: 'single';
+  singleMeta: SingleRunMeta;
   pool: SolanaPoolSummary;
   timeframe: 'day' | 'hour' | 'minute';
   aggregate: number;
@@ -140,16 +142,33 @@ async function runSinglePoolMode(
     getPoolOhlcv(q.poolAddress, q.timeframe, q.aggregate, q.limit, signal),
   ]);
 
+  if (poolRes.data.address !== q.poolAddress) {
+    throw new ServiceHttpError(502, 'Pool details did not match the requested address.');
+  }
+  const { timeframe, aggregate, limit, capitalUsd, feeBps, positionPct, stopLossPct, slippageMultiplier, executionTiming } = q;
+  const requested = { timeframe, aggregate, limit };
+  const singleMeta: SingleRunMeta = {
+    requested, actual: requested, fallback: null, capitalUsd, positionPct, feeBps,
+    appliedFeeBps: feeBps || poolRes.data.feeTierBps, stopLossPct, slippageMultiplier, executionTiming,
+  };
   let ohlcvRes = ohlcvInitial;
-  let usedTimeframe = q.timeframe;
-  if (ohlcvRes.data.length < 15 && q.timeframe === 'hour') {
-    const dailyRes = await getPoolOhlcv(q.poolAddress, 'day', 1, Math.min(q.limit, 180), signal);
-    if (dailyRes.data.length > ohlcvRes.data.length) {
-      ohlcvRes = dailyRes;
-      usedTimeframe = 'day';
+  if (ohlcvRes.data.length < 15 && timeframe === 'hour') {
+    const dailyLimit = Math.min(limit, 180);
+    const daily = await getPoolOhlcv(q.poolAddress, 'day', 1, dailyLimit, signal).catch(err => {
+      if (signal?.aborted) throw err;
+      if (ohlcvInitial.data.length < 6) {
+        throw new ServiceHttpError(503, 'Fewer than six hourly bars and daily history unavailable.');
+      }
+      return null;
+    });
+    if (daily && daily.data.length > ohlcvInitial.data.length) {
+      ohlcvRes = daily;
+      singleMeta.actual = { timeframe: 'day', aggregate: 1, limit: dailyLimit };
+      singleMeta.fallback = 'daily';
+    } else {
+      singleMeta.fallback = daily ? 'no-longer-history' : 'daily-unavailable';
     }
   }
-
   if (ohlcvRes.data.length < 6) {
     throw new ServiceHttpError(404, 'Pool returned insufficient historical OHLCV candles');
   }
@@ -161,10 +180,10 @@ async function runSinglePoolMode(
     strategy: q.strategy,
     capitalUsd: q.capitalUsd,
     positionPct: q.positionPct,
-    feeBps: q.feeBps > 0 ? q.feeBps : poolRes.data.feeTierBps,
+    feeBps: singleMeta.appliedFeeBps,
     stopLossPct: q.stopLossPct,
     poolReserveUsd: poolRes.data.reserveUsd,
-    timeframeSeconds: resolveTimeframeSec(usedTimeframe, q.aggregate),
+    timeframeSeconds: resolveTimeframeSec(singleMeta.actual.timeframe, singleMeta.actual.aggregate),
     slippageMultiplier: q.slippageMultiplier,
     executionTiming: q.executionTiming,
   };
@@ -191,27 +210,33 @@ async function runSinglePoolMode(
     ohlcvRes.data,
     params
   );
+  // An idle rule retains the cash baseline for trial calibration only.
+  const gridTrials = sensitivity.fullSampleTrialSharpes ?? sensitivity.cells.map(c => c.oosSharpeRatio ?? 0);
   const statistics = computeStrategyStatistics({
     bars: ohlcvRes.data,
     equityCurve: result.equityCurve,
     observedAnnualSharpe: result.sharpeRatio,
     trialAnnualSharpes: [
       ...benchmarks.map((b) => b.sharpeRatio),
-      ...sensitivity.cells.map((c) => c.oosSharpeRatio),
+      ...gridTrials,
     ],
     historicalVar95Pct: result.var95Pct,
     historicalCvar99Pct: result.cvar99Pct,
-    trialsCount: benchmarks.length + sensitivity.cells.length,
+    trialsCount: benchmarks.length + gridTrials.length,
     tradeCount: result.tradeCount,
   });
-  const regimes = computeRegimeAttribution(result.equityCurve);
+  const regimes = computeRegimeAttribution(result.equityCurve, capitalUsd);
 
+  const observed = [poolRes, ohlcvInitial, ohlcvRes];
+  const now = Date.now();
+  const stale = observed.some(r => r.stale || now >= (r.expiresAt ?? Infinity));
+  const fetchedAt = Math.min(...observed.map(r => r.fetchedAt));
+  if (stale) telemetry?.recordCacheState({ stale });
   return {
     mode: 'single',
     pool: poolRes.data,
-    timeframe: usedTimeframe,
-    aggregate: q.aggregate,
-    limit: q.limit,
+    singleMeta,
+    ...singleMeta.actual,
     ohlcvBars: ohlcvRes.data,
     result,
     benchmarks,
@@ -219,10 +244,9 @@ async function runSinglePoolMode(
     sensitivity,
     statistics,
     regimes,
-    cached: poolRes.cached && ohlcvRes.cached,
-    stale: poolRes.stale || ohlcvRes.stale,
-    fetchedAt: Math.min(poolRes.fetchedAt, ohlcvRes.fetchedAt),
-    ageSeconds: Math.max(poolRes.ageSeconds, ohlcvRes.ageSeconds),
+    cached: observed.every(r => r.cached) && singleMeta.fallback !== 'daily-unavailable',
+    stale, fetchedAt,
+    ageSeconds: Math.max(0, Math.floor((now - fetchedAt) / 1000), ...observed.map(r => r.ageSeconds)),
   };
 }
 

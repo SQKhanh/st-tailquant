@@ -38,6 +38,19 @@ export interface BacktestParams {
   paramOverrides?: StrategyParamOverrides;
 }
 
+export interface SingleRunMeta {
+  requested: { timeframe: 'day' | 'hour' | 'minute'; aggregate: number; limit: number };
+  actual: SingleRunMeta['requested'];
+  fallback: 'daily' | 'daily-unavailable' | 'no-longer-history' | null;
+  capitalUsd: number;
+  positionPct: number;
+  feeBps: number;
+  appliedFeeBps: number;
+  stopLossPct: number;
+  slippageMultiplier: number;
+  executionTiming: 'close' | 'next_open';
+}
+
 export interface BacktestTrade {
   id: number;
   poolAddress?: string;
@@ -113,19 +126,21 @@ export interface StrategyBenchmarkRow {
 }
 
 export interface WalkForwardValidationReport {
-  isValid: boolean;
+  status: 'insufficient' | 'unavailable' | 'no-trades' | 'measured';
+  availableBarCount: number | null;
+  isValid: boolean; // the chronological split ran; a leg may have zero trades
   reason?: string;
   splitRatioPct: number;
   isBarCount: number;
   oosBarCount: number;
-  isNetReturnPct: number;
-  oosNetReturnPct: number;
-  isSharpeRatio: number;
-  oosSharpeRatio: number;
-  sharpeDegradationPct: number;
+  isNetReturnPct: number | null;
+  oosNetReturnPct: number | null;
+  isSharpeRatio: number | null;
+  oosSharpeRatio: number | null;
+  sharpeDegradationPct: number | null;
   sharpeDegradationNote?: string;
-  isTradeCount?: number;
-  oosTradeCount?: number;
+  isTradeCount: number | null;
+  oosTradeCount: number | null;
   overfitRisk: 'LOW' | 'MODERATE' | 'HIGH_OVERFIT' | 'N_A';
 }
 
@@ -133,8 +148,8 @@ export interface SensitivityCell {
   label: string;
   isChampion: boolean;
   fullNetReturnPct: number;
-  oosNetReturnPct: number;
-  oosSharpeRatio: number;
+  oosNetReturnPct: number | null;
+  oosSharpeRatio: number | null;
   tradeCount: number;
 }
 
@@ -144,10 +159,11 @@ export interface ParameterSensitivitySummary {
   notApplicableReason?: string;
   gridAxisLabel: string;
   cells: SensitivityCell[];
-  positiveOosCount: number;
-  medianOosReturnPct: number;
-  medianOosSharpe: number;
-  stabilityScorePct: number;
+  fullSampleTrialSharpes?: number[]; // calibration only when a holdout is impossible
+  positiveOosCount: number | null;
+  medianOosReturnPct: number | null;
+  medianOosSharpe: number | null;
+  stabilityScorePct: number | null;
   fragilityStatus: 'ROBUST' | 'MODERATE' | 'FRAGILE' | 'UNPROFITABLE' | 'N_A';
 }
 

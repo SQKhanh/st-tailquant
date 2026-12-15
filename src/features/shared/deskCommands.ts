@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { checking, freshProbeTime, type HealthProbe } from '@/domain/shared/health';
 import type { DeskTabId } from '@/components/ui/GuidedWalkthroughBanner';
 import {
   buildUnifiedAuditBundle,
@@ -18,16 +19,10 @@ interface DeskCommandDetail {
 const DESK_CMD_EVENT = 'tq:desk-command';
 const DESK_SYNCED_EVENT = 'tq:desk-synced';
 
-let clientTelemetryMeta: { commitSha: string; solanaSlot: number | null } = {
-  commitSha: 'local',
-  solanaSlot: null,
-};
+let clientTelemetryMeta = checking;
 
-export function setClientTelemetryMeta(meta: { commitSha?: string; solanaSlot?: number | null }) {
-  clientTelemetryMeta = {
-    commitSha: meta.commitSha || 'local',
-    solanaSlot: typeof meta.solanaSlot === 'number' ? meta.solanaSlot : null,
-  };
+export function setClientTelemetryMeta(probe: HealthProbe) {
+  clientTelemetryMeta = probe;
 }
 
 export function dispatchDeskCommand(tab: DeskTabId, action: DeskCommandAction) {
@@ -97,6 +92,8 @@ export function downloadDeskAuditBundle<TData>(params: {
   permalinkState?: TailQuantPermalinkState;
   inputs: Record<string, unknown>;
   outputs: TData;
+  // A caller with an absolute evidence deadline can pin the validation instant.
+  generatedAtMs?: number;
 }) {
   if (typeof window === 'undefined') return;
   const bundle = buildUnifiedAuditBundle({
@@ -104,7 +101,8 @@ export function downloadDeskAuditBundle<TData>(params: {
     origin: window.location.origin,
     permalinkState: params.permalinkState,
     commitSha: clientTelemetryMeta.commitSha,
-    solanaSlot: clientTelemetryMeta.solanaSlot,
+    generatedAtIso: params.generatedAtMs === undefined ? undefined : new Date(params.generatedAtMs).toISOString(),
+    solanaSlot: freshProbeTime(clientTelemetryMeta.at, params.generatedAtMs ?? Date.now()) ? clientTelemetryMeta.slot : null,
     inputs: params.inputs,
     outputs: params.outputs,
   });

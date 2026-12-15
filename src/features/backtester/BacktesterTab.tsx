@@ -2,13 +2,11 @@
 
 import React, { useMemo } from 'react';
 import Link from 'next/link';
-import {
-  EquityDrawdownChart,
-  type EquitySeriesPoint,
-} from '@/components/charts/EquityDrawdownChart';
-import { PriceSignalsChart } from '@/components/charts/PriceSignalsChart';
+import dynamic from 'next/dynamic';
+import type { EquitySeriesPoint } from '@/components/charts/EquityDrawdownChart';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { SavedPresetsBar } from '@/components/ui/SavedPresetsBar';
+import { feeOnlyBreakEvenPct } from '@/domain/backtest/friction';
 import { fmtPct, fmtUsd } from '@/domain/shared/format';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import { PRESET_POOLS } from '@/domain/shared/presets';
@@ -24,21 +22,31 @@ import { TradeAuditTable } from './TradeAuditTable';
 import { useBacktestState } from './useBacktestState';
 import { ValidationStabilityPanel } from './ValidationStabilityPanel';
 
+const EquityDrawdownChart = dynamic(
+  () => import('@/components/charts/EquityDrawdownChart').then(m => m.EquityDrawdownChart),
+  { loading: () => <div className="h-72 p-2 text-xs text-tq-muted" role="status">Drawing equity curve…</div> }
+);
+const PriceSignalsChart = dynamic(() => import('@/components/charts/PriceSignalsChart').then(m => m.PriceSignalsChart));
+
 export function BacktesterTab({
   selectedPoolOverride,
   initialPermalink,
   isActive = true,
+  ready = true,
   onInspectLp,
   onAuditExecution,
 }: {
   selectedPoolOverride?: string | null;
   initialPermalink?: TailQuantPermalinkState | null;
   isActive?: boolean;
+  ready?: boolean;
   onInspectLp?: (mint: string) => void;
   onAuditExecution?: (mint: string, pool: string) => void;
 }) {
-  const s = useBacktestState(selectedPoolOverride, initialPermalink);
+  const s = useBacktestState(selectedPoolOverride, initialPermalink, ready);
+  const feeMove = feeOnlyBreakEvenPct(s.feeBps);
   const single = s.data?.mode === 'single' ? s.data.result : undefined;
+  const meta = s.data?.singleMeta;
   const basket = s.data?.mode === 'basket' ? s.data.basket : undefined;
 
   React.useEffect(() => {
@@ -90,7 +98,7 @@ export function BacktesterTab({
         onExportJson={s.handleExportJson}
         onExportBundle={s.handleExportBundle}
         isActive={isActive}
-        permalinkState={{
+        permalinkState={s.invalid ? undefined : {
           tab: 'backtester',
           mode: s.mode,
           pool: s.mode === 'single' ? s.poolAddress : undefined,
@@ -113,20 +121,41 @@ export function BacktesterTab({
           </button>)}
         </div>
       )}
-      {s.error && <ErrorBanner message={s.error} onRetry={() => void s.runFetch()} />}
+      {s.error && !s.invalid && <ErrorBanner message={s.error} onRetry={() => void s.runFetch()} />}
 
       {/* Chart-First 8/4 Asymmetric Workstation Stage */}
       <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
         <div className="contents lg:block lg:min-w-0 lg:space-y-2.5 lg:col-span-8">
           <div className="rounded-md border border-tq-border bg-tq-surface p-3">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-tq-border pb-1.5">
-              {basket ? <SampleSummary basket={basket} /> : (
+              {basket ? <SampleSummary basket={basket} verify /> : (
                 <div role="status">
                   <div className="text-xs text-tq-muted">{single?.poolName ?? 'Solana backtest'}</div>
                   <h2 className="font-display tnum text-2xl font-bold text-tq-ink-strong">
-                    {single ? `${fmtUsd(single.netPnlUsd)} (${fmtPct(single.netReturnPct)})`
-                      : s.error ? 'Results unavailable' : 'Loading CoinGecko candles…'}
+                    {single ? `${fmtUsd(single.netPnlUsd)} net (${fmtPct(single.netReturnPct)})`
+                      : s.invalid ? 'Check your settings' : s.error ? 'Results unavailable' : 'Loading CoinGecko candles…'}
                   </h2>
+                  {single && meta && (
+                    <p className="mt-1 text-xs text-tq-muted">
+                      {s.data?.stale && <strong className="text-tq-warn">Stale inputs · </strong>}
+                      {single.barCount} × {meta.actual.aggregate}{meta.actual.timeframe[0]} bars · {meta.slippageMultiplier}× impact · {fmtUsd(single.totalCostDragUsd)} modeled costs.
+                      {meta.fallback && <strong className="text-tq-warn">
+                        {' '}{meta.fallback === 'daily'
+                          ? 'Daily fallback: fewer than 15 requested ' + meta.requested.aggregate + 'h bars.'
+                          : meta.fallback === 'daily-unavailable'
+                            ? 'Short history. Daily fallback unavailable.'
+                            : 'Short history. Daily bars did not extend the sample.'}
+                      </strong>}
+                    </p>
+                  )}
+                  {s.invalid && <p className="mt-1 text-xs text-tq-warn">{s.invalid} Run and export paused.</p>}
+                  {!single && s.loading && !s.error && (
+                    <p className="mt-1 max-w-prose text-xs leading-relaxed text-tq-muted">
+                      {feeMove === null ? 'Pool fees are pending.' :
+                        <>At {s.feeBps} bps per side, a round trip needs a <strong className="text-tq-ink">{feeMove.toFixed(4)}% price rise</strong> to cover fees alone. Slippage raises that threshold.</>}
+                      {' '}{s.mode === 'basket' ? 'Checking which histories can be included. Net return pending.' : 'Net return pending.'}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -154,7 +183,7 @@ export function BacktesterTab({
               )}
             </div>
 
-            <EquityDrawdownChart data={chartData} mode={s.mode} loading={s.loading} />
+            {s.data && <EquityDrawdownChart data={chartData} mode={s.mode} />}
           </div>
 
           {s.mode === 'single' && single && (
@@ -198,12 +227,8 @@ export function BacktesterTab({
               setTimeframe={s.setTimeframe}
               executionTiming={s.executionTiming}
               setExecutionTiming={s.setExecutionTiming}
-              capital={s.capital}
-              setCapital={s.setCapital}
-              feeBps={s.feeBps}
-              setFeeBps={s.setFeeBps}
-              stopLossPct={s.stopLossPct}
-              setStopLossPct={s.setStopLossPct}
+              fields={s.fields}
+              onEdit={s.onEdit}
               stressMultiplier={s.stressMultiplier}
               setStressMultiplier={s.setStressMultiplier}
               loading={s.loading}
@@ -252,6 +277,7 @@ export function BacktesterTab({
               <span>
                 {s.mode === 'basket' && basket
                   ? `${basket.poolCount} pools · Terminal NAV carried forward`
+                  : s.data?.walkForward?.isValid === false ? 'Walk-Forward N/A · DSR & CF mVaR'
                   : 'Walk-Forward 60/40 OOS · DSR & CF mVaR'}
               </span>
               <Link

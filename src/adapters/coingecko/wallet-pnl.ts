@@ -1,3 +1,4 @@
+import { isValidBase58 } from '@/domain/shared/security';
 import type { WalletHistoricalPnlSummary } from '@/domain/shared/types';
 import { withTtlCache } from '../cache';
 import { cgFetch } from './client';
@@ -94,47 +95,32 @@ export async function getWalletAnalystPnl(
   return { data: res.data, cached: res.cached };
 }
 
+function nonnegative(value: unknown) {
+  const n = typeof value === 'string' && value.trim() ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 export async function getWalletAnalystBalances(address: string) {
-  return withTtlCache<{ totalValueUsd: number; balances: WalletBalanceEntry[] }>(
-    `walletbals:${address.trim()}`,
-    45_000,
-    async () => {
-      try {
-        const raw = await cgFetch<{
-          data?: {
-            attributes?: {
-              total_value_usd?: string | number;
-              balances?: Array<{
-                token_address?: string;
-                address?: string;
-                symbol?: string;
-                name?: string;
-                amount?: string | number;
-                price_usd?: string | number;
-                value_usd?: string | number;
-              }>;
-            };
-          };
-        }>(`/onchain/wallets/${encodeURIComponent(address.trim())}/balances?networks=solana`);
-
-        const a = raw.data?.attributes;
-        if (!a) return { totalValueUsd: 0, balances: [] };
-        const balances: WalletBalanceEntry[] = (a.balances || [])
-          .map((b) => ({
-            mint: String(b.token_address || b.address || '').trim(),
-            symbol: String(b.symbol || 'TOKEN').toUpperCase(),
-            name: String(b.name || b.symbol || 'Solana Token'),
-            amount: Number(b.amount || 0) || 0,
-            priceUsd: Number(b.price_usd || 0) || 0,
-            valueUsd: Number(b.value_usd || 0) || 0,
-          }))
-          .filter((b) => Boolean(b.mint))
-          .sort((x, y) => y.valueUsd - x.valueUsd);
-
-        return { totalValueUsd: Number(a.total_value_usd || 0) || 0, balances };
-      } catch {
-        return { totalValueUsd: 0, balances: [] };
-      }
+  return withTtlCache(`walletbals:v2:${address.trim()}`, 45_000, async () => {
+    const raw = await cgFetch<{ data?: { attributes?: {
+      wallet_address?: string; total_value_usd?: unknown; balances?: Record<string, unknown>[];
+    } } }>(`/onchain/wallets/${encodeURIComponent(address.trim())}/balances?networks=solana`);
+    const a = raw.data?.attributes;
+    if (!Array.isArray(a?.balances) || (a.wallet_address !== undefined && a.wallet_address !== address.trim())) {
+      throw new Error('Wallet balances unavailable');
     }
-  );
+    const balances: WalletBalanceEntry[] = a.balances.map(b => {
+      const mint = b?.token_address || b?.address;
+      const amount = nonnegative(b?.amount);
+      if (typeof mint !== 'string' || !isValidBase58(mint) || amount === null) {
+        throw new Error('Invalid wallet balance');
+      }
+      return {
+        mint: mint.trim(), amount,
+        symbol: String(b.symbol || 'TOKEN').toUpperCase(), name: String(b.name || b.symbol || 'Solana Token'),
+        priceUsd: nonnegative(b.price_usd) ?? 0, valueUsd: nonnegative(b.value_usd) ?? 0,
+      };
+    }).sort((x, y) => y.valueUsd - x.valueUsd);
+    return { totalValueUsd: nonnegative(a.total_value_usd) ?? 0, balances };
+  }, { shouldCache: r => r.balances.some(b => b.amount > 0) });
 }

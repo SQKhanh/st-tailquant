@@ -1,18 +1,42 @@
 import type { BasketBacktestResult } from '@/domain/backtest/types';
 import type { PermalinkTabId } from '@/domain/shared/permalink';
 
-// The current tab owns this immutable handoff. Never put a report in the URL.
+export type BriefOrigin = 'default' | 'held' | 'missing' | 'not-ready';
+export const briefSources: Record<BriefOrigin, string> = {
+  default: 'Default scenarios',
+  held: 'Backtest held fixed',
+  missing: 'Backtest snapshot unavailable',
+  'not-ready': 'No loaded basket',
+};
+
+// A URL identifies a handoff, never the report, session data or a wallet.
+// Do not substitute a newer run when navigating to an older history entry.
+interface DeskSnapshot {
+  origin: BriefOrigin;
+  search?: string;
+  basket?: BasketBacktestResult;
+}
 let current: BasketBacktestResult | undefined;
-let handoff: { search: string; basket?: BasketBacktestResult } | undefined;
+let handoff: { id: string; snapshot: DeskSnapshot } | undefined;
 
 export function updateCurrentBasket(basket?: BasketBacktestResult) {
   current = basket;
 }
 
-export function rememberDesk(tab: PermalinkTabId) {
-  handoff = { search: location.search, basket: tab === 'backtester' ? current : undefined };
+export function rememberDesk(tab: PermalinkTabId, search = location.search, run = current) {
+  const id = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  const basket = tab === 'backtester' ? run : undefined;
+  const origin = tab !== 'backtester' ? 'default' : basket ? 'held' : 'not-ready';
+  handoff = { id, snapshot: { search, basket, origin } };
+  return '/brief?from=desk&view=' + id;
 }
 
-export function readDeskSnapshot() {
-  return new URLSearchParams(location.search).get('from') === 'desk' ? handoff : undefined;
+export function readDeskSnapshot(search = location.search): DeskSnapshot {
+  const params = new URLSearchParams(search);
+  if (params.get('from') !== 'desk') return { origin: 'default' };
+  return handoff && handoff.id === params.get('view') ? handoff.snapshot : { origin: 'missing' };
+}
+
+export function briefBasket(desk: DeskSnapshot, defaultBasket?: BasketBacktestResult) {
+  return desk.origin === 'default' ? defaultBasket ?? null : desk.basket ?? null;
 }

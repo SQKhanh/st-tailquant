@@ -9,6 +9,7 @@ import type {
   ExitLadderRow,
   SlippageTierPoint,
 } from '@/domain/execution/types';
+import { volatilityBasis } from '@/features/shared/executionEvidence';
 import { fmtUsd } from '@/domain/shared/format';
 
 export function ExitLadderPanel({
@@ -35,8 +36,8 @@ export function ExitLadderPanel({
           role="status"
           className="rounded border border-tq-border border-l-2 border-l-[var(--tq-warn)] bg-tq-surface px-3.5 py-2 text-xs text-tq-ink"
         >
-          <strong className="text-tq-warn">Thin Liquidity Notice:</strong> Jupiter returned no viable route at{' '}
-          {unroutableTiers.map((t) => fmtUsd(t.orderUsd, true)).join(', ')}. TWAP interpolation skips unroutable notionals.
+          <strong className="text-tq-warn">Incomplete quotes:</strong> No verified quote at{' '}
+          {unroutableTiers.map((t) => fmtUsd(t.orderUsd, true)).join(', ')}. TWAP skips missing quotes. This does not prove a lack of liquidity.
         </div>
       )}
 
@@ -49,7 +50,7 @@ export function ExitLadderPanel({
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-tq-ink">
             <Clock className="h-3.5 w-3.5 text-tq-warn" />
-            {direction === 'sell' ? 'Exit' : 'Accumulation'} Ladder &amp; Historical 168h TWAP Replay ({fmtUsd(orderUsd, true)})
+            {direction === 'sell' ? 'Exit' : 'Accumulation'} Ladder &amp; Modeled hourly TWAP replay ({fmtUsd(orderUsd, true)})
           </h3>
           <div className="flex flex-wrap gap-1.5 tnum text-[10px]">
             {pacing.participationPacing.map((cap) => (
@@ -63,6 +64,10 @@ export function ExitLadderPanel({
           </div>
         </div>
 
+        <p className="mb-2 text-[11px] text-tq-muted">
+          Replay compares equal-dollar buys or equal-token sells at historical closes, holding impact fixed.
+          Only consecutive hours count; ties are not wins. Drift uses {pacing.hourlyVolPct.toFixed(2)}% hourly volatility ({volatilityBasis(pacing.hourlyVolSource)}).
+        </p>
         <div tabIndex={0} className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-tq-border text-[11px] font-medium text-tq-muted">
@@ -71,7 +76,7 @@ export function ExitLadderPanel({
                 <th className="py-2 pr-3 text-right">Clip Size</th>
                 <th className="py-2 pr-3 text-right">Est. Slippage</th>
                 <th className="py-2 pr-3 text-right">Slippage Cost</th>
-                <th className="py-2 pr-3 text-right">Savings vs 1×</th>
+                <th className="py-2 pr-3 text-right">Advantage vs 1×</th>
                 <th className="py-2 pr-3 text-right">90% Drift (±$)</th>
                 <th className="py-2 pr-3 text-right">Replay Win %</th>
                 <th className="py-2 text-right">Route</th>
@@ -88,7 +93,7 @@ export function ExitLadderPanel({
                         <span>{row.label}</span>
                         {isOptimal && (
                           <span className="rounded border border-tq-accent px-1.5 py-0.5 text-[9px] font-semibold text-tq-accent">
-                            OPTIMAL
+                            MODELED SPLIT
                           </span>
                         )}
                         {isExhausted && (
@@ -105,21 +110,21 @@ export function ExitLadderPanel({
                       }`}
                     >
                       {row.unroutable || row.estimatedSlippageBps === null
-                        ? 'UNROUTABLE'
+                        ? 'Unavailable'
                         : `${row.estimatedSlippageBps.toFixed(1)} bps`}
                     </td>
                     <td className="py-2 pr-3 text-right text-tq-warn">
                       {row.unroutable || row.estimatedSlippageBps === null ? '—' : fmtUsd(row.totalSlippageCostUsd)}
                     </td>
-                    <td className="py-2 pr-3 text-right text-tq-pos">
-                      {row.unroutable || row.savingsVsSingleClipUsd === null ? '—' : fmtUsd(row.savingsVsSingleClipUsd)}
+                    <td className={`py-2 pr-3 text-right ${(row.savingsVsSingleClipUsd ?? 0) < 0 ? 'text-tq-neg' : 'text-tq-pos'}`}>
+                      {row.unroutable || row.savingsVsSingleClipUsd === null ? 'N/A' : fmtUsd(row.savingsVsSingleClipUsd)}
                     </td>
                     <td className="py-2 pr-3 text-right whitespace-nowrap text-tq-ink">
-                      {row.almgrenDrift90Usd > 0.05 ? `±${fmtUsd(row.almgrenDrift90Usd)}` : '$0.00'}
+                      {row.unroutable ? 'N/A' : row.almgrenDrift90Usd > 0 ? `±${fmtUsd(row.almgrenDrift90Usd)}` : '$0.00'}
                     </td>
                     <td className="py-2 pr-3 text-right text-tq-ink">
                       {row.unroutable || row.estimatedSlippageBps === null
-                        ? 'N/A (Unroutable)'
+                        ? 'N/A'
                         : row.historicalReplayWinRatePct !== null
                           ? `${row.historicalReplayWinRatePct.toFixed(0)}% (${row.historicalReplaySampleCount})`
                           : row.clips > 1
@@ -127,7 +132,7 @@ export function ExitLadderPanel({
                             : 'Single clip'}
                     </td>
                     <td className="py-2 text-right font-sans text-[10px] text-tq-muted">
-                      {row.unroutable ? '—' : row.routeLabels.slice(0, 2).join(', ') || 'Jupiter'}
+                      {row.unroutable ? '—' : row.hasLiveJupiterQuote ? row.routeLabels.slice(0, 2).join(', ') || 'Jupiter' : 'Estimated'}
                     </td>
                   </tr>
                 );

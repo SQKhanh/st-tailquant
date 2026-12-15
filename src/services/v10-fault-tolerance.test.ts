@@ -137,6 +137,8 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
     mocks.getWalletAnalystPnl.mockResolvedValue(null);
 
     const res = await runWalletAuditService(validAddr);
+    expect(res.coverage.status).toBe('partial');
+    if (!res.report) throw new Error('Missing observed balance');
     expect(res.report.rpcDegraded).toBe(true);
     expect(res.report.totalValueUsd).toBeGreaterThanOrEqual(6_200);
     expect(res.report.solBalance).toBe(100);
@@ -250,6 +252,7 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
     );
 
     mocks.fetchWalletRawHoldings.mockResolvedValueOnce({
+      rpc: { native: true, spl: true, token2022: true },
       solBalance: 12.5,
       isExecutableAccount: true,
       accounts: [
@@ -269,13 +272,59 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
     mocks.getBatchMintAuthorities.mockResolvedValueOnce({});
 
     const walletRes = await runWalletAuditService('11111111111111111111111111111111');
+    if (!walletRes.report) throw new Error('Missing observed balance');
     expect(walletRes.report.solBalance).toBeCloseTo(20.0, 4);
     expect(walletRes.report.isExecutableAccount).toBe(true);
   });
 
+  it('skips Jupiter if none of the benchmark references can be verified', async () => {
+    mocks.getBatchSolanaTokenPrices.mockResolvedValue({});
+    mocks.getFreshSolSpotUsd.mockRejectedValue(new Error('unavailable'));
+    mocks.getPoolDetails.mockResolvedValue(wrap(makePool('other', { baseMint: 'other', quoteMint: 'other' })));
+    mocks.getPoolOhlcv.mockResolvedValue(wrap([]));
+    const result = await runExecutionMatrixService({ sizeUsd: 43210, direction: 'sell' });
+    expect(mocks.auditJupiterSlippageCurve).not.toHaveBeenCalled();
+    expect(result.matrix.rows).toHaveLength(5);
+    for (const row of result.matrix.rows) {
+      expect(row.referencePriceUsd).toBeNull();
+      expect(row.unavailableReason).toBe('Reference unavailable');
+      expect([row.status,row.fillabilityTier]).toEqual(['UNAVAILABLE','NOT_MEASURED']);
+    }
+  });
+
+  it('keeps all rows and allows independent slots when one reference feed hangs', async () => {
+    const never = new Promise(() => {});
+    const ref = Object.fromEntries(PRESET_TOKENS.map(t => [t.mint, { priceUsd: 1 }]));
+    mocks.getPoolDetails.mockResolvedValue(wrap(makePool('primary')));
+    mocks.getPoolOhlcv.mockResolvedValue(wrap([]));
+    for (const [size, expected] of [[100, 4], [101, 1], [102, 0]]) {
+      const timeout = new AbortController();
+      const clock = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal);
+      try {
+        mocks.getBatchSolanaTokenPrices.mockResolvedValue(size === 100 ? ref : never);
+        mocks.getFreshSolSpotUsd.mockResolvedValue(size === 101 ? wrap({ priceUsd: 1 }) : never);
+        mocks.auditJupiterSlippageCurve.mockClear().mockResolvedValue(wrap({ crossVenueBasisBps: 0,
+          points: [{ orderUsd: size, slippageBps: 10, routeLabels: [] }] }));
+        const result = runExecutionMatrixService({ sizeUsd: size });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(clock).toHaveBeenCalledWith(8800);
+        expect(mocks.auditJupiterSlippageCurve).toHaveBeenCalledTimes(expected);
+        timeout.abort();
+        const { matrix } = await result;
+        expect(matrix.rows).toHaveLength(5);
+        expect(matrix.rows.filter(r => r.unavailableReason === 'Timed out')).toHaveLength(5 - expected);
+      } finally {
+        timeout.abort();
+        clock.mockRestore();
+      }
+    }
+  });
+
   it('TQ-V11-REG-02: /api/execution/matrix enforces total <= 8.8s fan-out ceiling when both wave1 and wave2 hang 6s on Jupiter', async () => {
     const canon = makePool(PRESET_POOLS[0].address, { reserveUsd: 14_000_000, volume24hUsd: 25_000_000 });
-    mocks.getBatchSolanaTokenPrices.mockResolvedValue({ [SOL_MINT]: { priceUsd: 60, volume24hUsd: 1_000_000 } });
+    mocks.getBatchSolanaTokenPrices.mockResolvedValue(Object.fromEntries(
+      PRESET_TOKENS.map(t => [t.mint, { priceUsd: 60, volume24hUsd: 1_000_000 }])
+    ));
     mocks.getFreshSolSpotUsd.mockResolvedValue(wrap({ priceUsd: 60 }));
     mocks.getPoolDetails.mockResolvedValue(wrap(canon));
     mocks.getPoolOhlcv.mockResolvedValue(wrap(makeBars(24)));
@@ -296,7 +345,8 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
     const elapsedMs = Date.now() - startedAt;
 
     expect(elapsedMs).toBeLessThan(9_000);
-    expect(res.matrix.rows.length).toBeGreaterThanOrEqual(3);
+    expect(res.matrix.rows).toHaveLength(5);
+    expect(res.matrix.rows.filter(r => r.unavailableReason === 'Timed out')).toHaveLength(2);
   }, 15_000);
 
   it('v12.0: resolveMatrixPoolDepth forwards AbortSignal & runWalletForensicsService handles zero swaps + <= 8.8s ceiling', async () => {
@@ -390,6 +440,7 @@ describe('Services: TailQuant v10.0 Fault Tolerance, Validation & Parity', () =>
 
     // Wallet rollup dedups identical addresses & rejects past 3
     mocks.fetchWalletRawHoldings.mockResolvedValue({
+      rpc: { native: true, spl: true, token2022: true },
       solBalance: 10,
       isExecutableAccount: false,
       accounts: [],

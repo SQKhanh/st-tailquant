@@ -1,10 +1,10 @@
-import type { BacktestTrade, BasketBacktestResult } from '../backtest/types';
-import type {
-  ExecutionDepthMatrixResult,
-  TokenizedStockRow,
-} from '../execution/types';
+import { walletEvidence, walletUsd, type WalletObservation } from '../portfolio/coverage';
+import { briefSlot, pastUtc } from '../shared/slot';
+import { hasComparison } from '../backtest/comparison';
+import type { BacktestTrade, BasketBacktestResult, SingleRunMeta } from '../backtest/types';
+import type { ExecutionDepthMatrixResult, TokenizedStockRow } from '../execution/types';
 import type { WalletExecutionForensicsReport } from '../execution/forensics';
-import type { WalletHistoricalPnlSummary, WalletRiskReport } from '../portfolio/types';
+import type { WalletHistoricalPnlSummary } from '../portfolio/types';
 import { fmtNum, fmtPct, fmtPp, fmtUsd, formatPoolCategoryLabel } from '../shared/format';
 
 export function escapeCsvCell(value: string | number | boolean | null | undefined): string {
@@ -17,7 +17,7 @@ export function escapeCsvCell(value: string | number | boolean | null | undefine
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-export function buildBacktestTradesCsv(trades: BacktestTrade[]): string {
+export function buildBacktestTradesCsv(trades: BacktestTrade[], meta?: SingleRunMeta, stale?: boolean): string {
   const headers = [
     'id',
     'poolName',
@@ -34,6 +34,7 @@ export function buildBacktestTradesCsv(trades: BacktestTrade[]): string {
     'netReturnPct',
     'exitReason',
     'barsHeld',
+    ...(meta ? ['requestedInterval', 'actualInterval', 'limit', 'fallback', 'stale'] : []),
   ];
   const rows = trades.map((t) =>
     [
@@ -52,6 +53,8 @@ export function buildBacktestTradesCsv(trades: BacktestTrade[]): string {
       t.netReturnPct.toFixed(3),
       escapeCsvCell(t.exitReason),
       t.barsHeld,
+      ...(meta ? [meta.requested.aggregate + meta.requested.timeframe[0], meta.actual.aggregate + meta.actual.timeframe[0],
+        meta.actual.limit, meta.fallback ?? '', stale] : []),
     ].join(',')
   );
   return [headers.join(','), ...rows].join('\n');
@@ -81,6 +84,8 @@ export function buildCohortSummaryCsv(
     'sharpeRatio',
     'sortinoRatio',
     'tradeCount', 'bars', 'startUtc', 'endUtc', 'ohlcvSource', 'sampledAt', 'assetGapPp', 'strategyGapPp',
+    'netPnlUsd', 'included', 'candidates', 'shortHistories', 'failedLookups', 'stale', 'partial',
+    'grossPnlUsd', 'feeUsd', 'slippageUsd', 'slippageMultiplier', 'sourceIssues',
   ];
   const rows = basket.runs.map((r) =>
     [
@@ -105,8 +110,13 @@ export function buildCohortSummaryCsv(
       new Date(r.result.startTimestamp * 1000).toISOString(),
       new Date(r.result.endTimestamp * 1000).toISOString(),
       r.isInactiveSource ? 'token' : 'pool', basket.cohortMeta?.sampledAt ?? '',
-      basket.survivorCount ? basket.assetSurvivorshipGapPct : 'N/A',
-      basket.survivorCount ? basket.survivorshipBiasGapPct : 'N/A',
+      hasComparison(basket) ? basket.assetSurvivorshipGapPct : 'N/A',
+      hasComparison(basket) ? basket.survivorshipBiasGapPct : 'N/A',
+      r.result.netPnlUsd, basket.poolCount, basket.cohortMeta?.candidateCount ?? '',
+      basket.cohortMeta?.skippedShortHistoryPools.length ?? '', basket.cohortMeta?.fetchFailures.length ?? '',
+      basket.cohortMeta?.stale ?? '', basket.cohortMeta?.partial ?? '',
+      r.result.grossPnlUsd, r.result.feeDragUsd, r.result.slippageDragUsd, basket.cohortMeta?.slippageMultiplier ?? '',
+      escapeCsvCell(basket.cohortMeta?.sourceFailures.join('; ')),
     ].join(',')
   );
   return [headers.join(','), ...rows].join('\n');
@@ -114,7 +124,8 @@ export function buildCohortSummaryCsv(
 
 export interface BriefExportInput {
   generatedAtIso: string;
-  slot?: number;
+  slot?: number | null;
+  slotObservedAtIso?: string | null;
   basket?: BasketBacktestResult;
   lp?: {
     symbol: string;
@@ -132,25 +143,23 @@ export interface BriefExportInput {
     symbol: string;
     slip1xCost: number;
     slip10xCost: number;
-    savedUsd: number;
+    savedUsd: number | null;
     drift90Usd: number;
     replayWinPct: number | null;
     rwaLiveCount: number;
     topRwa?: TokenizedStockRow;
     matrix?: ExecutionDepthMatrixResult;
   };
-  wallet?: {
-    report: WalletRiskReport;
-    pnl?: WalletHistoricalPnlSummary | null;
-  };
+  wallet?: Partial<WalletObservation> & { pnl?: WalletHistoricalPnlSummary | null };
 }
 
 export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
+  const rpc = briefSlot(input.slot, input.slotObservedAtIso, input.generatedAtIso);
   const lines: string[] = [
     '# TailQuant v13.2 — Executive Quantitative Risk Memo',
     '',
-    `- **Generated:** ${input.generatedAtIso}`,
-    `- **Solana Mainnet Slot:** ${input.slot ? `#${input.slot.toLocaleString()}` : 'Live RPC'}`,
+    `- **Generated:** ${pastUtc(input.generatedAtIso) ?? 'N/A'}`,
+    `- **Solana Mainnet Slot:** ${rpc.slot === null ? 'N/A' : '#' + rpc.slot.toLocaleString()} · ${rpc.note}`,
     '- **Data Provenance:** Data provided by CoinGecko API (Analyst Plan & GeckoTerminal), Solana Mainnet JSON-RPC, Jupiter Swap v1',
     '',
     '## Proof 1 · Survivors vs All Sampled Pools',
@@ -158,8 +167,8 @@ export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
 
   if (input.basket) {
     const hasSurvivors = input.basket.survivorCount > 0;
-    const stratGapTxt = hasSurvivors ? fmtPp(input.basket.survivorshipBiasGapPct) : 'N/A (0 survivors)';
-    const assetGapTxt = hasSurvivors ? fmtPp(input.basket.assetSurvivorshipGapPct) : 'N/A (0 survivors)';
+    const stratGapTxt = hasComparison(input.basket) ? fmtPp(input.basket.survivorshipBiasGapPct) : hasSurvivors ? 'N/A (all survived)' : 'N/A (0 survivors)';
+    const assetGapTxt = hasComparison(input.basket) ? fmtPp(input.basket.assetSurvivorshipGapPct) : hasSurvivors ? 'N/A (all survived)' : 'N/A (0 survivors)';
     const outlier = input.basket.diagnostics?.topAssetOutlier;
     lines.push(
       `- **Survivor-Only Net:** ${hasSurvivors ? fmtPct(input.basket.survivorOnlyNetReturnPct) : 'N/A'} | **All Sampled Pools Net:** ${fmtPct(input.basket.unbiasedNetReturnPct)}`,
@@ -189,7 +198,7 @@ export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
   lines.push('', '## Proof 3 · Per-Step Jupiter Execution, Almgren-Chriss Drift & RWA Spreads');
   if (input.exec) {
     lines.push(
-      `- **Primary Exit Audit ($25,000 ${input.exec.symbol}):** 1x Clip Cost ${fmtUsd(input.exec.slip1xCost)} -> 10x TWAP Cost ${fmtUsd(input.exec.slip10xCost)} (**Saved ${fmtUsd(input.exec.savedUsd)}**) | 90% Drift ±${fmtUsd(input.exec.drift90Usd)}`,
+      `- **Primary Exit Audit ($25,000 ${input.exec.symbol}):** 1x Clip Cost ${fmtUsd(input.exec.slip1xCost)} -> 10x TWAP Cost ${fmtUsd(input.exec.slip10xCost)} (**Impact advantage ${input.exec.savedUsd === null ? 'N/A' : fmtUsd(input.exec.savedUsd)}**) | 90% Drift ±${fmtUsd(input.exec.drift90Usd)}`,
       `- **Live Solana xStocks Monitored:** ${input.exec.rwaLiveCount}${input.exec.topRwa?.premiumBps !== undefined ? ` (${input.exec.topRwa.symbol} gross ${input.exec.topRwa.premiumBps.toFixed(1)} bps, net arb ${input.exec.topRwa.netArbSpreadBps?.toFixed(1) ?? '0.0'} bps)` : ''}`
     );
     if (input.exec.matrix?.rows?.length) {
@@ -200,32 +209,35 @@ export function buildExecutiveBriefMarkdown(input: BriefExportInput): string {
   }
 
   lines.push('', '## Proof 4 · Onchain Whale Reconciliation & Empirical Beta');
-  if (input.wallet) {
+  const { full: report, ...summary } = walletEvidence(input.wallet?.report, input.wallet?.coverage);
+  if (input.wallet && report) {
     lines.push(
-      `- **Wallet Audited:** \`${input.wallet.report.address}\` | **Native SOL:** ${fmtNum(input.wallet.report.solBalance, 2)} SOL`,
-      `- **NAV / True Exit Value:** ${fmtUsd(input.wallet.report.totalValueUsd)} / ${fmtUsd(input.wallet.report.trueExitValueUsd)} | **30d OLS Beta vs SOL:** ${input.wallet.report.portfolioBetaVsSol.toFixed(2)}x`,
-      `- **CoinGecko Lifetime Realized PnL:** ${input.wallet.pnl ? `${fmtUsd(input.wallet.pnl.totalRealizedPnlUsd)} (${input.wallet.pnl.totalTokensTraded.toLocaleString()} tokens)` : 'Verified live'}`,
-      `- **Anti-Spoof Quarantine:** ${input.wallet.report.spoofFilteredCount ? `Excluded ${input.wallet.report.spoofFilteredCount} phantom mark(s) (${fmtUsd(input.wallet.report.spoofFilteredPhantomUsd || 0, true)})` : '0 phantom marks flagged'}`
+      `- **Wallet Audited:** \`${report.address}\` | **SOL incl. wrapped:** ${report.solBalance} SOL`,
+      `- **NAV / True Exit Value:** ${walletUsd(report.totalValueUsd)} / ${walletUsd(report.trueExitValueUsd)} | **30d OLS Beta vs SOL:** ${report.portfolioBetaVsSol.toFixed(2)}x`,
+      `- **CoinGecko Lifetime Realized PnL:** ${input.wallet.pnl ? `${fmtUsd(input.wallet.pnl.totalRealizedPnlUsd)} (${input.wallet.pnl.totalTokensTraded.toLocaleString()} tokens)` : 'Unavailable'}`,
+      `- **Anti-Spoof Quarantine:** ${report.spoofFilteredCount ? `Excluded ${report.spoofFilteredCount} phantom mark(s) (${fmtUsd(report.spoofFilteredPhantomUsd || 0, true)})` : '0 phantom marks flagged'}`
     );
-  }
+  } else lines.push('- ' + summary.label + ': ' + summary.amount + ' · ' + summary.note);
 
+  if (!report && input.wallet?.report?.spoofFilteredCount) lines.push('- Excluded ' + input.wallet.report.spoofFilteredCount + ' phantom mark(s)');
   lines.push('', '> *"Are the numbers right, and is the risk visible?"* — TailQuant v13.2 Institutional Quant Desk');
   return lines.join('\n');
 }
 
 export function buildExecutiveBriefCsv(input: BriefExportInput): string {
+  const rpc = briefSlot(input.slot, input.slotObservedAtIso, input.generatedAtIso);
   const headers = ['section', 'metric', 'value', 'source'];
   const rows: Array<[string, string, string, string]> = [
-    ['meta', 'generatedAtIso', input.generatedAtIso, 'TailQuant v13.2'],
-    ['meta', 'solanaSlot', input.slot ? String(input.slot) : '', 'Solana Mainnet RPC'],
+    ['meta', 'generatedAtIso', pastUtc(input.generatedAtIso) ?? 'N/A', 'TailQuant v13.2'],
+    ['meta', 'solanaSlot', String(rpc.slot ?? 'N/A'), 'Solana Mainnet RPC · ' + rpc.note],
   ];
   if (input.basket) {
     const hasSurvivors = input.basket.survivorCount > 0;
     rows.push(
       ['proof1_cohort', 'survivorOnlyNetPct', hasSurvivors ? fmtNum(input.basket.survivorOnlyNetReturnPct, 2) : 'N/A', 'CoinGecko Analyst'],
       ['proof1_cohort', 'sampledNetPct', fmtNum(input.basket.unbiasedNetReturnPct, 2), 'CoinGecko Analyst'],
-      ['proof1_cohort', 'survivorshipBiasGapPp', hasSurvivors ? fmtNum(input.basket.survivorshipBiasGapPct, 2) : 'N/A', 'CoinGecko Analyst'],
-      ['proof1_cohort', 'assetSurvivorshipGapPp', hasSurvivors ? fmtNum(input.basket.assetSurvivorshipGapPct, 2) : 'N/A', 'CoinGecko Analyst'],
+      ['proof1_cohort', 'survivorshipBiasGapPp', hasComparison(input.basket) ? fmtNum(input.basket.survivorshipBiasGapPct, 2) : 'N/A', 'CoinGecko Analyst'],
+      ['proof1_cohort', 'assetSurvivorshipGapPp', hasComparison(input.basket) ? fmtNum(input.basket.assetSurvivorshipGapPct, 2) : 'N/A', 'CoinGecko Analyst'],
       ['proof1_cohort', 'deadDelistedCount', String(input.basket.deadDelistedCount), 'CoinGecko inactive_source']
     );
   }
@@ -241,20 +253,24 @@ export function buildExecutiveBriefCsv(input: BriefExportInput): string {
   if (input.exec) {
     rows.push(
       ['proof3_exec', 'singleClipCostUsd', input.exec.slip1xCost.toFixed(2), 'Jupiter Swap v1'],
-      ['proof3_exec', 'twap10xSavedUsd', input.exec.savedUsd.toFixed(2), 'Jupiter Swap v1'],
+      ['proof3_exec', 'twap10xSavedUsd', input.exec.savedUsd?.toFixed(2) ?? 'N/A', 'Jupiter Swap v1; negative means higher impact'],
       ['proof3_exec', 'almgrenDrift90Usd', input.exec.drift90Usd.toFixed(2), 'Almgren-Chriss / CoinGecko OHLCV'],
       ['proof3_exec', 'liveRwaCount', String(input.exec.rwaLiveCount), 'CoinGecko RWA']
     );
   }
-  if (input.wallet) {
+  const { full: report, ...summary } = walletEvidence(input.wallet?.report, input.wallet?.coverage);
+  if (input.wallet && report) {
     rows.push(
-      ['proof4_wallet', 'totalValueUsd', input.wallet.report.totalValueUsd.toFixed(2), 'Solana RPC + CoinGecko'],
-      ['proof4_wallet', 'trueExitValueUsd', input.wallet.report.trueExitValueUsd.toFixed(2), 'TailQuant Liquidity Model'],
-      ['proof4_wallet', 'solBalance', input.wallet.report.solBalance.toFixed(4), 'Solana Mainnet RPC'],
-      ['proof4_wallet', 'portfolioBetaVsSol', input.wallet.report.portfolioBetaVsSol.toFixed(2), 'CoinGecko 30d OLS'],
+      ['proof4_wallet', 'totalValueUsd', String(report.totalValueUsd), 'Solana RPC + CoinGecko'],
+      ['proof4_wallet', 'trueExitValueUsd', String(report.trueExitValueUsd), 'TailQuant Liquidity Model'],
+      ['proof4_wallet', 'solBalance', String(report.solBalance), 'Solana Mainnet RPC, incl. wrapped'],
+      ['proof4_wallet', 'portfolioBetaVsSol', report.portfolioBetaVsSol.toFixed(2), 'CoinGecko 30d OLS'],
       ['proof4_wallet', 'realizedPnlUsd', input.wallet.pnl ? input.wallet.pnl.totalRealizedPnlUsd.toFixed(2) : '', 'CoinGecko /wallets/pnl']
     );
-  }
+  } else rows.push(['proof4_wallet', summary.label, summary.amount, summary.note]);
+  const prior = input.wallet?.report;
+  if (!input.wallet?.coverage && prior && !prior.rpcDegraded && prior.solBalance && prior.solBalance > 0)
+    rows.push(['proof4_wallet', 'solBalance', prior.solBalance.toFixed(4), 'Legacy observation, coverage unknown']);
   return [headers.join(','), ...rows.map((r) => r.map((cell) => escapeCsvCell(cell)).join(','))].join('\n');
 }
 

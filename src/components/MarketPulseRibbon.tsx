@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Clock, Keyboard, Radio, RefreshCw } from 'lucide-react';
-import type { TerminalHealthStatus } from '@/components/TerminalHeader';
+import type { HealthProbe } from '@/domain/shared/health';
 import type { DeskTabId } from '@/components/ui/GuidedWalkthroughBanner';
 import { PRESET_TOKENS } from '@/domain/shared/presets';
 
@@ -28,59 +28,52 @@ export function MarketPulseRibbon({
   onQuickJumpAsset,
 }: {
   activeTab: DeskTabId;
-  health: TerminalHealthStatus | null;
-  lastSyncedAtMs: number;
+  health: HealthProbe;
+  lastSyncedAtMs: number | null;
   autoRefreshEnabled: boolean;
   onToggleAutoRefresh: () => void;
   onRefreshActiveDesk: () => void;
   onOpenShortcuts: () => void;
   onQuickJumpAsset: (mint: string, pool: string) => void;
 }) {
-  const [nowMs, setNowMs] = useState(() => lastSyncedAtMs);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1_000);
     return () => clearInterval(id);
   }, []);
 
-  const ageSec = Math.max(0, Math.round((nowMs - lastSyncedAtMs) / 1000));
-  const solSpot = health?.services?.jupiter?.solOutUsdc
-    ? `$${(health.services.jupiter.solOutUsdc * 10).toFixed(2)}`
-    : null;
-  const rpcSlot = health?.services?.solanaRpc?.slot
-    ? `#${health.services.solanaRpc.slot.toLocaleString()}`
-    : null;
+  const age = (at: number) => Math.max(0, Math.floor((nowMs - at) / 1_000)) + 's';
+  const sol = health.solOutUsdc === null ? null : health.solOutUsdc * 10;
 
   return (
     <div className="border-b border-tq-border bg-tq-surface-alt text-[11px]">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-2.5 py-1 sm:px-4">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 tnum text-tq-muted">
-          <span className="inline-flex items-center gap-1.5 font-medium text-tq-ink">
-            <Clock className="h-3 w-3 text-tq-accent" />
-            <span data-testid="freshness-clock"><span className="hidden sm:inline">Desk </span>{ageSec}s ago</span>
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-1.5 px-2.5 py-1 sm:flex-wrap sm:gap-2 sm:px-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 tnum text-tq-muted">
+          <span className="inline-flex items-center gap-1" title="Last desk result loaded, including local cache. Not market data age.">
+            <Clock className="hidden h-3 w-3 text-tq-accent sm:block" />
+            <span data-testid="freshness-clock">Desk event {lastSyncedAtMs === null ? '—' : age(lastSyncedAtMs) + ' ago'}</span>
           </span>
-          <span className="hidden text-tq-border sm:inline">|</span>
           <span className="hidden text-tq-muted 2xl:inline">{DESK_NAMES[activeTab]}</span>
-          {solSpot && (
-            <>
-              <span className="hidden text-tq-border 2xl:inline">|</span>
-              <span className="tnum text-tq-ink">
-                SOL <span className="font-semibold text-tq-accent">{solSpot}</span>
-              </span>
-            </>
-          )}
-          <span className="hidden text-tq-border md:inline">|</span>
-          <span className="hidden font-medium text-tq-ink md:inline">
-            Powered by CoinGecko API ·{' '}
-            <span className={health?.services?.coingecko?.ok === false ? 'text-tq-warn' : 'text-tq-pos'}>
-              {health?.services?.coingecko?.ok ? 'Online' : health ? 'Degraded' : 'Checking'}
-            </span>
+          <span className="font-medium text-tq-ink">
+            <span className="hidden md:inline">Powered by </span>CoinGecko API
+            {health.at !== null && (health.coingecko ? ' ✓' : ' N/A')}
           </span>
-          {rpcSlot && (
-            <>
-              <span className="hidden text-tq-border xl:inline">|</span>
-              <span className="hidden tnum text-tq-muted xl:inline">RPC {rpcSlot}</span>
-            </>
+          <span
+            data-testid="health-clock"
+            className={health.state === 'Passed' ? 'text-tq-pos' : 'text-tq-warn'}
+            title="CoinGecko, Solana RPC and Jupiter probe; cached samples expire after 60s."
+          >
+            Probe {health.state}{health.at !== null && ` · ${age(health.at)} ago`}
+          </span>
+          {sol !== null && health.jupiterAt !== null && (
+            <span className="text-tq-ink" title="Jupiter 0.1 SOL to USDC probe scaled to 1 SOL. Not a spot price or executable quote.">
+              Jupiter · SOL ≈ <strong className="text-tq-accent">{sol < 0.01 ? '<0.01' : sol.toFixed(2)} USDC</strong>
+              {health.at !== null && age(health.at) !== age(health.jupiterAt) && ` · ${age(health.jupiterAt)} ago`}
+            </span>
+          )}
+          {health.slot !== null && (
+            <span className="hidden tnum text-tq-muted xl:inline">RPC #{health.slot.toLocaleString()}</span>
           )}
           <div className="hidden items-center gap-1.5 border-l border-tq-border pl-2.5 lg:flex">
             <span className="text-[10px] text-tq-muted">Jump Exec:</span>
@@ -98,7 +91,7 @@ export function MarketPulseRibbon({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <button
             type="button"
             onClick={onRefreshActiveDesk}

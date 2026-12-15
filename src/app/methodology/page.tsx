@@ -7,14 +7,17 @@ export default function MethodologyPage() {
   const formulas = [
     {
       title: '1. Dead & Delisted Cohort Backtester, DSR / MinBTL & Cornish-Fisher Tail Risk',
-      source: 'src/domain/backtest/{engine,validation,statistics,basket}.ts · CoinGecko /coins/list?status=inactive',
+      source: 'src/domain/backtest/{engine,validation,statistics,track-record,basket}.ts · CoinGecko /coins/list?status=inactive',
       equations: [
         'Exact PnL Accounting: Net_PnL = Gross_PnL − Fee_Drag − Slippage_Drag (strict cent-level identity)',
-        'Deflated Sharpe Ratio (Bailey & López de Prado 2014): DSR = Φ[(SR − E[max SR]) · √(T − 1) / √(1 − γ₃·SR + ((γ₄ − 1)/4)·SR²)] alongside MinBTL = 2·ln(N) / SR² and MinTRL sample sufficiency gate',
-        'Cornish-Fisher 4-Moment mVaR/mES (Boudt et al. 2008 analytical Edgeworth left-tail integral + φ(z99)) + Maillard (2018) Monotonicity Guard: adjusts Gaussian quantiles cleanly for γ₃ skewness & γ₄ kurtosis so mES99 strictly exceeds mVaR95 on fat-tailed left tails, plus 500-iter Bootstrap 95% CIs',
+        'Deflated Sharpe Ratio (Bailey & López de Prado 2014): DSR = Φ[(SR − E[max SR]) · √(T − 1) / √(max(0.0001, 1 − γ₃·SR + ((γ₄ − 1)/4)·SR²))]. SR is per return interval, T counts returns, not candles.',
+        'MinTRL (95%, one-sided) is the smallest T for which the DSR z-score reaches 1.6448536269514722. It holds the observed Sharpe, trial benchmark and moments fixed. No finite T works at or below that benchmark. Missing variation or no trades is N/A. Counts above the safe integer range are not reported.',
+        'The median spacing of the bars actually used sets the annualization rate, including daily fallback. A return count is not a calendar forecast. A sufficient sample must meet both MinTRL and the separate minimum backtest length (MinBTL).',
+        'Cornish-Fisher 4-Moment mVaR/mES (Boudt et al. 2008 analytical Edgeworth left-tail integral + φ(z99)) + Maillard (2018) Monotonicity Guard: the derivative must be positive throughout [−3.5, 3.5] or the correction is skipped. A flat series does not establish a tail estimate. Includes 500-iteration central 90% bootstrap intervals (5th–95th percentiles). Historical 99% CVaR averages the worst 1% of return mass with a fractional cutoff',
         '6 Strategy Families (EMA, Z-Score, Vol-Breakout, RSI Mean-Reversion, Donchian Channel, Buy & Hold) + Next-Bar Open fills use the actual opening price of the following candle',
-        'Walk-Forward (60/40 IS/OOS), 3×3 Stability & 3-Regime Attribution: each cell in the 3×3 grid displays genuine OOS trade counts and flags negative grids explicitly as UNPROFITABLE (0/9)',
-        'Dead-Pool Terminal Carry-Forward & Percentage-Point (pp) Gap Diagnostics: multi-pool equity curves align on calendar timestamps through the latest live bar; Survivorship Bias Gap & Asset B&H Gap are reported in percentage points (pp) using exact unweighted arithmetic means, paired with leave-one-out single-pool outlier attribution, window-alignment counts, and explicit N/A handling when 0 survivors remain',
+        'Walk-forward validation requires 30 usable candles. The same rule runs independently on the first 60% (rounded down) and the remaining bars. A window without a trade has no measured return or Sharpe. Overfit risk needs both windows. Sharpe drift also requires |in-sample Sharpe| ≥ 0.1.',
+        'The 3×3 sensitivity grid receives a grade only when all nine variations traded out of sample. For Sharpe trial calibration only, idle rules use a cash baseline. Before a split is possible, calibration uses full-history trials, not unseen evidence.',
+        'Dead-Pool Terminal Carry-Forward & Percentage-Point (pp) Gap Diagnostics: multi-pool equity curves align on calendar timestamps through the latest live bar; Survivorship Bias Gap & Asset B&H Gap are reported in percentage points (pp) using exact unweighted arithmetic means, paired with leave-one-out single-pool outlier attribution, window-alignment counts, and explicit N/A handling when either comparison group is absent',
         'Strict Economic Classifier (classifyCohortPool): DEAD_DELISTED (status=inactive); DRAWDOWN_COLLAPSED only if Return ≤ −35% & (DD ≥ 70% OR TVL < $25K) or Return ≤ −10% and TVL < $10K',
       ],
     },
@@ -31,11 +34,13 @@ export default function MethodologyPage() {
       ],
     },
     {
-      title: '3. Per-Step Jupiter Execution, Multi-DEX Net Arb & Lazy RWA Crash-Tail Correlation',
+      title: '3. Jupiter quote tiers, split scenarios and cross-venue comparisons',
       source: 'src/domain/{execution/cross-dex,execution/matrix,portfolio/correlation}.ts · Jupiter v1 + CoinGecko OHLCV',
       equations: [
         'Cross-DEX Dislocation Audit ($5K Clip): Net_Spread_bps = max(0, Gross_Spread_bps − Buy/Sell_Pool_Fees − Reserve_Impact_bps − 2 bps Priority Tip)',
-        'Per-Step Live Quotes & Almgren-Chriss Drift Cone: queries Jupiter v1 for every ladder split (1×, 4×, 10×, 25×) with Drift_90%(bps) = 1.64485 × σ_1h × √(τ / 3) × 10,000',
+        'Jupiter v1: $100 reference, $1K, $5K, $25K and exact order size. A split matching a quoted tier uses that quote. Other clips use linear interpolation or the nearest endpoint, not a live split quote. Raw quotes cache for 30s, curves and matrices for 45s each; reported ages date the snapshot, not its oldest underlying quote. These are not guaranteed fills.',
+        'Replay holds current modeled impact fixed over complete hourly price windows. For equal-dollar buys, each clip buys USD × (1 − impact) / price tokens. Equal-token sells receive units × price × (1 − impact) dollars. Compare outputs at the initial price. Windows overlap and ties are not wins.',
+        'Split schedules model 1–48h with volume floors of $10K/day and $500/hour. Drift_90%(bps) = 1.64485 × σ_1h × √(τ / 3) × 10,000. Hourly volatility comes from hourly returns, scaled daily returns or a labeled 1.2% assumption',
         'Crash-Tail Dependence Matrix (/api/correlation, lazy Tab 3 only): compares 30d/60d/90d Pearson (ρ), Spearman Rank & conditional SOL Bottom-25% Crash-Tail Beta across Solana tokens & tokenized xStocks',
         'Executable RWA Net Arb Spread: Net_Arb = max(0, |Gross_Spread_bps| − RoundTrip_Swap_And_Priority_bps) paired with NYSE/Nasdaq session detection',
       ],
@@ -73,9 +78,9 @@ export default function MethodologyPage() {
   ];
 
   const limitations = [
-    'Backtest fills occur at bar close (and bar low for stop-loss checks) without sub-block MEV sandwich simulation beyond the selectable 1x/2x/3x illiquidity stress multiplier.',
+    'Signal fills use the selected bar close or next open. A low touching the stop exits at the lower of the stop and bar open. Remaining positions close on the final candle. Slippage stress does not simulate MEV.',
     'Historical candidates use token candles with inactive sources enabled. Other candidates use pool candles. The sample excludes missing liquidity and histories with fewer than six bars. Failed lookups are listed separately. This retrospective comparison cannot estimate population bias.',
-    'CoinGecko /derivatives returns the top 100 global perpetual tickers by open interest; long-tail tokens absent from top-100 OI display SOL ecosystem perp funding as benchmark.',
+    'CoinGecko /derivatives returns the top 100 global perpetual tickers by open interest; a missing direct match may use a labeled SOL benchmark only if both a SOL mark and a current SOL spot reference are available.',
     'Almgren-Chriss drift cones and LP breach probabilities assume lognormal price diffusion calibrated to trailing realized volatility.',
   ];
 

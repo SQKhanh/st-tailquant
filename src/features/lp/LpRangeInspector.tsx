@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
-import { parseBoundedNumber } from '@/domain/shared/validation-ui';
 
 export function LpRangeInspector({
-  capitalUsd,
-  setCapitalUsd,
+  capitalInput,
+  setCapitalInput,
+  capitalWarning,
   horizonDays,
   setHorizonDays,
   lowerPct,
@@ -14,8 +14,9 @@ export function LpRangeInspector({
   upperPct,
   setUpperPct,
 }: {
-  capitalUsd: number;
-  setCapitalUsd: (n: number) => void;
+  capitalInput: string;
+  setCapitalInput: (raw: string) => void;
+  capitalWarning: string | null;
   horizonDays: number;
   setHorizonDays: (n: number) => void;
   lowerPct: number;
@@ -23,16 +24,6 @@ export function LpRangeInspector({
   upperPct: number;
   setUpperPct: (n: number) => void;
 }) {
-  const [capitalInput, setCapitalInput] = useState(String(capitalUsd));
-  const [capitalWarning, setCapitalWarning] = useState<string | null>(null);
-
-  const handleCapitalChange = (raw: string) => {
-    setCapitalInput(raw);
-    const v = parseBoundedNumber(raw, 100, 100_000_000, 'LP Deposit', '$');
-    setCapitalWarning(v.warning);
-    setCapitalUsd(v.clampedValue);
-  };
-
   return (
     <div className="space-y-2.5 p-2.5">
       <div className="flex items-center justify-between">
@@ -44,7 +35,7 @@ export function LpRangeInspector({
 
       {capitalWarning && (
         <div
-          role="alert"
+          id="lp-deposit-error" role="alert"
           className="rounded border border-tq-border border-l-2 border-l-[var(--tq-neg)] bg-tq-surface-alt px-2.5 py-1.5 text-[11px] font-medium text-tq-neg"
         >
           {capitalWarning}
@@ -61,10 +52,11 @@ export function LpRangeInspector({
             type="number"
             value={capitalInput}
             min={100}
-            max={100_000_000}
-            step={1000}
+            max={10_000_000}
+            step={1}
+            aria-describedby={capitalWarning ? 'lp-deposit-error' : undefined}
             aria-invalid={Boolean(capitalWarning)}
-            onChange={(e) => handleCapitalChange(e.target.value)}
+            onChange={(e) => setCapitalInput(e.target.value)}
             className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1 tnum text-xs text-tq-ink lg:min-h-0 ${
               capitalWarning ? 'border-[var(--tq-neg)] ring-1 ring-[var(--tq-neg)]' : 'border-tq-border'
             }`}

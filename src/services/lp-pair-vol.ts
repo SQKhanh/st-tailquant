@@ -1,3 +1,4 @@
+import type { LpSource } from './lp-evidence';
 import { getDerivativesTickers, getPoolOhlcv } from '@/adapters/coingecko';
 import { analyzeDerivativesDivergence } from '@/domain/execution/flow-derivatives';
 import {
@@ -22,17 +23,19 @@ export async function fetchSecondaryVolByPool(
   leadAddr: string,
   leadVol: number,
   signal?: AbortSignal
-): Promise<Record<string, number>> {
+) {
+  const sources: LpSource[] = [];
   const map: Record<string, number> = { [leadAddr]: leadVol };
   const others = pools.filter((p) => p.address !== leadAddr && !p.isAnomalyFlagged).slice(0, 5);
   const res = await Promise.allSettled(others.map((p) => fetchPairRatioOhlcv(p.address, signal)));
   others.forEach((p, idx) => {
     const r = res[idx];
     if (r?.status === 'fulfilled' && r.value.data.length >= 5) {
+      sources.push(r.value);
       map[p.address] = buildVolatilityProfile(r.value.data).annualizedVol;
     }
   });
-  return map;
+  return { volByPool: map, sources };
 }
 
 /** Compute server-side delta-hedged carry summary, blocking synthetic CEX stock perp matches on xStocks. */

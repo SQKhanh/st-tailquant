@@ -26,22 +26,26 @@
 ## 1. Statistical Strategy Validation & Fat-Tail Risk (`Pillar 1`)
 
 ### 1.1 Walk-Forward IS/OOS & Sensitivity Surfaces (`Delivered v7.0`)
-- Splits clean OHLCV strictly chronologically into **60% In-Sample (`IS`)** and **40% Out-of-Sample (`OOS`)** without look-ahead (`runWalkForwardValidation`), flags Sharpe collapse (`sharpeDegradationPct`), and tests a **3×3 parameter perturbation neighborhood** (`runParameterSensitivityGrid`) to distinguish flat plateaus from cliff-edge overfitting.
+- Clean, deduplicate and sort candles before splitting. Fewer than 30 candles cannot produce held-out evidence. For N ≥ 30 the first floor(0.6 N) candles and the remainder are simulated independently, with the same rule and fresh capital. No indicators or positions cross the boundary.
+- Preserve a measured break-even return. On a side with no trades, return and Sharpe are absent, not zero. Risk requires trades on both sides; drift also requires |IS Sharpe| ≥ 0.1. Drift = 100 × (OOS Sharpe − IS Sharpe) / |IS Sharpe|.
+- Only grade the 3×3 grid when all nine variations traded out of sample. Keep the same DSR trial family: before a split, nine full-history variations inform the trial benchmark only. After a split, an idle variation retains the cash baseline for calibration, not a measured OOS return. Buy and hold has no parameter grid.
 - Explicit Fill Timing option (`close` vs `next_open`) and explicit `liquidityAssumptionNote: "Spot reserve proxy (no historical TVL curve)"`.
 
 ### 1.2 Deflated Sharpe Ratio (`DSR`) & Minimum Backtest Length (`MinBTL`) (`New v8.0`)
 - **Literature Basis:** Bailey & López de Prado (2014), *"The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting and Non-Normality"* (*J. Portfolio Management*); Bailey, Borwein, López de Prado & Zhu (2014), *"Pseudo-Mathematics and Financial Charlatanism"* (*Notices of the AMS*).
 - **Exact Formulation (`src/domain/backtest/statistics.ts`):**
   1. **Non-Normal Sharpe Standard Error (Mertens 2002 generalization):** For $T$ per-bar strategy returns with observed per-bar Sharpe $\widehat{SR}$, sample skewness $\gamma_3$, and unadjusted Pearson kurtosis $\gamma_4$ (normal $= 3$, excess kurtosis $K = \gamma_4 - 3$):
-     $$\widehat{\sigma}_{\widehat{SR}} = \sqrt{\frac{\max\!\left(10^{-6},\; 1 - \gamma_3 \widehat{SR} + \frac{\gamma_4 - 1}{4}\widehat{SR}^2\right)}{T - 1}}$$
-  2. **Expected Maximum Sharpe Ratio ($SR^*$) under $N$ Independent Trials:** Using Euler-Mascheroni $\gamma \approx 0.5772156649$, inverse normal CDF $\Phi^{-1}$, and empirical cross-trial variance $V[\widehat{SR}]$ measured across our active strategy/grid cohort ($N \ge 9$, clamped $V[\widehat{SR}] \ge 0.01$ if uniform):
+     $$\widehat{\sigma}_{\widehat{SR}} = \sqrt{\frac{\max\!\left(10^{-4},\; 1 - \gamma_3 \widehat{SR} + \frac{\gamma_4 - 1}{4}\widehat{SR}^2\right)}{T - 1}}$$
+  2. **Expected Maximum Sharpe Ratio ($SR^*$) under $N$ Independent Trials:** Using Euler-Mascheroni $\gamma \approx 0.5772156649$, inverse normal CDF $\Phi^{-1}$, and empirical cross-trial variance $V[\widehat{SR}]$ measured across our active strategy/grid cohort ($N$ trials, variance floor $0.01/P$ with $P$ return intervals per year; $SR^*=0$ for a single trial):
      $$SR^* = \sqrt{V[\widehat{SR}]} \left((1 - \gamma)\,\Phi^{-1}\!\left(1 - \frac{1}{N}\right) + \gamma\,\Phi^{-1}\!\left(1 - \frac{1}{N e}\right)\right)$$
   3. **Deflated Sharpe Probability (`DSR`) & Interpretation:**
      $$\mathrm{DSR} = \Phi\!\left(\frac{\widehat{SR} - SR^*}{\widehat{\sigma}_{\widehat{SR}}}\right) \in [0, 1]$$
      Flags `GENUINE_EDGE` ($\mathrm{DSR} \ge 0.95$), `BORDERLINE` ($0.75 \le \mathrm{DSR} < 0.95$), or `STATISTICAL_ARTIFACT` ($\mathrm{DSR} < 0.75$).
-  4. **Minimum Backtest Length (`MinBTL`) & Single-Test Minimum Track Record (`MinTRL`):**
-     $$\mathrm{MinBTL}_{\text{periods}} \approx \frac{2\ln N}{(\max(0.05,\; \mathbb{E}[\max_N]))^2}, \qquad \mathrm{MinTRL}_{95\%} = 1 + \left(\frac{1.64485\,\sqrt{1 - \gamma_3\widehat{SR} + \frac{\gamma_4-1}{4}\widehat{SR}^2}}{\max(0.01,\; \widehat{SR} - SR^*)}\right)^2$$
-     Explicitly compares observed bar sample size $T$ vs required `MinTRL` (`T >= MinTRL -> SUFFICIENT_SAMPLE`, else `UNDERPOWERED_SAMPLE`).
+  4. **Sample length gates.** Let $P$ be the annualization rate inferred from the median spacing of the actual bars, including daily fallback. $T$ counts usable equity returns, not raw candles. MinBTL uses a target annual Sharpe $s_0=\max(1,0.75|SR_{\rm annual}|)$:
+     $$\mathrm{MinBTL}=\lceil P \cdot 2\ln(N)/s_0^2\rceil\quad (N>1), \qquad \mathrm{MinBTL}=\lceil P/4\rceil\quad(N=1).$$
+     For one-sided 95% MinTRL, hold Sharpe, trial benchmark and moments fixed. Set $z=1.6448536269514722$, $F=\max(10^{-4}, 1-\gamma_3\widehat{SR}+(\gamma_4-1)\widehat{SR}^2/4)$, and $\Delta=SR_{\rm annual}-SR^*_{\rm annual}$. A positive excess requires
+     $$ (T-1)\Delta^2\ge z^2 FP,\qquad \mathrm{MinTRL}=1+\left\lceil z^2 FP/\Delta^2\right\rceil.$$
+     No floor is applied to the excess. For valid inputs the inequality is increasing in $T$ and the ceiling gives the smallest satisfying count. The final ceiling uses the represented binary64 inputs, without first rounding the ratio. This is not a forecast of calendar time. No trades, no usable variance or missing inputs mean unavailable; $\Delta\le0$ is unattainable; positive excess requiring more than the safe integer limit is out of range. Only finite counts can pass, and both gates must be met.
 
 ### 1.3 Cornish-Fisher Modified VaR / CVaR with Maillard Monotonicity & Bootstrap CIs (`New v8.0`)
 - **Literature Basis:** Favre & Galeano (2002); Boudt, Peterson & Croux (2008), *"Estimation and Decomposition of Downside Risk for Portfolios with Non-Normal Returns"*; Maillard (2018), *"A User Guide to the Cornish-Fisher Expansion"*.

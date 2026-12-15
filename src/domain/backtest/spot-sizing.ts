@@ -26,8 +26,9 @@ export function buildCashBackedSpotTrade(params: {
   if (!(currentNetEquity > 0.01)) return null;
   const rawCashTarget = params.isBuyAndHold
     ? currentNetEquity
-    : Math.min(currentNetEquity * params.positionFrac, Math.max(50, params.poolReserveUsd * 0.1));
+    : Math.min(currentNetEquity * params.positionFrac, params.poolReserveUsd * 0.1);
   const cashToDeploy = Math.min(currentNetEquity, rawCashTarget);
+  if (!(cashToDeploy > 0)) return null;
   const mult = params.slippageMultiplier ?? 1;
   let sizeUsd = cashToDeploy / Math.max(1, 1 + params.feeRate);
   for (let iter = 0; iter < 3; iter++) {

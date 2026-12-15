@@ -7,6 +7,7 @@ import type {
   BacktestStrategyId,
   BasketBacktestResult,
   ParameterSensitivitySummary,
+  SingleRunMeta,
   StrategyBenchmarkRow,
   WalkForwardValidationReport,
 } from '@/domain/backtest/types';
@@ -14,13 +15,18 @@ import {
   buildBacktestTradesCsv,
   buildCohortSummaryCsv,
 } from '@/domain/export/serializers';
-import type { SolanaPoolSummary } from '@/domain/shared/types';
+import type { OhlcvBar, SolanaPoolSummary } from '@/domain/shared/types';
 import { downloadDeskAuditBundle } from '@/features/shared/deskCommands';
 
 export interface BacktestApiResponse {
   mode: 'single' | 'basket';
   pool?: SolanaPoolSummary;
   timeframe: string;
+  aggregate?: number;
+  limit?: number;
+  singleMeta?: SingleRunMeta;
+  ohlcvBars?: OhlcvBar[];
+  fetchedAt?: number;
   result?: BacktestResult;
   benchmarks?: StrategyBenchmarkRow[];
   walkForward?: WalkForwardValidationReport;
@@ -60,7 +66,7 @@ export function exportBacktestCsvFile(
   }
   if (data?.result) {
     downloadTextBlob(
-      buildBacktestTradesCsv(data.result.trades),
+      buildBacktestTradesCsv(data.result.trades, data.singleMeta, data.stale),
       `tailquant-${data.result.strategy}-${data.result.poolAddress.slice(0, 6)}.csv`,
       'text/csv'
     );
@@ -74,7 +80,10 @@ export function exportBacktestJsonFile(
 ) {
   if (mode === 'single' && data?.result) {
     downloadTextBlob(
-      JSON.stringify(data.result, null, 2),
+      JSON.stringify({
+        ...data.result, statistics: data.statistics, walkForward: data.walkForward, sensitivity: data.sensitivity,
+        singleMeta: data.singleMeta, fetchedAt: data.fetchedAt, stale: data.stale,
+      }, null, 2),
       `tailquant-${data.result.strategy}-${data.result.poolAddress.slice(0, 6)}.json`,
       'application/json'
     );

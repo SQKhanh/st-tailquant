@@ -1,4 +1,4 @@
-import { buildPublicCacheHeaders } from '@/adapters/cache';
+import { lpCacheHeaders } from '@/services/lp-evidence';
 import { runLpService } from '@/services/lp.service';
 import { checkRateLimitWithHeaders, withTelemetry } from '@/services/telemetry';
 
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
         telemetry,
         req.signal
       );
-      return { body, headers: buildPublicCacheHeaders(30, 180) };
+      return { body, headers: lpCacheHeaders(body) };
     },
     rateHeaders
   );

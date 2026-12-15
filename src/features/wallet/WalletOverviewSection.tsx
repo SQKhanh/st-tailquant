@@ -5,6 +5,7 @@ import { ArrowRight, Flame, ShieldAlert } from 'lucide-react';
 import { MetricCard } from '@/components/ui/MetricCard';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
 import type { WalletRiskReport, WalletStressScenario } from '@/domain/portfolio/types';
+import { walletUsd } from '@/domain/portfolio/coverage';
 import { fmtUsd } from '@/domain/shared/format';
 import { CustomStressPanel } from './CustomStressPanel';
 
@@ -26,18 +27,6 @@ export function WalletOverviewSection({
 
   return (
     <div className="space-y-3">
-      {report.isEmptyWallet && (
-        <div className="rounded border border-tq-border border-l-2 border-l-[var(--tq-info)] bg-tq-surface px-3.5 py-2 text-xs text-tq-ink">
-          <strong className="text-tq-info">Empty Solana Wallet:</strong> 0 SOL and 0 priced SPL token accounts on Mainnet. Fund or select a treasury preset above to inspect liquidation impact.
-        </div>
-      )}
-
-      {report.rpcDegraded && (
-        <div className="rounded border border-tq-border border-l-2 border-l-[var(--tq-warn)] bg-tq-surface px-3.5 py-2 text-xs text-tq-ink">
-          <strong className="text-tq-warn">Degraded RPC Notice:</strong> Solana Mainnet JSON-RPC temporarily unreachable — displaying CoinGecko Analyst wallet balance snapshot cleanly.
-        </div>
-      )}
-
       {report.spoofFilteredCount !== undefined && report.spoofFilteredCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-tq-border border-l-2 border-l-[var(--tq-warn)] bg-tq-surface px-3.5 py-2 text-xs text-tq-ink">
           <div className="flex items-center gap-2">
@@ -68,15 +57,15 @@ export function WalletOverviewSection({
           compact
           flush
           label="Clean Paper NAV"
-          value={fmtUsd(report.totalValueUsd)}
-          sub={`SOL ${report.solBalance.toFixed(2)} (${report.totalTokenAccounts ?? report.pricedTokenCount} accounts)`}
+          value={walletUsd(report.totalValueUsd)}
+          sub={`SOL ${report.solBalance.toLocaleString('en-US', {maximumFractionDigits: 9})} (${report.totalTokenAccounts ?? report.pricedTokenCount} accounts)`}
           tone="slate"
         />
         <MetricCard
           compact
           flush
           label="True Exit Value"
-          value={fmtUsd(report.trueExitValueUsd)}
+          value={walletUsd(report.trueExitValueUsd)}
           sub={
             report.estimatedExitHaircutUsd >= 0.005
               ? `Exit Haircut -${fmtUsd(report.estimatedExitHaircutUsd)}`
@@ -200,7 +189,7 @@ export function WalletOverviewSection({
                         ? `-${fmtUsd(vsExitUsd)} (${vsExitPct < 0.05 ? '0.0%' : `-${vsExitPct.toFixed(1)}%`} vs Exit)`
                         : '$0.00 (0.0% vs Exit)'}
                     </span>
-                    <span className="text-[11px] text-tq-ink">Post Exit: {fmtUsd(sc.postShockUsd)}</span>
+                    <span className="text-[11px] text-tq-ink">Post Exit: {walletUsd(sc.postShockUsd)}</span>
                   </div>
                 </div>
               );

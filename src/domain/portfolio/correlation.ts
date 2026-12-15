@@ -10,41 +10,42 @@ export interface CrashTailDependenceRow {
   symbol: string;
   isRwa: boolean;
   overlapDays: number;
-  fullPearson: number;
-  fullSpearman: number;
+  fullPearson: number | null;
+  fullSpearman: number | null;
   crashDayCount: number;
-  crashTailCorr: number;
-  crashTailBeta: number;
-  avgReturnOnCrashPct: number;
-  verdict: 'TRUE_DIVERSIFIER' | 'MILD_HEDGE' | 'LOW_BETA_COMOVEMENT' | 'CRASH_CONTAGION';
+  crashTailCorr: number | null;
+  crashTailBeta: number | null;
+  avgReturnOnCrashPct: number | null;
+  verdict: 'INSUFFICIENT_DATA' | 'TRUE_DIVERSIFIER' | 'MILD_HEDGE' | 'LOW_BETA_COMOVEMENT' | 'CRASH_CONTAGION';
 }
 
 export interface CorrelationMatrixResult {
   benchmarkSymbol: string;
   symbols: string[];
-  pearsonMatrix: number[][];
-  spearmanMatrix: number[][];
+  pearsonMatrix: (number | null)[][];
+  spearmanMatrix: (number | null)[][];
   crashTailRows: CrashTailDependenceRow[];
   bestDiversifierSymbol: string;
   highestContagionSymbol: string;
 }
 
 function toDailyReturnMap(bars: OhlcvBar[]): Map<number, number> {
-  const sorted = [...bars].filter((b) => b.close > 0).sort((a, b) => a.timestamp - b.timestamp);
+  const sorted = [...bars].filter((b) => Number.isFinite(b.close) && b.close > 0).sort((a, b) => a.timestamp - b.timestamp);
   const out = new Map<number, number>();
   for (let i = 1; i < sorted.length; i++) {
     const day = Math.floor(sorted[i].timestamp / 86_400);
     const prevDay = Math.floor(sorted[i - 1].timestamp / 86_400);
-    if (day > prevDay) {
+    // Do not align a multi-day change to a peer’s single-day move.
+    if (day === prevDay + 1) {
       out.set(day, Math.log(sorted[i].close / sorted[i - 1].close));
     }
   }
   return out;
 }
 
-function pearson(xs: number[], ys: number[]): number {
+function pearson(xs: number[], ys: number[]): number | null {
   const n = Math.min(xs.length, ys.length);
-  if (n < 3) return 0;
+  if (n < 3) return null;
   const mx = xs.reduce((a, b) => a + b, 0) / n;
   const my = ys.reduce((a, b) => a + b, 0) / n;
   let num = 0;
@@ -58,7 +59,7 @@ function pearson(xs: number[], ys: number[]): number {
     dy2 += dy * dy;
   }
   const den = Math.sqrt(dx2 * dy2);
-  if (!(den > 1e-12)) return 0;
+  if (!Number.isFinite(den) || den <= 1e-12) return null;
   return Math.max(-1, Math.min(1, num / den));
 }
 
@@ -76,8 +77,7 @@ function rankWithTies(vals: number[]): number[] {
   return ranks;
 }
 
-function spearman(xs: number[], ys: number[]): number {
-  if (xs.length < 3) return 0;
+function spearman(xs: number[], ys: number[]): number | null {
   return pearson(rankWithTies(xs), rankWithTies(ys));
 }
 
@@ -85,120 +85,83 @@ export function computeCorrelationAndTailMatrix(
   seriesList: AssetReturnSeries[],
   benchmarkSymbol = 'SOL'
 ): CorrelationMatrixResult {
-  const maps = seriesList.map((s) => toDailyReturnMap(s.bars));
-  const nAssets = seriesList.length;
-  const pearsonMatrix: number[][] = Array.from({ length: nAssets }, () => Array(nAssets).fill(0));
-  const spearmanMatrix: number[][] = Array.from({ length: nAssets }, () => Array(nAssets).fill(0));
-
-  for (let i = 0; i < nAssets; i++) {
-    pearsonMatrix[i][i] = 1;
-    spearmanMatrix[i][i] = 1;
-    for (let j = i + 1; j < nAssets; j++) {
+  const benchIdx = seriesList.findIndex(s => s.symbol === benchmarkSymbol);
+  if (benchIdx < 0) throw new Error(`${benchmarkSymbol} benchmark unavailable`);
+  const maps = seriesList.map(s => toDailyReturnMap(s.bars));
+  const grid = () => maps.map(() => Array<number | null>(maps.length).fill(null));
+  const pearsonMatrix = grid();
+  const spearmanMatrix = grid();
+  for (let i = 0; i < maps.length; i++) {
+    for (let j = i; j < maps.length; j++) {
       const xs: number[] = [];
       const ys: number[] = [];
-      for (const [day, rx] of maps[i].entries()) {
+      for (const [day, rx] of maps[i]) {
         const ry = maps[j].get(day);
         if (ry !== undefined) {
           xs.push(rx);
           ys.push(ry);
         }
       }
-      const p = xs.length >= 4 ? pearson(xs, ys) : 0;
-      const s = xs.length >= 4 ? spearman(xs, ys) : 0;
-      pearsonMatrix[i][j] = p;
-      pearsonMatrix[j][i] = p;
-      spearmanMatrix[i][j] = s;
-      spearmanMatrix[j][i] = s;
+      if (xs.length < 4) continue;
+      const p = pearson(xs, ys);
+      if (p === null) continue;
+      pearsonMatrix[i][j] = pearsonMatrix[j][i] = p;
+      spearmanMatrix[i][j] = spearmanMatrix[j][i] = spearman(xs, ys);
     }
   }
 
-  const benchIdx = Math.max(
-    0,
-    seriesList.findIndex((s) => s.symbol === benchmarkSymbol)
-  );
-  const benchMap = maps[benchIdx] ?? new Map<number, number>();
-  const sortedBenchRets = [...benchMap.values()].sort((a, b) => a - b);
-  const q25Cutoff =
-    sortedBenchRets.length >= 8
-      ? sortedBenchRets[Math.max(2, Math.floor(sortedBenchRets.length * 0.25) - 1)]
-      : 0;
-
+  const benchMap = maps[benchIdx];
+  const sorted = [...benchMap.values()].sort((a, b) => a - b);
+  // Worst floor(N/4) benchmark observations, including ties. Never widen
+  // the tail to reach a minimum count or substitute the full correlation.
+  const cutoff = sorted.length >= 8 ? sorted[Math.floor(sorted.length / 4) - 1] : null;
   const crashTailRows: CrashTailDependenceRow[] = seriesList.map((asset, idx) => {
-    if (idx === benchIdx) {
-      const crashDays = sortedBenchRets.filter((r) => r <= q25Cutoff);
-      return {
-        symbol: asset.symbol,
-        isRwa: asset.isRwa,
-        overlapDays: benchMap.size,
-        fullPearson: 1,
-        fullSpearman: 1,
-        crashDayCount: crashDays.length,
-        crashTailCorr: 1,
-        crashTailBeta: 1,
-        avgReturnOnCrashPct:
-          crashDays.length > 0 ? (crashDays.reduce((a, b) => a + b, 0) / crashDays.length) * 100 : 0,
-        verdict: 'CRASH_CONTAGION',
-      };
-    }
-
-    const xs: number[] = [];
-    const ys: number[] = [];
+    let overlapDays = 0;
     const crashX: number[] = [];
     const crashY: number[] = [];
-
-    for (const [day, rb] of benchMap.entries()) {
+    for (const [day, rb] of benchMap) {
       const ra = maps[idx].get(day);
-      if (ra !== undefined) {
-        xs.push(rb);
-        ys.push(ra);
-        if (rb <= q25Cutoff) {
-          crashX.push(rb);
-          crashY.push(ra);
-        }
+      if (ra === undefined) continue;
+      overlapDays++;
+      if (cutoff !== null && rb <= cutoff) {
+        crashX.push(rb);
+        crashY.push(ra);
       }
     }
 
-    const crashTailCorr = crashX.length >= 3 ? pearson(crashX, crashY) : pearsonMatrix[benchIdx][idx];
-    const mb = crashX.length > 0 ? crashX.reduce((a, b) => a + b, 0) / crashX.length : 0;
-    const ma = crashY.length > 0 ? crashY.reduce((a, b) => a + b, 0) / crashY.length : 0;
+    const fullPearson = pearsonMatrix[benchIdx][idx];
+    const fullSpearman = spearmanMatrix[benchIdx][idx];
+    const tail = fullPearson === null ? null : pearson(crashX, crashY);
+    const unavailable: CrashTailDependenceRow = {
+      symbol: asset.symbol, isRwa: asset.isRwa, overlapDays, fullPearson, fullSpearman,
+      crashDayCount: crashX.length, crashTailCorr: null, crashTailBeta: null,
+      avgReturnOnCrashPct: null, verdict: 'INSUFFICIENT_DATA',
+    };
+    if (tail === null) return unavailable;
+    const mb = crashX.reduce((a, b) => a + b, 0) / crashX.length;
+    const ma = crashY.reduce((a, b) => a + b, 0) / crashY.length;
     const cov = crashX.reduce((acc, b, k) => acc + (b - mb) * (crashY[k] - ma), 0);
     const varB = crashX.reduce((acc, b) => acc + (b - mb) ** 2, 0);
-    const crashTailBeta =
-      crashX.length >= 3 && varB > 1e-12 ? Math.max(-2, Math.min(4, cov / varB)) : 0;
-
-    const absCrashCorr = Math.abs(crashTailCorr);
-    const verdict: CrashTailDependenceRow['verdict'] =
-      absCrashCorr < 0.25
-        ? 'TRUE_DIVERSIFIER'
-        : absCrashCorr < 0.55
-          ? 'MILD_HEDGE'
-          : crashTailBeta < 0.5
-            ? 'LOW_BETA_COMOVEMENT'
-            : 'CRASH_CONTAGION';
-
+    if (!(varB > 1e-12)) return unavailable;
+    const beta = Math.max(-2, Math.min(4, cov / varB));
+    const abs = Math.abs(tail);
     return {
-      symbol: asset.symbol,
-      isRwa: asset.isRwa,
-      overlapDays: xs.length,
-      fullPearson: pearsonMatrix[benchIdx][idx],
-      fullSpearman: spearmanMatrix[benchIdx][idx],
-      crashDayCount: crashX.length,
-      crashTailCorr,
-      crashTailBeta,
-      avgReturnOnCrashPct: ma * 100,
-      verdict,
+      ...unavailable, crashTailCorr: tail, crashTailBeta: beta, avgReturnOnCrashPct: ma * 100,
+      verdict: abs < 0.25 ? 'TRUE_DIVERSIFIER' : abs < 0.55 ? 'MILD_HEDGE'
+        : beta < 0.5 ? 'LOW_BETA_COMOVEMENT' : 'CRASH_CONTAGION',
     };
   });
 
-  const nonBench = crashTailRows.filter((r) => r.symbol !== seriesList[benchIdx]?.symbol);
-  const byLeastCorr = [...nonBench].sort(
-    (a, b) => Math.abs(a.crashTailCorr) - Math.abs(b.crashTailCorr)
+  const eligible = crashTailRows.filter(
+    (r): r is CrashTailDependenceRow & { crashTailCorr: number } =>
+      r.symbol !== benchmarkSymbol && r.crashTailCorr !== null
   );
-  const byMostCorr = [...nonBench].sort((a, b) => b.crashTailCorr - a.crashTailCorr);
+  const byLeastCorr = [...eligible].sort((a, b) => Math.abs(a.crashTailCorr) - Math.abs(b.crashTailCorr));
+  const byMostCorr = [...eligible].sort((a, b) => b.crashTailCorr - a.crashTailCorr);
 
   return {
-    benchmarkSymbol: seriesList[benchIdx]?.symbol || benchmarkSymbol,
-    symbols: seriesList.map((s) => s.symbol),
+    benchmarkSymbol,
+    symbols: seriesList.map(s => s.symbol),
     pearsonMatrix,
     spearmanMatrix,
     crashTailRows,

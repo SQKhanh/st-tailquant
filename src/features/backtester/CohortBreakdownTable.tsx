@@ -1,5 +1,6 @@
 'use client';
 
+import { hasComparison } from '@/domain/backtest/comparison';
 import React from 'react';
 import { ShieldAlert } from 'lucide-react';
 import type { BasketBacktestResult } from '@/domain/backtest/types';
@@ -194,15 +195,15 @@ export function CohortBreakdownTable({
                 Gap (Survivor − Cohort)
               </td>
               <td className="py-2 pr-3 text-right font-bold text-tq-neg">
-                {basket.survivorCount > 0 ? fmtPp(basket.assetSurvivorshipGapPct) : 'N/A'}
+                {hasComparison(basket) ? fmtPp(basket.assetSurvivorshipGapPct) : 'N/A'}
               </td>
               <td className="py-2 pr-3 text-right text-tq-muted">—</td>
               <td className="py-2 pr-3 text-right text-tq-muted">—</td>
               <td className="py-2 pr-3 text-right font-bold text-tq-neg">
-                {basket.survivorCount > 0 ? fmtPp(basket.survivorshipBiasGapPct) : 'N/A'}
+                {hasComparison(basket) ? fmtPp(basket.survivorshipBiasGapPct) : 'N/A'}
               </td>
               <td colSpan={3} className="py-2 text-right font-sans text-[10px] text-tq-neg">
-                {basket.survivorCount > 0 ? 'Exact arithmetic reconciliation (pp)' : '0 survivors — gap N/A'}
+                {hasComparison(basket) ? 'Exact arithmetic reconciliation (pp)' : 'Both groups required'}
               </td>
             </tr>
           </tfoot>

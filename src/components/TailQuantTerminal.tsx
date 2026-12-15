@@ -1,10 +1,9 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  TerminalHeader,
-  type TerminalHealthStatus,
-} from '@/components/TerminalHeader';
+import { TerminalHeader } from '@/components/TerminalHeader';
+import { checking } from '@/domain/shared/health';
 import { BrandAttribution } from '@/components/ui/BrandAttribution';
 import {
   DESK_TOUR_STEPS,
@@ -19,21 +18,26 @@ import {
   type TailQuantPermalinkState,
 } from '@/domain/shared/permalink';
 import { BacktesterTab } from '@/features/backtester/BacktesterTab';
-import { ExecutionTab } from '@/features/execution/ExecutionTab';
-import { LpPlannerTab } from '@/features/lp/LpPlannerTab';
 import {
   dispatchDeskCommand,
   setClientTelemetryMeta,
   useDeskSyncListener,
 } from '@/features/shared/deskCommands';
-import { safeFetchJson } from '@/features/shared/fetchClient';
-import { WalletRiskTab } from '@/features/wallet/WalletRiskTab';
+import { startHealthPolling } from '@/features/shared/healthPolling';
+
+function LoadingDesk() {
+  return <p role="status" className="p-3 text-xs text-tq-muted">Opening desk…</p>;
+}
+
+const ExecutionTab = dynamic(() => import('@/features/execution/ExecutionTab').then(m => m.ExecutionTab), { loading: LoadingDesk });
+const LpPlannerTab = dynamic(() => import('@/features/lp/LpPlannerTab').then(m => m.LpPlannerTab), { loading: LoadingDesk });
+const WalletRiskTab = dynamic(() => import('@/features/wallet/WalletRiskTab').then(m => m.WalletRiskTab), { loading: LoadingDesk });
 
 export function TailQuantTerminal() {
   const [activeTab, setActiveTab] = useState<DeskTabId>('backtester');
   const activeTabRef = useRef<DeskTabId>('backtester');
   const [visitedTabs, setVisitedTabs] = useState<Record<DeskTabId, boolean>>({
-    backtester: true,
+    backtester: false,
     lp: false,
     execution: false,
     wallet: false,
@@ -51,11 +55,11 @@ export function TailQuantTerminal() {
   const [initialPermalink, setInitialPermalink] = useState<TailQuantPermalinkState | null>(null);
   const [permalinkKey, setPermalinkKey] = useState('init');
   const [urlHydrated, setUrlHydrated] = useState(false);
-  const [health, setHealth] = useState<TerminalHealthStatus | null>(null);
+  const [health, setHealth] = useState(checking);
   const [tourStepIdx, setTourStepIdx] = useState<number | null>(null);
   const [autoRefreshEnabled, setAutoRefreshEnabled] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
-  const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number>(() => Date.now());
+  const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number | null>(null);
 
   const selectTab = (tab: DeskTabId) => {
     if (activeTabRef.current !== tab) window.scrollTo({ top: 0, behavior: 'instant' });
@@ -90,35 +94,20 @@ export function TailQuantTerminal() {
           direction: parsed.dir ?? null,
         });
       }
-      if (parsed.tab) selectTab(parsed.tab);
+      selectTab(parsed.tab ?? 'backtester');
       setUrlHydrated(true);
     }, 0);
     return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
-    const loadHealth = async () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      try {
-        const json = await safeFetchJson<TerminalHealthStatus>('/api/health');
-        setHealth(json);
-        setClientTelemetryMeta({
-          commitSha: json.commitSha,
-          solanaSlot: json.services?.solanaRpc?.slot ?? null,
-        });
-      } catch {
-        // Keep last health reading softly during transient glitches
-      }
-    };
-    const onVisChange = () => {
-      if (!document.hidden) void loadHealth();
-    };
-    void loadHealth();
-    const id = setInterval(() => void loadHealth(), 60_000);
-    document.addEventListener('visibilitychange', onVisChange);
+    const stop = startHealthPolling((probe) => {
+      setClientTelemetryMeta(probe);
+      setHealth(probe);
+    });
     return () => {
-      clearInterval(id);
-      document.removeEventListener('visibilitychange', onVisChange);
+      stop();
+      setClientTelemetryMeta(checking);
     };
   }, []);
 
@@ -219,6 +208,7 @@ export function TailQuantTerminal() {
               key={selectedPoolOverride || `bt-${permalinkKey}`}
               selectedPoolOverride={selectedPoolOverride}
               initialPermalink={initialPermalink}
+              ready={urlHydrated && visitedTabs.backtester}
               isActive={urlHydrated && activeTab === 'backtester'}
               onInspectLp={(mint) => {
                 setLpTarget(prev => ({ mint, id: prev.id + 1 }));

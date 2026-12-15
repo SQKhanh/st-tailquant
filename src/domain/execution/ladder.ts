@@ -7,6 +7,7 @@ import {
   interpolateImpactBps,
   isClipUnroutable,
   LADDER_CLIP_STEPS,
+  signedImpactDeltaUsd,
 } from './pacing';
 import type { ExecutionPacingSummary, ExitLadderRow, SlippageTierPoint } from './types';
 
@@ -25,6 +26,7 @@ export function buildExitLadder(
   const emptyPacing: ExecutionPacingSummary = {
     avgDailyVolumeUsd: marketContext?.poolVolume24hUsd ?? 0,
     avgHourlyVolumeUsd: (marketContext?.poolVolume24hUsd ?? 0) / 24,
+    hourlyVolSource: 'assumed',
     hourlyVolPct: 1.2,
     dailyVolPct: 5.9,
     ohlcvHourBars: marketContext?.barsHourly?.length ?? 0,
@@ -39,8 +41,14 @@ export function buildExitLadder(
   if (valid.length === 0) return { rows: [], pacing: emptyPacing };
 
   const barsHourly = [...(marketContext?.barsHourly || [])]
-    .filter((b) => b.close > 0)
-    .sort((a, b) => a.timestamp - b.timestamp);
+    .filter((b) => b.close > 0 && Number.isFinite(b.close) && Number.isFinite(b.timestamp))
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .filter((b, i, xs) => b.timestamp !== xs[i-1]?.timestamp && b.timestamp !== xs[i+1]?.timestamp);
+  // A missing or ambiguous hour breaks the replay window; never compress time.
+  const continuous: number[] = [0];
+  for (let i = 1; i < barsHourly.length; i++) {
+    continuous[i] = barsHourly[i].timestamp - barsHourly[i-1].timestamp === 3600 ? continuous[i-1] + 1 : 0;
+  }
   const barsDaily = [...(marketContext?.barsDaily || [])]
     .filter((b) => b.close > 0)
     .sort((a, b) => a.timestamp - b.timestamp);
@@ -52,7 +60,7 @@ export function buildExitLadder(
   const hourlyVolAvg = recentHourly.length > 0 ? recentHourly.reduce((acc, b) => acc + Math.max(0, b.volume), 0) / recentHourly.length : 0;
   const avgHourlyVolumeUsd = Math.max(avgDailyVolumeUsd / 24, hourlyVolAvg, 500);
 
-  const { hourlySigma, dailySigma } = computeRealizedHourlyVol(barsHourly, barsDaily);
+  const { hourlySigma, dailySigma, hourlyVolSource } = computeRealizedHourlyVol(barsHourly, barsDaily);
   const participationPacing = ([5, 10, 20] as const).map((capPct) => {
     const rawHours = targetOrderUsd / ((capPct / 100) * avgHourlyVolumeUsd);
     return { capPct, durationHours: rawHours, durationLabel: formatDurationHours(rawHours) };
@@ -62,7 +70,6 @@ export function buildExitLadder(
   const direction = marketContext?.direction ?? 'buy';
   const singleUnroutable = isClipUnroutable(tiers, targetOrderUsd);
   const singleClipBps = singleUnroutable ? null : interpolateImpactBps(valid, targetOrderUsd);
-  const singleCost = singleClipBps !== null ? computeHiddenCostUsd(targetOrderUsd, singleClipBps) : null;
   const imp1Frac = (singleClipBps ?? 10_000) / 10_000;
 
   const clipOptions = Array.from(
@@ -88,7 +95,7 @@ export function buildExitLadder(
 
     let historicalReplayWinRatePct: number | null = null;
     let historicalReplaySampleCount = 0;
-    let historicalMedianAdvantageUsd = 0;
+    let historicalMedianAdvantageUsd: number | null = null;
 
     if (clips > 1 && bps !== null && singleClipBps !== null && barsHourly.length > scheduleDurationHours + 4) {
       const impKFrac = bps / 10_000;
@@ -98,30 +105,31 @@ export function buildExitLadder(
       );
       const maxStart = barsHourly.length - 1 - scheduleDurationHours;
       for (let t = 0; t <= maxStart; t++) {
+        if (continuous[t + scheduleDurationHours] < scheduleDurationHours) continue;
         const p0 = barsHourly[t].close;
-        if (!(p0 > 0)) continue;
-        let sumP = 0;
-        for (const off of offsets) sumP += barsHourly[t + off].close;
-        const pTwap = sumP / offsets.length;
-        const advFrac =
-          direction === 'sell'
-            ? (pTwap * (1 - impKFrac) - p0 * (1 - imp1Frac)) / p0
-            : (p0 * (1 + imp1Frac) - pTwap * (1 + impKFrac)) / p0;
-        advantages.push(advFrac * targetOrderUsd);
+        // Sell equal token quantities; buy equal USD amounts. Compare the
+        // resulting cash or tokens at the initial price, not a markup proxy.
+        let relativeOutput = 0;
+        for (const off of offsets) {
+          const price = barsHourly[t + off].close;
+          relativeOutput += direction === 'sell' ? price / p0 : p0 / price;
+        }
+        const advantage = (1 - impKFrac) * (relativeOutput / clips) - (1 - imp1Frac);
+        if (Number.isFinite(advantage)) {
+          advantages.push(Math.abs(advantage) < 1e-12 ? 0 : advantage * targetOrderUsd);
+        }
       }
 
       if (advantages.length > 0) {
         historicalReplaySampleCount = advantages.length;
         historicalReplayWinRatePct = (advantages.filter((a) => a > 0).length / advantages.length) * 100;
-        const sorted = [...advantages].sort((a, b) => a - b);
-        historicalMedianAdvantageUsd = sorted[Math.floor(sorted.length / 2)] ?? 0;
+        const sorted = advantages.sort((a, b) => a - b);
+        const middle = (sorted.length - 1) / 2;
+        historicalMedianAdvantageUsd = (sorted[Math.floor(middle)] + sorted[Math.ceil(middle)]) / 2;
       }
     }
 
-    const savingsVsSingleClipUsd =
-      singleCost !== null && !clipUnroutable
-        ? Math.min(targetOrderUsd, Math.max(0, singleCost - totalSlippageCostUsd))
-        : null;
+    const savingsVsSingleClipUsd = signedImpactDeltaUsd(targetOrderUsd, singleClipBps, bps);
 
     return {
       label: clips === 1 ? '1 × Full Market Clip' : `${clips} × $${Math.round(clipSizeUsd).toLocaleString()} TWAP Ladder`,
@@ -150,6 +158,7 @@ export function buildExitLadder(
     pacing: {
       avgDailyVolumeUsd,
       avgHourlyVolumeUsd,
+      hourlyVolSource,
       hourlyVolPct: hourlySigma * 100,
       dailyVolPct: dailySigma * 100,
       ohlcvHourBars: barsHourly.length,

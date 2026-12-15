@@ -24,7 +24,8 @@ import type {
   TradeFlowSummary,
 } from '@/domain/execution/types';
 import { PRESET_TOKENS, SOL_MINT } from '@/domain/shared/presets';
-import { clampInt, clampNumber, isValidBase58 } from '@/domain/shared/security';
+import { orderNotional, orderTiers, referenceForMint } from './execution-input';
+import { isValidBase58 } from '@/domain/shared/security';
 import { ServiceHttpError, type TelemetryContext } from './telemetry';
 
 export interface ExecutionQueryInput {
@@ -93,35 +94,27 @@ export async function runExecutionService(
   }
   const direction = rawDir as 'buy' | 'sell';
 
-  const rawOrder = input.orderUsd ?? input.sizeUsd;
-  if (rawOrder !== undefined && rawOrder !== null && rawOrder !== '') {
-    const parsedOrder = Number(rawOrder);
-    if (!Number.isFinite(parsedOrder) || parsedOrder < 100) {
-      throw new ServiceHttpError(400, 'Order size USD must be a valid number >= 100');
-    }
-  }
-  const orderUsd = clampInt(rawOrder, 100, 5_000_000, 25_000);
-
+  const orderUsd = orderNotional(input.orderUsd ?? input.sizeUsd);
   const preset = PRESET_TOKENS.find((t) => t.mint === mint);
-  let targetDecimals =
-    input.decimals !== undefined && input.decimals !== null && input.decimals !== ''
-      ? clampNumber(input.decimals, 0, 18, preset?.decimals ?? 6)
-      : preset?.decimals ?? -1;
+  const hint = input.decimals == null || input.decimals === '' ? null : Number(input.decimals);
+  if (hint !== null && (!Number.isInteger(hint) || hint < 0 || hint > 18)) {
+    throw new ServiceHttpError(400, 'Invalid token decimals');
+  }
+  if (!preset) telemetry?.addUpstream('solana-rpc');
+  const targetDecimals = preset?.decimals ??
+    (await getTokenMintAuthorities(mint).catch(() => null))?.decimals;
+  if (targetDecimals == null || !Number.isInteger(targetDecimals) || targetDecimals < 0 || targetDecimals > 18) {
+    throw new ServiceHttpError(503, 'Token decimals could not be verified');
+  }
+  if (hint !== null && hint !== targetDecimals) {
+    throw new ServiceHttpError(400, 'Decimals do not match the selected mint');
+  }
 
   telemetry?.addUpstream('coingecko');
   telemetry?.addUpstream('jupiter');
 
-  let poolAddress = rawPool || preset?.defaultPool || '';
-  if (!poolAddress) {
-    const poolsRes = await getTokenPools(mint).catch(() => null);
-    poolAddress = poolsRes?.data?.[0]?.address || '';
-  }
-
-  if (targetDecimals < 0) {
-    telemetry?.addUpstream('solana-rpc');
-    const auth = await getTokenMintAuthorities(mint).catch(() => null);
-    targetDecimals = auth?.decimals ?? 6;
-  }
+  const tokenPools = getTokenPools(mint).catch(() => null);
+  const poolAddress = rawPool || preset?.defaultPool || (await tokenPools)?.data?.[0]?.address || '';
 
   const includeDerivatives = input.includeDerivatives !== false;
   const includeRwa = input.includeRwa !== false;
@@ -129,11 +122,11 @@ export async function runExecutionService(
   const [poolRes, tokenPoolsRes, hourlyRes, dailyRes, tradesRes, pricesMap, freshSolRes, derivsRes, rwaRes] =
     await Promise.all([
       poolAddress ? getPoolDetails(poolAddress).catch(() => null) : Promise.resolve(null),
-      getTokenPools(mint).catch(() => null),
+      tokenPools,
       poolAddress ? getPoolOhlcv(poolAddress, 'hour', 1, 168).catch(() => null) : Promise.resolve(null),
       poolAddress ? getPoolOhlcv(poolAddress, 'day', 1, 30).catch(() => null) : Promise.resolve(null),
       poolAddress ? getPoolTrades(poolAddress, 100).catch(() => null) : Promise.resolve(null),
-      getBatchSolanaTokenPrices(mint === SOL_MINT ? [mint] : [mint, SOL_MINT]).catch(
+      getBatchSolanaTokenPrices(mint === SOL_MINT ? [mint] : [mint, SOL_MINT], true).catch(
         () => ({} as Record<string, { priceUsd: number }>)
       ),
       getFreshSolSpotUsd().catch(() => null),
@@ -145,78 +138,78 @@ export async function runExecutionService(
       includeRwa ? getTokenizedStocksBoard().catch(() => null) : Promise.resolve(null),
     ]);
 
-  const referencePriceUsd =
-    (mint === SOL_MINT ? freshSolRes?.data?.priceUsd : undefined) ||
-    pricesMap[mint]?.priceUsd ||
-    poolRes?.data?.basePriceUsd ||
-    0;
-
-  if (!(referencePriceUsd > 0)) {
+  const solSpot = referenceForMint(SOL_MINT, freshSolRes?.stale ? null : freshSolRes?.data.priceUsd)
+    ?? referenceForMint(SOL_MINT, pricesMap[SOL_MINT]?.priceUsd);
+  const cleanPool = poolRes?.stale || poolRes?.data.isAnomalyFlagged ? null : poolRes?.data;
+  const referencePriceUsd = referenceForMint(mint, mint === SOL_MINT ? solSpot : pricesMap[mint]?.priceUsd, cleanPool);
+  if (referencePriceUsd === null) {
     throw new ServiceHttpError(404, 'Unable to resolve reference USD price for token mint');
   }
-
-  const orderTiersUsd = Array.from(
-    new Set([100, 1000, 5000, 25000, ...(orderUsd > 100 ? [orderUsd] : [])])
-  ).sort((a, b) => a - b);
+  if (rawPool && poolRes?.data && poolRes.data.baseMint !== mint && poolRes.data.quoteMint !== mint) {
+    throw new ServiceHttpError(400, 'Selected pool does not contain this mint');
+  }
 
   const curveRes = await auditJupiterSlippageCurve({
     targetMint: mint,
     targetDecimals,
     referencePriceUsd,
     direction,
-    orderTiersUsd,
+    orderTiersUsd: orderTiers(orderUsd),
     signal,
-  });
+  }).catch(() => null);
 
+  const target = curveRes?.data.points.find(p => p.orderUsd === orderUsd);
+  if (!curveRes || curveRes.stale || !target || target.error || target.unroutable || target.slippageBps == null) {
+    throw new ServiceHttpError(503, 'Fresh execution quotes unavailable. Retry shortly.');
+  }
   telemetry?.recordCacheState(curveRes);
   if (poolRes) telemetry?.recordCacheState(poolRes);
 
-  const symbol = preset?.symbol || poolRes?.data?.baseSymbol || mint.slice(0, 6);
+  const symbol = preset?.symbol || (poolRes?.data?.quoteMint === mint
+    ? poolRes.data.quoteSymbol : poolRes?.data?.baseSymbol) || mint.slice(0, 6);
   const name = preset?.name || poolRes?.data?.name || symbol;
+  // Pool candles and trade direction default to the base mint. A quote-side
+  // asset must not inherit the other token's volatility or buy/sell flow.
+  const sameBase = cleanPool?.baseMint === mint;
   const twapRecommendation = recommendTwapSplits(curveRes.data.points, orderUsd, 25);
   const { rows: exitLadder, pacing } = buildExitLadder(
     curveRes.data.points,
     orderUsd,
     twapRecommendation.optimalSlices,
     {
-      barsHourly: hourlyRes?.data || [],
-      barsDaily: dailyRes?.data || [],
-      poolVolume24hUsd: poolRes?.data?.volume24hUsd ?? 0,
+      barsHourly: sameBase && !hourlyRes?.stale ? hourlyRes?.data ?? [] : [],
+      barsDaily: sameBase && !dailyRes?.stale ? dailyRes?.data ?? [] : [],
+      poolVolume24hUsd: cleanPool?.volume24hUsd ?? 0,
       direction,
     }
   );
 
-  const tradeFlow = analyzeTradeFlow(tradesRes?.data || []);
-
-  const solBenchmarkSpotUsd =
-    freshSolRes?.data?.priceUsd ||
-    pricesMap[SOL_MINT]?.priceUsd ||
-    (mint === SOL_MINT ? referencePriceUsd : 0);
+  const tradeFlow = analyzeTradeFlow(sameBase && !tradesRes?.stale ? tradesRes?.data ?? [] : []);
 
   let derivatives: DerivativesDivergenceReport | null = null;
   if (derivsRes?.data) {
     const primary = analyzeDerivativesDivergence(derivsRes.data, symbol, referencePriceUsd);
-    derivatives =
-      primary.venueCount > 0 || symbol === 'SOL'
-        ? primary
-        : analyzeDerivativesDivergence(derivsRes.data, 'SOL', solBenchmarkSpotUsd, {
-            requestedSymbol: symbol,
-            isSolanaBenchmark: true,
-          });
+    if (primary.venueCount > 0) derivatives = primary;
+    else if (mint !== SOL_MINT && solSpot !== null) {
+      const benchmark = analyzeDerivativesDivergence(derivsRes.data, 'SOL', solSpot, {
+        requestedSymbol: symbol, isSolanaBenchmark: true,
+      });
+      if (benchmark.venueCount > 0) derivatives = benchmark;
+    }
   }
 
   const tier1k = curveRes.data.points.find(
-    (p) => !p.error && !p.unroutable && p.slippageBps !== null && p.orderUsd >= 1000
+    (p) => !p.error && !p.unroutable && p.slippageBps !== null && p.orderUsd === 1000
   );
   const roundTripByMint: Record<string, number> =
     tier1k && tier1k.slippageBps !== null
       ? { [mint]: Math.max(8, Math.round(tier1k.slippageBps * 2)) }
       : {};
-  const tokenizedStocks = rwaRes?.data
+  const tokenizedStocks = rwaRes?.data && !rwaRes.stale
     ? enrichTokenizedStocksWithNetArb(rwaRes.data, roundTripByMint)
     : [];
   const dislocations = scanCrossDexDislocations(
-    tokenPoolsRes?.data || [],
+    tokenPoolsRes?.stale ? [] : tokenPoolsRes?.data.filter(p => p.baseMint === mint) ?? [],
     Math.min(orderUsd, 10_000)
   );
 
@@ -226,8 +219,8 @@ export async function runExecutionService(
     name,
     decimals: targetDecimals,
     poolAddress,
-    poolReserveUsd: poolRes?.data?.reserveUsd ?? 0,
-    poolVolume24hUsd: poolRes?.data?.volume24hUsd ?? 0,
+    poolReserveUsd: cleanPool?.reserveUsd ?? 0,
+    poolVolume24hUsd: cleanPool?.volume24hUsd ?? 0,
     direction,
     orderUsd,
     referencePriceUsd,

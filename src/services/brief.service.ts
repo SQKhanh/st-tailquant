@@ -1,9 +1,12 @@
+import { unavailableWallet } from '@/domain/portfolio/coverage';
+import { briefSlot, solanaSlot } from '@/domain/shared/slot';
 import { withTtlCache } from '@/adapters/cache';
 import { pingSolanaRpc } from '@/adapters/solana-rpc';
 import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
 import { PRESET_WALLETS, SOL_MINT } from '@/domain/shared/presets';
 import { clampInt, isValidBase58, sanitizeErrorMessage } from '@/domain/shared/security';
 import { runBacktestService, type BasketBacktestResponse } from './backtest.service';
+import { orderNotional } from './execution-input';
 import { runExecutionService, type ExecutionServiceResult } from './execution.service';
 import { runLpService, type LpServiceResult } from './lp.service';
 import { runExecutionMatrixService, type MatrixServiceResult } from './matrix.service';
@@ -11,6 +14,7 @@ import { ServiceHttpError, type TelemetryContext } from './telemetry';
 import { runWalletAuditService, type WalletAuditServiceResult } from './wallet-audit.service';
 
 export interface BriefQueryInput {
+  omitBasket?: boolean;
   wallet?: string | null;
   executionOrderUsd?: string | number | null;
   capitalUsd?: string | number | null;
@@ -25,7 +29,8 @@ export interface BriefSectionState<T> {
 export interface ExecutiveBriefPayload {
   generatedAtIso: string;
   solanaSlot: number | null;
-  basket: BriefSectionState<BasketBacktestResponse>;
+  solanaSlotObservedAtIso: string | null;
+  basket: BriefSectionState<BasketBacktestResponse> & { omitted?: true };
   lp: BriefSectionState<LpServiceResult>;
   execution: BriefSectionState<ExecutionServiceResult>;
   matrix: BriefSectionState<MatrixServiceResult>;
@@ -52,7 +57,7 @@ function settleSection<T>(
 }
 
 export async function buildExecutiveBriefData(
-  params: { walletAddress: string; orderUsd: number; capitalUsd: number },
+  params: { walletAddress: string; orderUsd: number; capitalUsd: number; omitBasket?: boolean },
   telemetry?: TelemetryContext
 ): Promise<Omit<ExecutiveBriefPayload, 'cached' | 'stale'>> {
   const startedAt = Date.now();
@@ -62,8 +67,12 @@ export async function buildExecutiveBriefData(
 
   const [slotSettled, basketSettled, lpSettled, execSettled, matrixSettled, walletSettled] =
     await Promise.allSettled([
-      pingSolanaRpc(),
-      runBacktestService({ mode: 'basket', capital: params.capitalUsd }, telemetry),
+      pingSolanaRpc().then(probe => {
+        const slot = probe?.ok === true ? solanaSlot(probe.slot) : null;
+        return slot === null ? null : { slot, at: new Date().toISOString() };
+      }),
+      // A held or missing desk run must never be replaced by a default sample.
+      params.omitBasket ? null : runBacktestService({ mode: 'basket', capital: params.capitalUsd }, telemetry),
       runLpService(
         {
           mint: SOL_MINT,
@@ -82,16 +91,30 @@ export async function buildExecutiveBriefData(
     ]);
 
   const partialFailures: string[] = [];
-  if (basketSettled.status === 'fulfilled' && basketSettled.value.mode === 'basket' &&
+  if (basketSettled.status === 'fulfilled' && basketSettled.value?.mode === 'basket' &&
       (basketSettled.value.basket.cohortMeta?.partial || basketSettled.value.stale)) {
     partialFailures.push('basket inputs');
   }
-  const solanaSlot = slotSettled.status === 'fulfilled' ? slotSettled.value.slot : null;
+  if (execSettled.status === 'fulfilled' && execSettled.value.curve?.some(p => p.error)) {
+    partialFailures.push('execution inputs');
+  }
+  if (matrixSettled.status === 'fulfilled') {
+    if (matrixSettled.value.stale) partialFailures.push('stale execution matrix');
+    if (matrixSettled.value.matrix.rows.some(r => r.unavailableReason)) partialFailures.push('matrix inputs');
+  }
+  const receipt = slotSettled.status === 'fulfilled' ? slotSettled.value : null;
 
+  const wallet = settleSection('wallet', walletSettled, partialFailures);
+  if (wallet.ok && (!wallet.data?.coverage || wallet.data.coverage.status === 'unavailable')) {
+    wallet.ok = false;
+    wallet.error = 'Wallet unavailable';
+    partialFailures.push('wallet');
+  } else if (wallet.data?.coverage?.status === 'partial') partialFailures.push('wallet coverage');
   return {
     generatedAtIso: new Date().toISOString(),
-    solanaSlot,
-    basket: settleSection(
+    solanaSlot: receipt?.slot ?? null,
+    solanaSlotObservedAtIso: receipt?.at ?? null,
+    basket: params.omitBasket ? { ok: false, omitted: true } : settleSection(
       'basket',
       basketSettled as PromiseSettledResult<BasketBacktestResponse>,
       partialFailures
@@ -99,7 +122,7 @@ export async function buildExecutiveBriefData(
     lp: settleSection('lp', lpSettled, partialFailures),
     execution: settleSection('execution', execSettled, partialFailures),
     matrix: settleSection('matrix', matrixSettled, partialFailures),
-    wallet: settleSection('wallet', walletSettled, partialFailures),
+    wallet,
     partialFailures,
     latencyMs: Date.now() - startedAt,
   };
@@ -114,12 +137,7 @@ export async function runExecutiveBriefService(
     throw new ServiceHttpError(400, 'Invalid Solana wallet address for Executive Brief');
   }
 
-  if (input.executionOrderUsd !== undefined && input.executionOrderUsd !== null && input.executionOrderUsd !== '') {
-    const o = Number(input.executionOrderUsd);
-    if (!Number.isFinite(o) || o < 100) {
-      throw new ServiceHttpError(400, 'Invalid executionOrderUsd for Executive Brief');
-    }
-  }
+  const orderUsd = orderNotional(input.executionOrderUsd);
   if (input.capitalUsd !== undefined && input.capitalUsd !== null && input.capitalUsd !== '') {
     const c = Number(input.capitalUsd);
     if (!Number.isFinite(c) || c < 100) {
@@ -127,18 +145,35 @@ export async function runExecutiveBriefService(
     }
   }
 
-  const orderUsd = clampInt(input.executionOrderUsd, 1_000, 5_000_000, 25_000);
   const capitalUsd = clampInt(input.capitalUsd, 100, 10_000_000, 10_000);
-  const cacheKey = `brief:v3:${rawWallet}:${orderUsd}:${capitalUsd}`;
+  const omitBasket = input.omitBasket === true;
+  const cacheKey = `brief:v8:${omitBasket ? 'markets' : 'full'}:${rawWallet}:${orderUsd}:${capitalUsd}`;
 
   const cachedRes = await withTtlCache(cacheKey, 30_000, () =>
-    buildExecutiveBriefData({ walletAddress: rawWallet, orderUsd, capitalUsd }, telemetry)
+    buildExecutiveBriefData({ walletAddress: rawWallet, orderUsd, capitalUsd, omitBasket }, telemetry),
+    { shouldCache: brief => brief.partialFailures.length === 0 }
   );
   telemetry?.recordCacheState(cachedRes);
+  // Also normalize older cache entries, without a new RPC or an expensive
+  // re-fetch of independent market sections when only slot metadata is absent.
+  const data = cachedRes.data;
+  const source = data.wallet.data;
+  const age = source ? Date.now() - source.fetchedAt : 0;
+  // A 30s Brief may have started from a cached 45s audit. Do not renew
+  // its observation clock, or re-run the unrelated sections at this boundary.
+  const expired = source && (cachedRes.stale || source.stale || !source.coverage ||
+    !Number.isFinite(source.fetchedAt) || age < 0 || age >= 45_000);
+  const receipt = briefSlot(data.solanaSlot, data.solanaSlotObservedAtIso, data.generatedAtIso);
 
   return {
-    ...cachedRes.data,
+    ...data,
+    ...(expired && { wallet: { ok: false, error: 'Wallet unavailable', data: {
+      ...source, ...unavailableWallet(), historicalPnl: null, stressScenarios: [], stale: true,
+      provenance: { ...source.provenance, stale: true },
+    } }, partialFailures: [...new Set([...data.partialFailures, 'wallet'])] }),
+    solanaSlot: receipt.slot,
+    solanaSlotObservedAtIso: receipt.at,
     cached: cachedRes.cached,
-    stale: cachedRes.stale || Boolean(cachedRes.data.basket.data?.stale),
+    stale: cachedRes.stale || Boolean(data.basket.data?.stale),
   };
 }

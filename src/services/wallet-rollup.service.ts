@@ -1,3 +1,4 @@
+import { buildWalletRiskReport } from '@/domain/portfolio/risk-engine';
 import {
   consolidateMultiWalletRisk,
   normalizeRollupAddresses,
@@ -46,7 +47,13 @@ export async function runWalletRollupService(
       addresses.map((addr) => runWalletAuditService(addr, telemetry, ctrl.signal))
     );
     const consolidated = consolidateMultiWalletRisk(
-      audits.map((a) => a.report),
+      audits.map(({report, coverage}, i) => {
+        if (coverage.status === 'empty') return buildWalletRiskReport(addresses[i], 0, []);
+        if (!report || coverage.status !== 'complete' || !('holdings' in report)) {
+          throw new ServiceHttpError(503, 'Incomplete wallet coverage. Combined NAV is unavailable.');
+        }
+        return report;
+      }),
       computeWalletStressScenarios
     );
 

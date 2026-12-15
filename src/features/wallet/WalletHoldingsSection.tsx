@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
 import type { WalletHistoricalPnlSummary, WalletRiskReport } from '@/domain/portfolio/types';
+import { walletUsd } from '@/domain/portfolio/coverage';
 import { fmtNegUsd, fmtNum, fmtPrice, fmtUsd, shortAddr } from '@/domain/shared/format';
 
 export function WalletHoldingsSection({
@@ -144,7 +145,7 @@ export function WalletHoldingsSection({
                     {fmtNum(h.uiAmount, h.uiAmount > 100 ? 1 : 4)}
                   </td>
                   <td className="py-1.5 pr-3 text-right text-tq-ink">{fmtPrice(h.priceUsd)}</td>
-                  <td className="py-1.5 pr-3 text-right text-tq-ink-strong">{fmtUsd(h.valueUsd)}</td>
+                  <td className="py-1.5 pr-3 text-right text-tq-ink-strong">{walletUsd(h.valueUsd)}</td>
                   <td className="py-1.5 pr-3 text-right text-tq-ink">{h.weightPct.toFixed(1)}%</td>
                   <td className={`py-1.5 pr-3 text-right ${h.betaSource === '30d_ohlcv' ? 'text-tq-info' : 'text-tq-ink'}`}>
                     {h.betaVsSol.toFixed(2)}

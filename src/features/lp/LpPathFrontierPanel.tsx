@@ -186,13 +186,17 @@ export function LpPathFrontierPanel({
                       </td>
                       {onApplyPresetWidth && (
                         <td className="py-1 text-right">
-                          <button
-                            type="button"
-                            onClick={() => onApplyPresetWidth(Math.max(-99, lPct), Math.min(200, uPct))}
-                            className="min-h-[44px] rounded border border-tq-border bg-tq-surface px-2 py-0.5 text-[10px] font-medium text-tq-accent hover:border-tq-accent lg:min-h-0"
-                          >
-                            Apply
-                          </button>
+                          {lPct < -80 || uPct > 120 ? (
+                            <span className="text-tq-muted">Comparison only</span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onApplyPresetWidth(lPct, uPct)}
+                              className="min-h-[44px] rounded border border-tq-border bg-tq-surface px-2 py-0.5 text-[10px] font-medium text-tq-accent hover:border-tq-accent lg:min-h-0"
+                            >
+                              Apply
+                            </button>
+                          )}
                         </td>
                       )}
                     </tr>

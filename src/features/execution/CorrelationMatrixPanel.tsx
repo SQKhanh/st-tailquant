@@ -1,19 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { GitCompareArrows, RefreshCw } from 'lucide-react';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
-import type { CorrelationMatrixResult } from '@/domain/portfolio/correlation';
-import { safeFetchJson } from '@/features/shared/fetchClient';
+import { useCorrelation } from './useCorrelation';
 
-interface CorrelationApiResponse {
-  days: number;
-  matrix: CorrelationMatrixResult;
-  skippedSymbols: string[];
-  error?: string;
+function formatStat(value: number | null) {
+  return value === null ? 'N/A' : value.toFixed(2);
 }
 
-function cellTone(v: number, isDiag: boolean): string {
+function cellTone(v: number | null, isDiag: boolean): string {
+  if (v === null) return 'bg-tq-surface-alt text-tq-muted';
   if (isDiag) return 'bg-tq-elevated text-tq-ink-strong font-bold';
   if (v >= 0.72) return 'bg-tq-surface-alt text-tq-neg font-semibold';
   if (v >= 0.4) return 'bg-tq-surface-alt text-tq-warn';
@@ -22,46 +19,8 @@ function cellTone(v: number, isDiag: boolean): string {
 }
 
 export function CorrelationMatrixPanel() {
-  const [days, setDays] = useState<30 | 60 | 90>(60);
+  const { days, data, loading, error, selectDays, reload } = useCorrelation();
   const [metric, setMetric] = useState<'pearson' | 'spearman'>('pearson');
-  const [data, setData] = useState<CorrelationApiResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadMatrix = useCallback(async (lookback: number, signal?: AbortSignal) => {
-    try {
-      const json = await safeFetchJson<CorrelationApiResponse>(`/api/correlation?days=${lookback}`, {
-        signal,
-      });
-      setData(json);
-      setError(null);
-    } catch (e) {
-      if (!signal?.aborted) {
-        setData(null);
-        setError(e instanceof Error ? e.message : 'Correlation load failed');
-      }
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => {
-      void loadMatrix(days, ctrl.signal);
-    }, 10);
-    return () => {
-      ctrl.abort();
-      clearTimeout(timer);
-    };
-  }, [days, loadMatrix]);
-
-  const handleDaysChange = (nextDays: 30 | 60 | 90) => {
-    setDays(nextDays);
-    setLoading(true);
-    setError(null);
-  };
-
   const matrix = data?.matrix;
   const grid = matrix ? (metric === 'pearson' ? matrix.pearsonMatrix : matrix.spearmanMatrix) : [];
 
@@ -92,7 +51,8 @@ export function CorrelationMatrixPanel() {
             <button
               key={d}
               type="button"
-              onClick={() => handleDaysChange(d)}
+              aria-pressed={days === d}
+              onClick={() => selectDays(d)}
               className={`min-h-[44px] min-w-[44px] rounded border px-2.5 py-1 lg:min-h-0 lg:min-w-0 sm:px-2 ${
                 days === d
                   ? 'border-tq-accent bg-tq-accent-soft font-semibold text-tq-accent'
@@ -111,10 +71,7 @@ export function CorrelationMatrixPanel() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setLoading(true);
-              void loadMatrix(days);
-            }}
+            onClick={reload}
             aria-label="Reload correlation matrix"
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded border border-tq-border bg-tq-surface-alt p-1.5 text-tq-ink hover:border-tq-accent lg:min-h-0 lg:min-w-0"
           >
@@ -129,7 +86,18 @@ export function CorrelationMatrixPanel() {
         </div>
       )}
 
-      {loading && !matrix ? (
+      {matrix && (
+        <p className="mb-2 text-[11px] text-tq-muted">
+          {data?.fetchedAt && Number.isFinite(new Date(data.fetchedAt).getTime()) &&
+            <>Oldest input: {new Date(data.fetchedAt).toISOString()} · </>}
+          N/A: fewer than 4 aligned daily returns or insufficient variation. Crash estimates also need
+          8 SOL returns and 3 shared days in the bottom quarter (ties included).
+        </p>
+      )}
+      {data?.skippedSymbols?.length ? (
+        <p className="mb-2 text-xs text-tq-muted">Partial coverage · Excluded: {data.skippedSymbols.join(', ')}</p>
+      ) : null}
+      {loading ? (
         <div className="flex h-36 items-center justify-center rounded border border-tq-border bg-tq-surface-alt p-4 text-xs text-tq-muted">
           Computing {days}d daily log-return Pearson, Spearman &amp; SOL Q25 crash-tail matrix...
         </div>
@@ -157,7 +125,7 @@ export function CorrelationMatrixPanel() {
                           key={`${rowSym}-${matrix.symbols[j]}`}
                           className={`rounded border border-tq-border/60 px-1.5 py-1 ${cellTone(val, i === j)}`}
                         >
-                          {val.toFixed(2)}
+                          {formatStat(val)}
                         </td>
                       ))}
                     </tr>
@@ -191,24 +159,24 @@ export function CorrelationMatrixPanel() {
                         )}
                       </td>
                       <td className="py-1.5 pr-2 text-right text-tq-ink">
-                        {(metric === 'pearson' ? row.fullPearson : row.fullSpearman).toFixed(2)}
+                        {formatStat(metric === 'pearson' ? row.fullPearson : row.fullSpearman)}
                       </td>
                       <td
                         className={`py-1.5 pr-2 text-right font-semibold ${
-                          row.crashTailCorr <= 0.2
+                          row.crashTailCorr === null ? 'text-tq-muted' : row.crashTailCorr <= 0.2
                             ? 'text-tq-pos'
                             : row.crashTailCorr >= 0.65
                               ? 'text-tq-neg'
                               : 'text-tq-warn'
                         }`}
                       >
-                        {row.crashTailCorr.toFixed(2)}
+                        {formatStat(row.crashTailCorr)}
                       </td>
-                      <td className="py-1.5 pr-2 text-right text-tq-ink">{row.crashTailBeta.toFixed(2)}</td>
+                      <td className="py-1.5 pr-2 text-right text-tq-ink">{formatStat(row.crashTailBeta)}</td>
                       <td className="py-1.5 text-right">
                         <span
                           className={`inline-block rounded border border-tq-border bg-tq-surface-alt px-1.5 py-0.5 text-[9px] font-semibold ${
-                            row.verdict === 'TRUE_DIVERSIFIER'
+                            row.verdict === 'INSUFFICIENT_DATA' ? 'bg-tq-surface-alt text-tq-muted' : row.verdict === 'TRUE_DIVERSIFIER'
                               ? 'text-tq-pos'
                               : row.verdict === 'MILD_HEDGE'
                                 ? 'text-tq-warn'
@@ -217,7 +185,7 @@ export function CorrelationMatrixPanel() {
                                   : 'text-tq-neg'
                           }`}
                         >
-                          {row.verdict === 'LOW_BETA_COMOVEMENT'
+                          {row.verdict === 'INSUFFICIENT_DATA' ? 'N/A' : row.verdict === 'LOW_BETA_COMOVEMENT'
                             ? 'LOW-BETA CO-MOVEMENT'
                             : row.verdict.replace(/_/g, ' ')}
                         </span>

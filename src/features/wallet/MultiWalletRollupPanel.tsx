@@ -42,6 +42,8 @@ export function MultiWalletRollupPanel({
     }
 
     setWarning(null);
+    setRollup(null);
+    onRollupLoaded?.(null);
     setLoading(true);
     setError(null);
     try {

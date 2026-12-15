@@ -36,11 +36,9 @@ interface NormalizedRow extends EquitySeriesPoint {
 export function EquityDrawdownChart({
   data,
   mode,
-  loading = false,
 }: {
   data: EquitySeriesPoint[];
   mode: 'single' | 'basket';
-  loading?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -182,9 +180,7 @@ export function EquityDrawdownChart({
   if (normalized.length < 2) {
     return (
       <div className="flex h-72 items-center justify-center rounded border border-tq-border bg-tq-surface-alt text-xs text-tq-muted">
-        {loading
-          ? 'Loading live CoinGecko OHLCV & simulating strategy equity...'
-          : 'Insufficient OHLCV points to render equity curve'}
+        Insufficient OHLCV points to render equity curve
       </div>
     );
   }

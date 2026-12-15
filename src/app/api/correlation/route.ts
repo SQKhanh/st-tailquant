@@ -1,5 +1,4 @@
-import { buildPublicCacheHeaders } from '@/adapters/cache';
-import { runCorrelationService } from '@/services/correlation.service';
+import { correlationHeaders, runCorrelationService } from '@/services/correlation.service';
 import { checkRateLimitWithHeaders, withTelemetry } from '@/services/telemetry';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +12,7 @@ export async function GET(req: Request) {
     '/api/correlation',
     async (telemetry) => {
       const body = await runCorrelationService({ days: searchParams.get('days') }, telemetry);
-      return { body, headers: buildPublicCacheHeaders(30, 180) };
+      return { body, headers: correlationHeaders(body) };
     },
     rateHeaders
   );

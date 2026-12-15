@@ -1,4 +1,3 @@
-import { buildPublicCacheHeaders } from '@/adapters/cache';
 import { runExecutionMatrixService } from '@/services/matrix.service';
 import { checkRateLimitWithHeaders, withTelemetry } from '@/services/telemetry';
 
@@ -20,7 +19,7 @@ export async function GET(req: Request) {
         },
         telemetry
       );
-      return { body, headers: buildPublicCacheHeaders(30, 180) };
+      return { body, headers: { 'Cache-Control': 'no-store' } };
     },
     rateHeaders
   );

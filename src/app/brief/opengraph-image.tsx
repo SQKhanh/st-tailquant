@@ -51,11 +51,11 @@ export default function BriefOpenGraphImage() {
               color: '#ffffff',
             }}
           >
-            Four Live Institutional Solana Risk Proofs in 60 Seconds
+            Solana Risk Brief: Returns After Costs
           </div>
           <div style={{ fontSize: '21px', color: '#cbd5e1', lineHeight: 1.45 }}>
-            1. Survivorship-Bias Gap · 2. Tight CLMM Breach vs Cushion · 3. Per-Step Jupiter TWAP
-            &amp; RWA Premium · 4. Onchain Whale Reconciliation &amp; Empirical Beta
+            Check how pool selection changes modeled returns. Review missing data, LP risk,
+            Jupiter quote coverage and the limits of split-order estimates.
           </div>
         </div>
 

@@ -74,7 +74,7 @@ export function ExecutionTab({
         activeMint={s.selectedMint}
         loading={s.matrixLoading}
         error={s.matrixError}
-        onRetry={() => void s.loadMatrix(undefined, true)}
+        onRetry={() => void s.loadMatrix()}
         onSelectRow={(m, p) => {
           s.setSelectedMint(m);
           s.setCustomMint(m);
@@ -116,7 +116,7 @@ export function ExecutionTab({
             <MetricCard
               compact
               flush
-              label="Optimal TWAP Split"
+              label="TWAP split · 25 bps target"
               value={
                 s.data.twapRecommendation.unroutable ||
                 s.data.twapRecommendation.recommendedSliceSlippageBps === null
@@ -140,10 +140,10 @@ export function ExecutionTab({
             <MetricCard
               compact
               flush
-              label="Est. Savings vs 1× Clip"
+              label="Impact advantage vs 1×"
               value={saved === null ? 'N/A' : fmtUsd(saved)}
-              sub={`Pacing σ(1h) ${s.data.pacing.hourlyVolPct.toFixed(2)}%`}
-              tone={saved === null ? 'amber' : 'emerald'}
+              sub={saved !== null && saved < 0 ? 'Higher cost when split' : `Pacing σ(1h) ${s.data.pacing.hourlyVolPct.toFixed(2)}%`}
+              tone={saved === null ? 'amber' : saved < 0 ? 'rose' : 'emerald'}
             />
           </div>
 
@@ -159,20 +159,18 @@ export function ExecutionTab({
           <CashCarryScannerPanel
             orderUsd={s.orderUsd}
             activeMint={s.selectedMint}
-            refreshEpoch={s.refreshEpoch}
+            carry={s.carry}
             onSelectMint={(m) => {
               s.setSelectedMint(m);
               s.setCustomMint(m);
               s.setSelectedPool('');
             }}
-            onScanLoaded={s.setCarryScan}
           />
           <CrossDexDislocationPanel rows={s.data.dislocations || []} symbol={s.data.symbol} />
-          <CorrelationMatrixPanel />
-          <RwaMonitorTable rows={s.data.tokenizedStocks} onJumpToBacktest={onJumpToBacktest} />
         </>
       )}
-      {!s.data && <CorrelationMatrixPanel />}
+      <CorrelationMatrixPanel />
+      {s.data && <RwaMonitorTable rows={s.data.tokenizedStocks} onJumpToBacktest={onJumpToBacktest} />}
     </div>
   );
 }

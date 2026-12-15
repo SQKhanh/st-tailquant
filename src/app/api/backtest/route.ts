@@ -33,7 +33,7 @@ export async function GET(req: Request) {
       );
       return {
         body,
-        headers: body.stale || (body.mode === 'basket' && body.basket.cohortMeta?.partial)
+        headers: body.stale || (body.mode === 'basket' ? body.basket.cohortMeta?.partial : body.singleMeta.fallback === 'daily-unavailable')
           ? { 'Cache-Control': 'no-store' }
           : buildPublicCacheHeaders(30, 180),
       };

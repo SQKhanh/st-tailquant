@@ -19,10 +19,10 @@ import {
   computeEmpiricalBeta,
   prioritizeWalletMintsForPricing,
 } from '@/domain/portfolio/risk-engine';
+import { allAccounts, observeWallet, readWallet, type WalletObservation } from '@/domain/portfolio/coverage';
 import { computeWalletStressScenarios } from '@/domain/portfolio/stress';
 import type {
   WalletHistoricalPnlSummary,
-  WalletRiskReport,
   WalletStressScenario,
 } from '@/domain/portfolio/types';
 import { isPhantomAirdropMark } from '@/domain/shared/anomaly';
@@ -30,8 +30,7 @@ import { PRESET_POOLS, SOL_MINT } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import { ServiceHttpError, type TelemetryContext } from './telemetry';
 
-export interface WalletAuditServiceResult {
-  report: WalletRiskReport;
+export interface WalletAuditServiceResult extends WalletObservation {
   stressScenarios: WalletStressScenario[];
   historicalPnl: WalletHistoricalPnlSummary | null;
   provenance: {
@@ -46,21 +45,22 @@ export interface WalletAuditServiceResult {
   ageSeconds: number;
 }
 
-async function computeWalletReport(clean: string, signal?: AbortSignal): Promise<WalletRiskReport> {
+async function computeWalletReport(clean: string, signal?: AbortSignal): Promise<WalletObservation> {
   const [rpcOutcome, cgBalancesRes, freshSolRes, solPoolRes] = await Promise.all([
     fetchWalletRawHoldings(clean, signal)
-      .then((r) => ({ ...r, rpcDegraded: false }))
       .catch(() => ({
         solBalance: 0,
         isExecutableAccount: false,
         accounts: [] as ParsedTokenAccountItem[],
-        rpcDegraded: true,
+        rpc: { native: false, spl: false, token2022: false },
       })),
-    getWalletAnalystBalances(clean).catch(() => ({ data: { totalValueUsd: 0, balances: [] } })),
+    getWalletAnalystBalances(clean).catch(() => null),
     getFreshSolSpotUsd().catch(() => null),
     getPoolDetails(PRESET_POOLS[0].address, signal).catch(() => null),
   ]);
 
+  const rpc = rpcOutcome.rpc;
+  const degraded = !allAccounts(rpc);
   let solBalance = rpcOutcome.solBalance;
   const mintAmounts = new Map<string, number>();
   if (solBalance > 0) mintAmounts.set(SOL_MINT, solBalance);
@@ -72,10 +72,15 @@ async function computeWalletReport(clean: string, signal?: AbortSignal): Promise
     if (mint && amt > 0) mintAmounts.set(mint, (mintAmounts.get(mint) ?? 0) + amt);
   }
 
-  const cgBalances = cgBalancesRes.data.balances || [];
-  if (rpcOutcome.rpcDegraded && cgBalances.length > 0) {
+  const rpcMints = Array.from(mintAmounts.keys());
+  const cg = cgBalancesRes && !cgBalancesRes.stale ? cgBalancesRes.data : null;
+  const cgBalances = cg?.balances ?? [];
+  let usedFallback = false;
+  if (degraded) {
     for (const b of cgBalances) {
-      if (b.mint && b.amount > 0) {
+      // A fallback can fill a missing mint, never overwrite or add to observed units.
+      if (b.mint && Number.isFinite(b.amount) && b.amount > 0 && !mintAmounts.has(b.mint)) {
+        usedFallback = true;
         mintAmounts.set(b.mint, b.amount);
         if (b.mint === SOL_MINT) solBalance = b.amount;
       }
@@ -84,20 +89,22 @@ async function computeWalletReport(clean: string, signal?: AbortSignal): Promise
 
   const cgPriceFallback: Record<string, { priceUsd: number; symbol: string; name: string }> = {};
   for (const b of cgBalances) {
-    if (b.mint && b.priceUsd > 0) {
+    if (b.mint && Number.isFinite(b.priceUsd) && b.priceUsd > 0) {
       cgPriceFallback[b.mint] = { priceUsd: b.priceUsd, symbol: b.symbol, name: b.name };
     }
   }
 
   const allMints = prioritizeWalletMintsForPricing(
-    Array.from(mintAmounts.keys()),
+    // Match the old price request budget: native/SPL failures used only
+    // CoinGecko holdings. Keep newly visible units even if no mark is available.
+    rpc.native && rpc.spl ? rpcMints : cgBalances.filter(b => b.amount > 0).map(b => b.mint),
     cgBalances.map((b) => b.mint),
     150
   );
-  const prices = await getBatchSolanaTokenPrices(allMints).catch(
+  const prices = await getBatchSolanaTokenPrices(allMints, true, true).catch(
     () => ({} as Awaited<ReturnType<typeof getBatchSolanaTokenPrices>>)
   );
-  if (freshSolRes?.data?.priceUsd && freshSolRes.data.priceUsd > 0) {
+  if (!freshSolRes?.stale && freshSolRes?.data?.priceUsd && Number.isFinite(freshSolRes.data.priceUsd) && freshSolRes.data.priceUsd > 0) {
     prices[SOL_MINT] = {
       ...(prices[SOL_MINT] || { marketCapUsd: 0, volume24hUsd: 0, change24hPct: 0 }),
       priceUsd: freshSolRes.data.priceUsd,
@@ -110,7 +117,9 @@ async function computeWalletReport(clean: string, signal?: AbortSignal): Promise
   const sortedMints = [...mintAmounts.entries()]
     .map(([mint, uiAmount]) => {
       const onchainPrice = prices[mint];
-      const rawPx = onchainPrice?.priceUsd ?? cgPriceFallback[mint]?.priceUsd ?? 0;
+      const hasMark = Number.isFinite(onchainPrice?.priceUsd) && onchainPrice.priceUsd > 0;
+      if (!hasMark && cgPriceFallback[mint]) usedFallback = true;
+      const rawPx = hasMark ? onchainPrice.priceUsd : cgPriceFallback[mint]?.priceUsd ?? 0;
       const vol24 =
         onchainPrice !== undefined
           ? onchainPrice.volume24hUsd
@@ -129,8 +138,8 @@ async function computeWalletReport(clean: string, signal?: AbortSignal): Promise
     })
     .sort((a, b) => b.valueUsd - a.valueUsd);
 
-  const topMetaMints = sortedMints.filter((x) => x.valueUsd > 0).slice(0, 45).map((x) => x.mint);
-  const topAuthMints = sortedMints.slice(0, 15).map((x) => x.mint);
+  const topMetaMints = degraded ? [] : sortedMints.filter((x) => x.valueUsd > 0).slice(0, 45).map((x) => x.mint);
+  const topAuthMints = degraded ? [] : sortedMints.slice(0, 15).map((x) => x.mint);
   const [metaMap, authMap] = await Promise.all([
     getTokenMetadataBatch(topMetaMints).catch(
       () =>
@@ -218,8 +227,13 @@ async function computeWalletReport(clean: string, signal?: AbortSignal): Promise
     isExecutableAccount: Boolean(rpcOutcome.isExecutableAccount),
     spoofFilteredTokens,
   });
-  report.rpcDegraded = rpcOutcome.rpcDegraded;
-  return report;
+  const observation = observeWallet(report, rpc, usedFallback ? 'fallback' : cg ? 'available' : 'unavailable');
+  if (degraded || report.unpricedTokenCount) {
+    observation.coverage.observed = holdingsInput.map(h => ({
+      mint: h.mint, amount: h.uiAmount, priceUsd: h.priceUsd > 0 ? h.priceUsd : null,
+    }));
+  }
+  return observation;
 }
 
 export async function runWalletAuditService(
@@ -237,19 +251,21 @@ export async function runWalletAuditService(
 
   const [reportCache, pnlRes] = await Promise.all([
     withTtlCache(
-      `wallet:v7:${clean}`,
+      `wallet:v8:${clean}`,
       45_000,
       () => computeWalletReport(clean, signal),
-      { shouldCache: (r) => !r.rpcDegraded || r.totalValueUsd > 0 }
+      { shouldCache: (r) => r.coverage.status === 'complete' || r.coverage.status === 'empty' }
     ),
     getWalletAnalystPnl(clean).catch(() => null),
   ]);
 
   telemetry?.recordCacheState(reportCache);
 
+  const observation = readWallet({ ...reportCache.data, stale: reportCache.stale });
+  const { report } = observation;
   return {
-    report: reportCache.data,
-    stressScenarios: computeWalletStressScenarios(reportCache.data),
+    ...observation,
+    stressScenarios: report && 'holdings' in report ? computeWalletStressScenarios(report) : [],
     historicalPnl: pnlRes?.data ?? null,
     provenance: {
       cached: reportCache.cached,

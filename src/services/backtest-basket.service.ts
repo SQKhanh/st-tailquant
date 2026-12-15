@@ -1,3 +1,4 @@
+import { hasComparison } from '@/domain/backtest/comparison';
 import {
   getDeadSolanaCohort,
   getPoolDetails,
@@ -59,11 +60,48 @@ export async function runBasketCohortMode(
   const limit = Math.min(q.limit, 180);
   const timeframe = `${q.aggregate}${q.timeframe[0]} · up to ${limit} bars`;
   const loadBars = (addr: string) => getPoolOhlcv(addr, q.timeframe, q.aggregate, limit);
-  const [live, history, custom] = await Promise.all([
-    getSolanaPoolsDiscovery().catch(() => null),
-    getDeadSolanaCohort(q.timeframe, q.aggregate, limit).catch(() => null),
+  const discovery = getSolanaPoolsDiscovery().catch(() => null);
+  const shortlist = discovery.then(live => live ? [
+    ...live.data.bluechips.slice(0, 3), ...live.data.trending.slice(0, 4),
+    ...live.data.newPools.slice(0, 2), ...live.data.microLongTail.slice(0, 3),
+  ] : []);
+  // An included historical pool must have a base mint in the directory
+  // shortlist. Start only disjoint, unambiguous reads; keep their failures too
+  // so final assembly never retries or changes the original sample order.
+  const pending = new Map<string, Promise<Awaited<ReturnType<typeof loadBars>> | null>>();
+  const loadOnce = (pool: SolanaPoolSummary) => {
+    if (!pending.has(pool.address)) {
+      pending.set(pool.address, loadBars(pool.address).catch(() => null));
+    }
+    return pending.get(pool.address)!;
+  };
+  let assembling = false;
+  const overlap = (mints: ReadonlySet<string>) => {
+    if (rawTokens.length) return;
+    void shortlist.then(pools => {
+      const seen = new Set<string>();
+      const eligible = pools.filter(p => {
+        if (seen.has(p.address)) return false;
+        seen.add(p.address);
+        return isValidBase58(p.address) && isValidBase58(p.baseMint) && !mints.has(p.baseMint) &&
+          !pools.some(other => other.address === p.address && other.baseMint !== p.baseMint);
+      });
+      let next = 0;
+      const worker = async () => {
+        while (!assembling && next < eligible.length) await loadOnce(eligible[next++]);
+      };
+      // Up to six token histories plus six pool reads, never more than the
+      // original twelve-pool fan-out. Release remaining reads at assembly.
+      for (let i = 0; i < 6; i++) void worker();
+    });
+  };
+  const [live, history, custom, pools] = await Promise.all([
+    discovery,
+    getDeadSolanaCohort(q.timeframe, q.aggregate, limit, overlap).catch(() => null),
     Promise.allSettled(rawTokens.map(addr => Promise.all([getPoolDetails(addr), loadBars(addr)]))),
+    shortlist,
   ]);
+  assembling = true;
   const sourceFailures = live ? [...(live.data.sourceFailures ?? [])] : ['pool discovery'];
   if (!history) sourceFailures.push('inactive cohort');
   else if (history.data.directoryUnavailable) sourceFailures.push('inactive directory');
@@ -73,17 +111,28 @@ export async function runBasketCohortMode(
   const customPoolsRejected: string[] = [];
   const entries: Array<{ pool: SolanaPoolSummary; bars: OhlcvBar[] }> = [];
   const seen = new Set<string>();
-  const inputs: Array<{ cached: boolean; stale: boolean; fetchedAt: number; ageSeconds: number }> = [];
+  const inputs: Array<{ cached: boolean; stale: boolean; fetchedAt: number; ageSeconds: number; expiresAt?: number }> = [];
   if (live) inputs.push(live);
   if (history) inputs.push(history);
 
   custom.forEach((r, i) => {
     const address = rawTokens[i];
+    if (r.status === 'fulfilled' && r.value[0].data.address !== address) {
+      r = { status: 'rejected', reason: 'Mismatched pool details' };
+    }
+    if (r.status === 'fulfilled') inputs.push(...r.value);
+    // An unavailable manual lookup is a source issue, not a second pool,
+    // when the historical token series already covers this pool address.
+    if ((r.status === 'rejected' || r.value[1].data.length < 6) &&
+        history?.data.entries.some(item => item.pool.address === address && item.bars.length >= 6)) {
+      const reason = r.status === 'rejected' ? 'failed' : 'under six bars';
+      sourceFailures.push(`custom pool ${address} (${reason}); using historical token candles`);
+      return;
+    }
     if (r.status === 'rejected') {
       fetchFailures.push(address);
     } else {
       const [detail, candles] = r.value;
-      inputs.push(detail, candles);
       if (candles.data.length >= 6) {
         seen.add(address);
         entries.push({ pool: { ...detail.data, isCustomInjected: true }, bars: candles.data });
@@ -108,22 +157,19 @@ export async function runBasketCohortMode(
     seen.add(item.pool.address);
   }
   rawTokens.forEach(address => seen.add(address));
-  const active = live ? [
-    ...live.data.bluechips.slice(0, 3), ...live.data.trending.slice(0, 4),
-    ...live.data.newPools.slice(0, 2), ...live.data.microLongTail.slice(0, 3),
-  ].filter(pool => {
+  const active = pools.filter(pool => {
     if (seen.has(pool.address)) return false;
     seen.add(pool.address);
     return true;
-  }) : [];
-  const candles = await Promise.allSettled(active.map(p => loadBars(p.address)));
+  });
+  const candles = await Promise.all(active.map(loadOnce));
   candles.forEach((r, i) => {
     const pool = active[i];
-    if (r.status === 'rejected') fetchFailures.push(pool.address);
+    if (!r) fetchFailures.push(pool.address);
     else {
-      inputs.push(r.value);
-      if (r.value.data.length < 6) skippedShortHistoryPools.push(pool.address);
-      else entries.push({ pool, bars: r.value.data });
+      inputs.push(r);
+      if (r.data.length < 6) skippedShortHistoryPools.push(pool.address);
+      else entries.push({ pool, bars: r.data });
     }
   });
 
@@ -140,7 +186,9 @@ export async function runBasketCohortMode(
   }, { totalInactiveSolanaTracked: history?.data.directoryUnavailable ? undefined : history?.data.totalInactiveSolana });
   const now = Date.now();
   const fetchedAt = Math.min(history?.data.oldestBars ?? now, ...inputs.map(r => r.fetchedAt));
-  const stale = Boolean(history?.data.stale || inputs.some(r => r.stale));
+  const stale = Boolean(history?.data.stale || (history && now >= history.data.freshUntil) ||
+    inputs.some(r => r.stale || now >= (r.expiresAt ?? Infinity)));
+  if (stale) telemetry?.recordCacheState({ stale });
   // A secondary sensitivity check only. Do not trim the main sample or impute missing candles.
   const step = resolveTimeframeSec(q.timeframe, q.aggregate);
   const end = Math.max(...basket.runs.map(r => r.result.endTimestamp));
@@ -164,8 +212,8 @@ export async function runBasketCohortMode(
     candidateCount: basket.poolCount + skippedShortHistoryPools.length + fetchFailures.length,
     activeCandidateCount: active.length, deadCandidateCount, customCandidates: rawTokens,
     customPoolsRejected, skippedShortHistoryPools, fetchFailures, sourceFailures, stale, partial,
-    assetGapPp: basket.survivorCount ? basket.assetSurvivorshipGapPct : null,
-    strategyGapPp: basket.survivorCount ? basket.survivorshipBiasGapPct : null,
+    assetGapPp: hasComparison(basket) ? basket.assetSurvivorshipGapPct : null,
+    strategyGapPp: hasComparison(basket) ? basket.survivorshipBiasGapPct : null,
     selection: 'Up to 3 blue chips, 4 trending, 2 new and 3 micro pools, 4 historical seeds, 2 inactive directory picks and 6 custom pools. Equal weight by available window. Token candles for historical picks, pool candles otherwise. Survivors classified after observation.',
   };
   return {

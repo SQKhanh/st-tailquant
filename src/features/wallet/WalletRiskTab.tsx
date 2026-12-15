@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Download, Link2, Unplug, Wallet } from 'lucide-react';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { PermalinkButton } from '@/components/ui/PermalinkButton';
@@ -8,10 +8,9 @@ import { SavedPresetsBar } from '@/components/ui/SavedPresetsBar';
 import type { MultiWalletRollupResult } from '@/domain/portfolio/rollup';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import type {
-  WalletHistoricalPnlSummary,
-  WalletRiskReport,
-  WalletStressScenario,
+  WalletHistoricalPnlSummary, WalletStressScenario,
 } from '@/domain/portfolio/types';
+import { readWallet, walletEvidence, type WalletObservation } from '@/domain/portfolio/coverage';
 import { PRESET_WALLETS } from '@/domain/shared/presets';
 import { isValidBase58 } from '@/domain/shared/security';
 import {
@@ -20,7 +19,7 @@ import {
   useDeskCommandListener,
 } from '@/features/shared/deskCommands';
 import {
-  readClientTabCache,
+  clearClientTabCache, readClientTabCache,
   safeFetchJson,
   writeClientTabCache,
 } from '@/features/shared/fetchClient';
@@ -31,8 +30,10 @@ import { WalletExecutionForensicsPanel } from './WalletExecutionForensicsPanel';
 import { WalletHoldingsSection } from './WalletHoldingsSection';
 import { WalletOverviewSection } from './WalletOverviewSection';
 
-interface WalletApiResponse {
-  report: WalletRiskReport;
+interface WalletApiResponse extends WalletObservation {
+  stale?: boolean;
+  fetchedAt?: number;
+  cached?: boolean;
   stressScenarios?: WalletStressScenario[];
   historicalPnl?: WalletHistoricalPnlSummary | null;
   error?: string;
@@ -62,7 +63,10 @@ export function WalletRiskTab({
   const [connecting, setConnecting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<WalletApiResponse | null>(null);
+  const [scan, setData] = useState<(WalletApiResponse & { address: string }) | null>(null);
+  const data = scan?.address === address && !loading ? scan : null;
+  const evidence = walletEvidence(data?.report, data?.coverage);
+  const request = useRef(0);
   const [rollupData, setRollupData] = useState<MultiWalletRollupResult | null>(null);
   const [refreshEpoch, setRefreshEpoch] = useState(0);
 
@@ -83,14 +87,15 @@ export function WalletRiskTab({
 
   const scanWallet = useCallback(
     async (signal?: AbortSignal, bypassCache = false) => {
+      const id = ++request.current;
       setLoading(true);
       setError(null);
       try {
-        const cacheKey = `wallet:${address}`;
+        const cacheKey = `wallet:v8:${address}`;
         if (!bypassCache) {
           const cached = readClientTabCache<WalletApiResponse>(cacheKey);
-          if (cached) {
-            setData(cached);
+          if (cached && cached.fetchedAt && Date.now() >= cached.fetchedAt && Date.now() - cached.fetchedAt < 45_000) {
+            setData({ ...cached, address });
             notifyDeskSynced();
             setLoading(false);
             return;
@@ -100,22 +105,31 @@ export function WalletRiskTab({
           `/api/wallet?address=${encodeURIComponent(address)}`,
           { signal }
         );
-        writeClientTabCache(cacheKey, json);
-        setData(json);
+        if (signal?.aborted || request.current !== id) return;
+        if (json.report && json.report.address !== address) throw new Error('Wallet address mismatch');
+        const observation = readWallet(json);
+        const valid = observation.coverage.status === 'complete' || observation.coverage.status === 'empty';
+        const next = valid ? { ...json, ...observation }
+          : { ...observation, fetchedAt: json.fetchedAt, cached: json.cached, stale: json.stale };
+        if (valid) writeClientTabCache(cacheKey, next);
+        else clearClientTabCache(cacheKey);
+        setData({ ...next, address });
         notifyDeskSynced();
       } catch (e) {
-        if (!signal?.aborted) {
+        if (!signal?.aborted && request.current === id) {
+          clearClientTabCache(`wallet:v8:${address}`);
           setData(null);
           setError(e instanceof Error ? e.message : 'Wallet audit failed');
         }
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (!signal?.aborted && request.current === id) setLoading(false);
       }
     },
     [address]
   );
 
   const exportWalletBundle = useCallback(() => {
+    if (loading || (!data && !rollupData)) return;
     downloadDeskAuditBundle({
       desk: 'wallet',
       filenameSlug: address.slice(0, 8),
@@ -123,7 +137,7 @@ export function WalletRiskTab({
       inputs: { address, rollupAddresses: rollupData?.addresses ?? null },
       outputs: { singleWallet: data, multiWalletRollup: rollupData },
     });
-  }, [address, data, rollupData]);
+  }, [address, data, loading, rollupData]);
 
   const retryAllPanels = useCallback(() => {
     setRefreshEpoch((e) => e + 1);
@@ -234,7 +248,7 @@ export function WalletRiskTab({
             )}
             <button
               type="button"
-              onClick={exportWalletBundle}
+              disabled={loading || (!data && !rollupData)} onClick={exportWalletBundle}
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-xs text-tq-ink hover:border-tq-accent sm:w-auto lg:min-h-0"
             >
               <Download className="h-3.5 w-3.5 text-tq-accent" />
@@ -267,14 +281,23 @@ export function WalletRiskTab({
 
       {error && <ErrorBanner message={error} onRetry={retryAllPanels} />}
 
-      {data?.report && (
+      {data && !evidence.full && (
+        <div role="status" className="rounded border border-tq-border bg-tq-surface p-3 text-xs">
+          <strong>{evidence.label}: {evidence.amount}</strong>
+          <p className="mt-1 text-tq-muted">{evidence.note}</p>
+          {data.coverage.observed?.map(x => <p key={x.mint} className="mt-1 break-all tq-code">
+            {x.amount} × {x.mint} · {x.priceUsd === null ? 'Unpriced or excluded' : '$' + x.priceUsd}
+          </p>)}
+        </div>
+      )}
+      {evidence.full && (
         <>
           <WalletOverviewSection
-            report={data.report}
-            stressScenarios={data.stressScenarios || []}
+            report={evidence.full}
+            stressScenarios={data?.stressScenarios || []}
             onRouteDerisk={onRouteDerisk}
           />
-          <WalletHoldingsSection report={data.report} historicalPnl={data.historicalPnl ?? null} />
+          <WalletHoldingsSection report={evidence.full} historicalPnl={data?.historicalPnl ?? null} />
         </>
       )}
 

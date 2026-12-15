@@ -51,7 +51,10 @@ export interface TradeFlowSummary {
   recentPrints: import('../shared/types').TradePrint[];
 }
 
+export type HourlyVolSource = 'hourly' | 'daily' | 'assumed';
+
 export interface ExecutionPacingSummary {
+  hourlyVolSource: HourlyVolSource;
   avgDailyVolumeUsd: number;
   avgHourlyVolumeUsd: number;
   hourlyVolPct: number;
@@ -83,7 +86,7 @@ export interface ExitLadderRow {
   worstCase90CostUsd: number;
   historicalReplayWinRatePct: number | null;
   historicalReplaySampleCount: number;
-  historicalMedianAdvantageUsd: number;
+  historicalMedianAdvantageUsd: number | null;
 }
 
 export interface ExecutionMatrixRow {
@@ -96,7 +99,11 @@ export interface ExecutionMatrixRow {
   isRwa: boolean;
   reserveUsd: number;
   poolVolume24hUsd: number;
-  referencePriceUsd: number;
+  referencePriceUsd: number | null;
+  unavailableReason?: 'Reference unavailable' | 'Quotes unavailable' | 'Timed out';
+  hourlyVolSource?: HourlyVolSource;
+  scheduleDurationHours?: number;
+  clipAtQuotedTier?: boolean;
   crossVenueBasisBps: number;
   singleClipImpactBps: number | null;
   singleClipCostUsd: number;
@@ -104,12 +111,13 @@ export interface ExecutionMatrixRow {
   optimalClipSizeUsd: number;
   optimalTwapImpactBps: number | null;
   optimalTwapCostUsd: number;
-  savingsUsd: number;
+  /** Signed one-clip cost minus split cost. Null when either baseline is unavailable. */
+  savingsUsd: number | null;
   hourlyVolPct: number;
   almgrenDrift90Usd: number;
   netAllInCostBps: number;
-  status: 'ROUTABLE' | 'LIQUIDITY_EXHAUSTED' | 'UNROUTABLE';
-  fillabilityTier: 'INSTITUTIONAL_DEEP' | 'MODERATE_TWAP' | 'THIN_TAIL' | 'LIQUIDITY_EXHAUSTED' | 'UNROUTABLE';
+  status: 'ROUTABLE' | 'LIQUIDITY_EXHAUSTED' | 'UNROUTABLE' | 'UNAVAILABLE';
+  fillabilityTier: 'NOT_MEASURED' | 'INSTITUTIONAL_DEEP' | 'MODERATE_TWAP' | 'THIN_TAIL' | 'LIQUIDITY_EXHAUSTED' | 'UNROUTABLE';
 }
 
 export interface ExecutionDepthMatrixResult {

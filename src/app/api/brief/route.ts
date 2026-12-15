@@ -1,4 +1,3 @@
-import { buildPublicCacheHeaders } from '@/adapters/cache';
 import { runExecutiveBriefService } from '@/services/brief.service';
 import { checkRateLimitWithHeaders, withTelemetry } from '@/services/telemetry';
 
@@ -14,18 +13,14 @@ export async function GET(req: Request) {
     async (telemetry) => {
       const body = await runExecutiveBriefService(
         {
+          omitBasket: searchParams.get('basket') === 'omit',
           wallet: searchParams.get('wallet'),
           executionOrderUsd: searchParams.get('executionOrderUsd'),
           capitalUsd: searchParams.get('capitalUsd'),
         },
         telemetry
       );
-      return {
-        body,
-        headers: body.stale || body.partialFailures.length > 0
-          ? { 'Cache-Control': 'no-store' }
-          : buildPublicCacheHeaders(30, 180),
-      };
+      return { body, headers: { 'Cache-Control': 'no-store' } };
     },
     rateHeaders
   );

@@ -82,6 +82,7 @@ export function PerpsAndFlowPanel({
         </div>
       )}
 
+      {!tradeFlow.totalTrades ? <p className="text-xs text-tq-muted">No verified base-token trades over $100.</p> :
       <div className="min-w-0 rounded-md border border-tq-border bg-tq-surface p-3.5">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-tq-ink">
@@ -154,7 +155,7 @@ export function PerpsAndFlowPanel({
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

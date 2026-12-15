@@ -1,13 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BacktestStrategyId } from '@/domain/backtest/types';
+import { draftFields, matchesRun, normalizeTrackRecord, normalizeValidation, type NumericDraft } from './backtestRequest';
 import { PRESET_POOLS } from '@/domain/shared/presets';
 import { classifyPoolSearchQuery, isValidBase58 } from '@/domain/shared/security';
 import type { SolanaPoolSummary } from '@/domain/shared/types';
 import type { TailQuantPermalinkState } from '@/domain/shared/permalink';
 import { notifyDeskSynced, useDeskCommandListener } from '@/features/shared/deskCommands';
 import {
+  clearClientTabCache,
   readClientTabCache,
   safeFetchJson,
   writeClientTabCache,
@@ -23,7 +25,8 @@ export type { BacktestApiResponse };
 
 export function useBacktestState(
   selectedPoolOverride?: string | null,
-  initialPermalink?: TailQuantPermalinkState | null
+  initialPermalink?: TailQuantPermalinkState | null,
+  ready = true
 ) {
   const validOverride =
     selectedPoolOverride && isValidBase58(selectedPoolOverride)
@@ -40,9 +43,14 @@ export function useBacktestState(
   const [timeframe, setTimeframe] = useState<'hour' | '4h' | 'day' | 'minute'>(
     p?.timeframe ?? 'hour'
   );
-  const [capital, setCapital] = useState(p?.cap ?? 10_000);
-  const [feeBps, setFeeBps] = useState(p?.fee ?? 25);
-  const [stopLossPct, setStopLossPct] = useState(p?.sl ?? 8);
+  const [draft, setDraft] = useState<NumericDraft>({
+    capital: String(p?.cap ?? 10_000), fee: String(p?.fee ?? 25), stop: String(p?.sl ?? 8),
+  });
+  const fields = draftFields(draft);
+  const invalid = fields.find(f => f.warning)?.warning;
+  const capital = Number(draft.capital);
+  const feeBps = Number(draft.fee);
+  const stopLossPct = Number(draft.stop);
   const [stressMultiplier, setStressMultiplier] = useState(p?.mult ?? 1);
   const [executionTiming, setExecutionTiming] = useState<'close' | 'next_open'>(
     p?.timing ?? 'close'
@@ -58,87 +66,98 @@ export function useBacktestState(
   const searchSeqRef = useRef(0);
   const [searching, setSearching] = useState(false);
 
-  const [loading, setLoading] = useState(true);
+  const queryStr = useMemo(() => {
+    const params = new URLSearchParams({
+      mode,
+      strategy,
+      capital: String(capital),
+      feeBps: String(feeBps),
+      stopLossPct: String(stopLossPct),
+      slippageMult: String(stressMultiplier),
+      executionTiming,
+    });
+    if (mode === 'single') {
+      params.set('pool', poolAddress);
+      if (timeframe === '4h') {
+        params.set('timeframe', 'hour');
+        params.set('aggregate', '4');
+      } else if (timeframe === 'minute') {
+        params.set('timeframe', 'minute');
+        params.set('aggregate', '15');
+      } else {
+        params.set('timeframe', timeframe);
+      }
+    } else if (customPools.length > 0) {
+      params.set('customPools', customPools.join(','));
+    }
+    return params.toString();
+  }, [mode, poolAddress, strategy, timeframe, capital, feeBps, stopLossPct, stressMultiplier, executionTiming, customPools]);
+
+  const [fetching, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<BacktestApiResponse | null>(null);
+  const [response, setResponse] = useState<{ key: string; data: BacktestApiResponse } | null>(null);
+  // Parameter edits take effect immediately. Never export or pin a previous
+  // response under new settings during the request debounce.
+  const data = !invalid && response?.key === queryStr ? response.data : null;
+  const loading = !invalid && (fetching || (!data && !error));
 
   const requestId = useRef(0);
+  const hasRequested = useRef(false);
   const runFetch = useCallback(
     async (signal?: AbortSignal, bypassCache = false) => {
+      if (invalid || !ready) return;
+      hasRequested.current = true;
       const id = ++requestId.current;
       setLoading(true);
-      setData(null);
+      setResponse(null);
       setError(null);
       try {
-        const params = new URLSearchParams({
-          mode,
-          strategy,
-          capital: String(capital),
-          feeBps: String(feeBps),
-          stopLossPct: String(stopLossPct),
-          slippageMult: String(stressMultiplier),
-          executionTiming,
-        });
-        if (mode === 'single') {
-          params.set('pool', poolAddress);
-          if (timeframe === '4h') {
-            params.set('timeframe', 'hour');
-            params.set('aggregate', '4');
-          } else if (timeframe === 'minute') {
-            params.set('timeframe', 'minute');
-            params.set('aggregate', '15');
-          } else {
-            params.set('timeframe', timeframe);
-          }
-        } else if (customPools.length > 0) {
-          params.set('customPools', customPools.join(','));
-        }
-
-        const queryStr = params.toString();
         const cacheKey = `backtest:${queryStr}`;
-        if (!bypassCache) {
+        // Sync supersedes the previous run immediately. If it fails or returns
+        // uncached partial data, re-entry must not resurrect a healthy result.
+        if (bypassCache) clearClientTabCache(cacheKey);
+        else {
           const cached = readClientTabCache<BacktestApiResponse>(cacheKey);
           if (cached) {
-            setData(cached);
+            setResponse({ key: queryStr, data: cached });
             notifyDeskSynced();
             setLoading(false);
             return;
           }
         }
-        const json = await safeFetchJson<BacktestApiResponse>(`/api/backtest?${queryStr}`, { signal });
+        const raw = await safeFetchJson<BacktestApiResponse>(`/api/backtest?${queryStr}`, { signal });
+        const json = normalizeValidation(normalizeTrackRecord(raw));
         if (signal?.aborted || id !== requestId.current) return;
-        if (!json.stale && !json.basket?.cohortMeta?.partial) writeClientTabCache(cacheKey, json);
-        setData(json);
+        if (!matchesRun(queryStr, json)) {
+          throw new Error('Response did not match your settings. No result was saved. Please retry.');
+        }
+        if (!json.stale && !json.basket?.cohortMeta?.partial && json.singleMeta?.fallback !== 'daily-unavailable') {
+          writeClientTabCache(cacheKey, json);
+        }
+        setResponse({ key: queryStr, data: json });
         notifyDeskSynced();
       } catch (err) {
         if (signal?.aborted || id !== requestId.current) return;
-        setData(null);
+        setResponse(null);
         setError(err instanceof Error ? err.message : 'Backtest request failed');
       } finally {
         if (!signal?.aborted && id === requestId.current) setLoading(false);
       }
     },
-    [
-      mode,
-      poolAddress,
-      strategy,
-      timeframe,
-      capital,
-      feeBps,
-      stopLossPct,
-      stressMultiplier,
-      executionTiming,
-      customPools,
-    ]
+    [queryStr, invalid, ready]
   );
 
   useEffect(() => {
-    requestId.current++;
+    const generation = requestId;
+    const scheduled = ++generation.current;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      void runFetch(ctrl.signal);
-    }, 60);
+      // An explicit refresh during the debounce already requested this run.
+      if (scheduled === generation.current) void runFetch(ctrl.signal);
+    }, hasRequested.current ? 60 : 0);
     return () => {
+      // Manual syncs have no effect signal. Invalidate those continuations too.
+      generation.current++;
       ctrl.abort();
       clearTimeout(t);
     };
@@ -245,11 +264,11 @@ export function useBacktestState(
     timeframe,
     setTimeframe,
     capital,
-    setCapital,
+    fields,
+    invalid,
+    onEdit: (key: keyof NumericDraft, raw: string) => setDraft(prev => ({ ...prev, [key]: raw })),
     feeBps,
-    setFeeBps,
     stopLossPct,
-    setStopLossPct,
     stressMultiplier,
     setStressMultiplier,
     executionTiming,

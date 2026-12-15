@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'TailQuant v13.2 — Institutional Solana DEX Quant & Risk Workstation',
     description:
-      'Audit survivorship illusion gaps, live interactive CLMM breach probabilities vs LVR, multi-asset execution depth, and onchain wallet concentration with zero mocked telemetry.',
+      'Compare modeled returns for surviving pools and the full sample, including fees and missing histories. Inspect liquidity risk and Jupiter quotes.',
     type: 'website',
     siteName: 'TailQuant',
   },

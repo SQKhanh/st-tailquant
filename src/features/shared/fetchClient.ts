@@ -11,12 +11,15 @@ const MAX_CLIENT_CACHE = 30;
 export function readClientTabCache<T>(key: string, maxAgeMs = 30_000): T | null {
   const entry = clientTabCache.get(key) as ClientCacheEntry<T> | undefined;
   if (!entry) return null;
-  if (Date.now() - entry.fetchedAt > maxAgeMs) {
+  const age = Date.now() - entry.fetchedAt;
+  if (age < 0 || age >= maxAgeMs) {
     clientTabCache.delete(key);
     return null;
   }
   return entry.data;
 }
+
+export function clearClientTabCache(key: string) { clientTabCache.delete(key); }
 
 export function writeClientTabCache<T>(key: string, data: T): void {
   if (clientTabCache.has(key)) clientTabCache.delete(key);

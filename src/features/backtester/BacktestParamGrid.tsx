@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { Play } from 'lucide-react';
 import type { BacktestStrategyId } from '@/domain/backtest/types';
-import { parseBoundedNumber } from '@/domain/shared/validation-ui';
+import type { NumericDraft, draftFields } from './backtestRequest';
 
 export function BacktestParamGrid({
   mode,
@@ -13,12 +13,8 @@ export function BacktestParamGrid({
   setTimeframe,
   executionTiming,
   setExecutionTiming,
-  capital,
-  setCapital,
-  feeBps,
-  setFeeBps,
-  stopLossPct,
-  setStopLossPct,
+  fields,
+  onEdit,
   stressMultiplier,
   setStressMultiplier,
   loading,
@@ -31,25 +27,14 @@ export function BacktestParamGrid({
   setTimeframe: (t: 'hour' | '4h' | 'day' | 'minute') => void;
   executionTiming: 'close' | 'next_open';
   setExecutionTiming: (v: 'close' | 'next_open') => void;
-  capital: number;
-  setCapital: (n: number) => void;
-  feeBps: number;
-  setFeeBps: (n: number) => void;
-  stopLossPct: number;
-  setStopLossPct: (n: number) => void;
+  fields: ReturnType<typeof draftFields>;
+  onEdit: (key: keyof NumericDraft, raw: string) => void;
   stressMultiplier: number;
   setStressMultiplier: (n: number) => void;
   loading: boolean;
   onRun: () => void;
 }) {
-  const [capitalInput, setCapitalInput] = useState(String(capital));
-  const [feeInput, setFeeInput] = useState(String(feeBps));
-  const [stopInput, setStopInput] = useState(String(stopLossPct));
-  const [capErr, setCapErr] = useState<string | null>(null);
-  const [feeErr, setFeeErr] = useState<string | null>(null);
-  const [stopErr, setStopErr] = useState<string | null>(null);
-
-  const paramWarning = capErr || feeErr || stopErr;
+  const paramWarning = fields.find(f => f.warning)?.warning;
 
   return (
     <div className="space-y-2 p-3">
@@ -98,69 +83,23 @@ export function BacktestParamGrid({
           </select>
         </div>
 
-        <div>
-          <label htmlFor="bt-capital" className="mb-0.5 block text-[11px] font-medium text-tq-muted">Capital ($)</label>
-          <input id="bt-capital"
-            type="number"
-            min={100}
-            max={10_000_000}
-            step={1}
-            value={capitalInput}
-            aria-invalid={Boolean(capErr)}
-            onChange={(e) => {
-              const raw = e.target.value;
-              setCapitalInput(raw);
-              const v = parseBoundedNumber(raw, 100, 10_000_000, 'Capital', '$');
-              setCapErr(v.warning ?? (Number.isInteger(v.parsed) ? null : "Use a whole number."));
-              if (v.valid && Number.isInteger(v.parsed)) setCapital(v.clampedValue);
-            }}
-            className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1 tnum text-xs text-tq-ink lg:min-h-0 ${
-              capErr ? 'border-[var(--tq-neg)] ring-1 ring-[var(--tq-neg)]' : 'border-tq-border'
-            }`}
-          />
-        </div>
-
-        <div>
-          <label htmlFor="bt-fee" className="mb-0.5 block text-[11px] font-medium text-tq-muted">Fee (bps, 0 = pool)</label>
-          <input id="bt-fee"
-            type="number"
-            min={0}
-            max={500}
-            value={feeInput}
-            aria-invalid={Boolean(feeErr)}
-            onChange={(e) => {
-              const raw = e.target.value;
-              setFeeInput(raw);
-              const v = parseBoundedNumber(raw, 0, 500, 'Fee', ' bps');
-              setFeeErr(v.warning ?? (Number.isInteger(v.parsed) ? null : "Use a whole number."));
-              if (v.valid && Number.isInteger(v.parsed)) setFeeBps(v.clampedValue);
-            }}
-            className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1 tnum text-xs text-tq-ink lg:min-h-0 ${
-              feeErr ? 'border-[var(--tq-neg)] ring-1 ring-[var(--tq-neg)]' : 'border-tq-border'
-            }`}
-          />
-        </div>
-
-        <div>
-          <label htmlFor="bt-stop" className="mb-0.5 block text-[11px] font-medium text-tq-muted">Stop Loss %</label>
-          <input id="bt-stop"
-            type="number"
-            min={1}
-            max={50}
-            value={stopInput}
-            aria-invalid={Boolean(stopErr)}
-            onChange={(e) => {
-              const raw = e.target.value;
-              setStopInput(raw);
-              const v = parseBoundedNumber(raw, 1, 50, 'Stop Loss', '%');
-              setStopErr(v.warning ?? (Number.isInteger(v.parsed) ? null : "Use a whole number."));
-              if (v.valid && Number.isInteger(v.parsed)) setStopLossPct(v.clampedValue);
-            }}
-            className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1 tnum text-xs text-tq-ink lg:min-h-0 ${
-              stopErr ? 'border-[var(--tq-neg)] ring-1 ring-[var(--tq-neg)]' : 'border-tq-border'
-            }`}
-          />
-        </div>
+        {fields.map(({ key, label, min, max, raw, warning }) => (
+          <div key={key}>
+            <label htmlFor={'bt-' + key} className="mb-0.5 block text-[11px] font-medium text-tq-muted">{label}</label>
+            <input id={'bt-' + key}
+              type="number"
+              min={min}
+              max={max}
+              step={1}
+              value={raw}
+              aria-invalid={Boolean(warning)}
+              onChange={e => onEdit(key, e.target.value)}
+              className={`min-h-[44px] w-full rounded border bg-tq-surface-alt px-2 py-1 tnum text-xs text-tq-ink lg:min-h-0 ${
+                warning ? 'border-[var(--tq-neg)] ring-1 ring-[var(--tq-neg)]' : 'border-tq-border'
+              }`}
+            />
+          </div>
+        ))}
 
         <div className="col-span-2 grid grid-cols-12 items-end gap-2 pt-0.5">
           <div className="col-span-7">
@@ -202,7 +141,7 @@ export function BacktestParamGrid({
           role="alert"
           className="rounded border-l-2 border-l-[var(--tq-neg)] bg-tq-surface-alt px-2.5 py-1.5 text-[11px] font-medium text-tq-neg"
         >
-          {paramWarning} Showing last valid inputs.
+          {paramWarning} Run and export paused.
         </div>
       )}
     </div>

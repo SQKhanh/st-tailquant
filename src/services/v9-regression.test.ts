@@ -171,6 +171,57 @@ describe('Services: TailQuant v9.1 Regression Locks (Basis Guard & Matrix Pool F
     expect(res.derivatives!.requestedSymbol).toBe('JUP');
     expect(res.derivatives!.solanaDexSpotUsd).toBeCloseTo(62.0, 4);
     expect(Math.abs(res.derivatives!.avgDexBasisBps)).toBeLessThan(100);
+    // Fresh prices must govern the ecosystem benchmark as well as the order.
+    for (const stalePrice of [80, 51, 900]) {
+      mocks.getFreshSolSpotUsd.mockResolvedValue({ ...wrap({ priceUsd: stalePrice }), stale: true });
+      mocks.getBatchSolanaTokenPrices.mockResolvedValue({ [SOL_MINT]: { priceUsd: 62 } });
+      const fallback = await runExecutionService({ mint: JUP_MINT, orderUsd: 1000 });
+      expect(fallback.derivatives?.avgDexBasisBps).toBeCloseTo(res.derivatives!.avgDexBasisBps, 8);
+      mocks.getBatchSolanaTokenPrices.mockResolvedValue({});
+      expect((await runExecutionService({ mint: JUP_MINT, orderUsd: 1000 })).derivatives).toBeNull();
+    }
+  });
+
+  it('rejects unverifiable scale hints, quote-side flow and false measurements', async () => {
+    const pool = makePool();
+    const args = { mint: SOL_MINT, pool: pool.address, orderUsd: 1001, includeRwa: false, includeDerivatives: false };
+    for (const decimals of [1, 6, 8, 10, 19]) {
+      await expect(runExecutionService({ ...args, decimals })).rejects.toMatchObject({ status: 400 });
+    }
+    mocks.getBatchSolanaTokenPrices.mockResolvedValue({});
+    mocks.getTokenPools.mockResolvedValue(wrap([]));
+    mocks.getPoolOhlcv.mockResolvedValue(wrap(makeBars(72)));
+    mocks.getPoolTrades.mockResolvedValue(wrap([{ kind: 'buy', volumeUsd: 1000, priceUsd: 1 }]));
+    mocks.getFreshSolSpotUsd.mockResolvedValue({ ...wrap({ priceUsd: 900 }), stale: true });
+    mocks.getPoolDetails.mockResolvedValue(wrap(pool));
+    const points = [100, 1001].map(orderUsd => ({ orderUsd, slippageBps: 10, routeLabels: [] }));
+    mocks.auditJupiterSlippageCurve.mockResolvedValue(wrap({ points }));
+    const result = await runExecutionService(args);
+    expect(result.referencePriceUsd).toBe(pool.quotePriceUsd);
+    expect(result.tradeFlow.totalTrades).toBe(0);
+    expect(result.pacing.hourlyVolSource).toBe('assumed');
+    expect(mocks.getBatchSolanaTokenPrices).toHaveBeenCalledWith([SOL_MINT], true);
+    for (const invalid of [wrap({ points: points.slice(0,1) }), { ...wrap({ points }), stale: true }]) {
+      mocks.auditJupiterSlippageCurve.mockResolvedValue(invalid);
+      await expect(runExecutionService(args)).rejects.toMatchObject({ status: 503 });
+    }
+    mocks.getPoolDetails.mockResolvedValue({ ...wrap(pool), stale: true });
+    await expect(runExecutionService(args)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('never borrows unrelated, stale or flagged depth, including fallback discovery', async () => {
+    const wrong = makePool({ reserveUsd: 1e9 });
+    for (const mode of ['wrong','stale','flagged']) {
+      const token = { ...PRESET_TOKENS[0], mint:'mint-' + mode };
+      const flagged = makePool({ baseMint: token.mint, reserveUsd: 5e8, isAnomalyFlagged: true });
+      const match = makePool({ quoteMint: token.mint, reserveUsd: 900, address: 'clean' });
+      const primary = mode === 'stale' ? { ...wrap({ ...match, reserveUsd: 1e8 }), stale:true }
+        : wrap(mode === 'wrong' ? wrong : flagged);
+      mocks.getPoolDetails.mockResolvedValue(primary);
+      mocks.getTokenPools.mockResolvedValue({ ...wrap([wrong,flagged,match]), stale:mode === 'stale' });
+      mocks.getSolanaPoolsDiscovery.mockResolvedValue(wrap({ bluechips:[wrong,flagged,match], trending:[], microLongTail:[] }));
+      expect((await resolveMatrixPoolDepth(token)).reserveUsd).toBe(900);
+    }
   });
 
   it('[MAJOR #1] resolveMatrixPoolDepth falls back to clean getTokenPools TVL when primary pool lookup fails or returns $0', async () => {

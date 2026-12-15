@@ -1,18 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
 import { RefreshCw, TrendingUp } from 'lucide-react';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { QuantTooltip } from '@/components/ui/QuantTooltip';
-import type { CashAndCarryRow, CashAndCarryScanResult } from '@/domain/execution/carry-scanner';
+import type { CashAndCarryRow } from '@/domain/execution/carry-scanner';
 import { fmtNum, fmtPrice, fmtUsd } from '@/domain/shared/format';
-import { readClientTabCache, safeFetchJson, writeClientTabCache } from '@/features/shared/fetchClient';
-
-interface CarryApiResponse {
-  scan: CashAndCarryScanResult;
-  cached?: boolean;
-  error?: string;
-}
+import type { useCarryScan } from './useCarryScan';
 
 const STATUS_BADGE: Record<CashAndCarryRow['status'], { label: string; cls: string }> = {
   POSITIVE_CARRY: { label: 'NET POSITIVE', cls: 'text-tq-pos border-tq-accent bg-tq-accent-soft' },
@@ -25,67 +19,14 @@ const STATUS_BADGE: Record<CashAndCarryRow['status'], { label: string; cls: stri
 export function CashCarryScannerPanel({
   orderUsd,
   activeMint,
-  refreshEpoch = 0,
+  carry: { scan, loading, error, rescan },
   onSelectMint,
-  onScanLoaded,
 }: {
   orderUsd: number;
   activeMint: string;
-  refreshEpoch?: number;
+  carry: ReturnType<typeof useCarryScan>;
   onSelectMint?: (mint: string) => void;
-  onScanLoaded?: (scan: CashAndCarryScanResult) => void;
 }) {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [scan, setScan] = useState<CashAndCarryScanResult | null>(null);
-
-  const loadCarry = useCallback(
-    async (signal?: AbortSignal, forceBypassCache = false) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const key = `carry:${orderUsd}`;
-        if (!forceBypassCache) {
-          const cached = readClientTabCache<CarryApiResponse>(key);
-          if (cached?.scan) {
-            setScan(cached.scan);
-            onScanLoaded?.(cached.scan);
-            setLoading(false);
-            return;
-          }
-        }
-        const json = await safeFetchJson<CarryApiResponse>(
-          `/api/execution/carry?sizeUsd=${orderUsd}&perpTakerBps=10`,
-          { signal }
-        );
-        if (json.scan) {
-          writeClientTabCache(key, json);
-          setScan(json.scan);
-          onScanLoaded?.(json.scan);
-        }
-      } catch (e) {
-        if (!signal?.aborted) {
-          setError(e instanceof Error ? e.message : 'Cash-and-Carry scan failed');
-        }
-      } finally {
-        if (!signal?.aborted) setLoading(false);
-      }
-    },
-    [orderUsd, onScanLoaded]
-  );
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    const force = refreshEpoch > 0;
-    const t = setTimeout(() => {
-      void loadCarry(ctrl.signal, force);
-    }, 80);
-    return () => {
-      ctrl.abort();
-      clearTimeout(t);
-    };
-  }, [loadCarry, refreshEpoch]);
-
   return (
     <div className="min-w-0 rounded-md border border-tq-border bg-tq-surface p-3.5">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -114,7 +55,7 @@ export function CashCarryScannerPanel({
 
         <button
           type="button"
-          onClick={() => void loadCarry(undefined, true)}
+          onClick={rescan}
           disabled={loading}
           className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-xs font-medium text-tq-ink hover:border-tq-accent disabled:opacity-50 lg:min-h-0"
         >
@@ -123,7 +64,8 @@ export function CashCarryScannerPanel({
         </button>
       </div>
 
-      {error && <ErrorBanner message={error} onRetry={() => void loadCarry(undefined, true)} />}
+      {loading && <p role="status" className="text-xs text-tq-muted">Checking carry… Exports omit this scan until it matches the order.</p>}
+      {error && <ErrorBanner message={error} onRetry={rescan} />}
 
       {scan && (
         <div tabIndex={0} className="max-h-80 overflow-x-auto overflow-y-auto">

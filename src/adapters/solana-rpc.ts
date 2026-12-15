@@ -1,3 +1,4 @@
+import { solanaSlot } from '@/domain/shared/slot';
 import { isValidBase58 } from '@/domain/shared/security';
 import { withTtlCache } from './cache';
 
@@ -82,7 +83,7 @@ export interface ParsedTokenAccountItem {
   account?: {
     data?: {
       parsed?: {
-        info?: { mint?: string; tokenAmount?: { uiAmount?: number | null; decimals?: number } };
+        info?: { mint?: string; owner?: string; tokenAmount?: { uiAmount?: number | null; decimals?: number; amount?: string; uiAmountString?: string } };
       };
     };
   };
@@ -94,9 +95,9 @@ export async function getTokenMintAuthorities(mint: string): Promise<{
   decimals: number;
 }> {
   if (!isValidBase58(mint)) {
-    return { mintAuthorityActive: null, freezeAuthorityActive: null, decimals: 6 };
+    throw new Error('Invalid mint');
   }
-  const cached = await withTtlCache(`mintauth:${mint}`, 120_000, async () => {
+  const cached = await withTtlCache(`mintauth:v2:${mint}`, 120_000, async () => {
     const info = await rpcCall<{
       value?: {
         data?: {
@@ -108,11 +109,12 @@ export async function getTokenMintAuthorities(mint: string): Promise<{
     }>('getAccountInfo', [mint, { encoding: 'jsonParsed' }]);
 
     const parsed = info?.value?.data?.parsed?.info;
-    if (!parsed) return { mintAuthorityActive: null, freezeAuthorityActive: null, decimals: 6 };
+    if (typeof parsed?.decimals !== 'number' || !Number.isInteger(parsed.decimals) ||
+        parsed.decimals < 0 || parsed.decimals > 18) throw new Error('Mint decimals unavailable');
     return {
       mintAuthorityActive: Boolean(parsed.mintAuthority),
       freezeAuthorityActive: Boolean(parsed.freezeAuthority),
-      decimals: Number(parsed.decimals ?? 6),
+      decimals: parsed.decimals,
     };
   });
   return cached.data;
@@ -155,42 +157,55 @@ export async function getBatchMintAuthorities(
   return cached.data;
 }
 
-export async function fetchWalletRawHoldings(
-  cleanAddress: string,
-  signal?: AbortSignal
-): Promise<{
-  solBalance: number;
-  isExecutableAccount: boolean;
-  accounts: ParsedTokenAccountItem[];
-}> {
-  const [accRes, classicRes, tok22Res] = await Promise.all([
-    rpcCall<{ value: { lamports?: number; executable?: boolean } | null }>(
-      'getAccountInfo',
-      [cleanAddress, { encoding: 'base64' }],
-      signal
+function tokenLeg(result: PromiseSettledResult<{ value: ParsedTokenAccountItem[] }>, owner: string) {
+  const rows = result.status === 'fulfilled' && result.value?.value;
+  if (!Array.isArray(rows)) return { ok: false, accounts: [] };
+  const accounts = rows.filter(row => {
+    const info = row?.account?.data?.parsed?.info;
+    const token = info?.tokenAmount;
+    const raw = token?.amount;
+    const amount = token?.uiAmount;
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return false;
+    if (raw !== undefined && (typeof raw !== 'string' || !/^\d{1,20}$/.test(raw) ||
+        BigInt(raw) > 18_446_744_073_709_551_615n || (BigInt(raw) > 0n) !== (amount > 0))) return false;
+    if (token?.uiAmountString !== undefined && (typeof token.uiAmountString !== 'string' ||
+        !/^\d+(\.\d+)?$/.test(token.uiAmountString) || Number(token.uiAmountString) !== amount)) return false;
+    return typeof info?.mint === 'string' && isValidBase58(info.mint) &&
+      (info.owner === undefined || info.owner === owner);
+  });
+  return { ok: accounts.length === rows.length, accounts };
+}
+
+// Observe all three existing requests independently. Missing/malformed results
+// are not empty arrays, and an absent native account says nothing about SPL.
+export async function fetchWalletRawHoldings(cleanAddress: string, signal?: AbortSignal) {
+  const tokens = (programId: string) => rpcCall<{ value: ParsedTokenAccountItem[] }>(
+    'getTokenAccountsByOwner', [cleanAddress, { programId }, { encoding: 'jsonParsed' }], signal
+  );
+  const [account, classic, extensions] = await Promise.allSettled([
+    rpcCall<{ value: { lamports: number; executable?: boolean } | null }>(
+      'getAccountInfo', [cleanAddress, { encoding: 'base64' }], signal
     ),
-    rpcCall<{ value: ParsedTokenAccountItem[] }>(
-      'getTokenAccountsByOwner',
-      [cleanAddress, { programId: TOKEN_PROGRAM_ID }, { encoding: 'jsonParsed' }],
-      signal
-    ),
-    rpcCall<{ value: ParsedTokenAccountItem[] }>(
-      'getTokenAccountsByOwner',
-      [cleanAddress, { programId: TOKEN_2022_PROGRAM_ID }, { encoding: 'jsonParsed' }],
-      signal
-    ).catch(() => ({ value: [] as ParsedTokenAccountItem[] })),
+    tokens(TOKEN_PROGRAM_ID),
+    tokens(TOKEN_2022_PROGRAM_ID),
   ]);
+  const value = account.status === 'fulfilled' ? account.value?.value : undefined;
+  const lamports = value === null ? 0 : value?.lamports;
+  const native = typeof lamports === 'number' && Number.isSafeInteger(lamports) && lamports >= 0;
+  const spl = tokenLeg(classic, cleanAddress);
+  const token2022 = tokenLeg(extensions, cleanAddress);
   return {
-    solBalance: (accRes?.value?.lamports ?? 0) / 1e9,
-    isExecutableAccount: Boolean(accRes?.value?.executable),
-    accounts: [...(classicRes?.value || []), ...(tok22Res?.value || [])],
+    rpc: { native, spl: spl.ok, token2022: token2022.ok },
+    solBalance: native ? lamports / 1e9 : 0,
+    isExecutableAccount: value?.executable === true,
+    accounts: [...spl.accounts, ...token2022.accounts],
   };
 }
 
 export async function pingSolanaRpc(): Promise<{ ok: boolean; slot: number | null }> {
   try {
-    const slot = await rpcCall<number>('getSlot', []);
-    return { ok: typeof slot === 'number', slot };
+    const slot = solanaSlot(await rpcCall<unknown>('getSlot', []));
+    return { ok: slot !== null, slot };
   } catch {
     return { ok: false, slot: null };
   }

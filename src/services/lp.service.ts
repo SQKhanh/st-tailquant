@@ -4,7 +4,7 @@ import {
   type BreakEvenVolatilityReport,
   type DeltaHedgedCarryReport,
 } from '@/domain/lp/carry-hedging';
-import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
+import { DEFAULT_LP_RANGE, LP_DEPOSIT_ERROR, parseLpCapital } from '@/domain/lp/constants';
 import { evaluateLpPools } from '@/domain/lp/evaluator';
 import { buildIlCurve } from '@/domain/lp/math';
 import {
@@ -23,6 +23,7 @@ import {
   fetchPairRatioOhlcv,
   fetchSecondaryVolByPool,
 } from './lp-pair-vol';
+import { attestsLpMint, lpObservation, readLpObservation, type LpObservation } from './lp-evidence';
 import { ServiceHttpError, type TelemetryContext } from './telemetry';
 
 export interface LpQueryInput {
@@ -34,7 +35,7 @@ export interface LpQueryInput {
   upper?: string | number | null;
 }
 
-export interface LpServiceResult {
+export interface LpServiceResult extends LpObservation {
   mint: string;
   poolAddress: string;
   referencePool: SolanaPoolSummary;
@@ -58,10 +59,6 @@ export interface LpServiceResult {
   evaluations: LpPoolEvaluation[];
   ilCurve: IlCurvePoint[];
   whaleHolders: WhaleHolderSummary | null;
-  cached: boolean;
-  stale: boolean;
-  fetchedAt: number;
-  ageSeconds: number;
 }
 
 export function selectCanonicalPoolsForMint(
@@ -84,12 +81,8 @@ export function selectCanonicalPoolsForMint(
 }
 
 function validateLpBounds(input: LpQueryInput) {
-  if (input.capital !== undefined && input.capital !== null && input.capital !== '') {
-    const cap = Number(input.capital);
-    if (!Number.isFinite(cap) || cap <= 0) {
-      throw new ServiceHttpError(400, 'LP capital must be a positive USD value (>= $100).');
-    }
-  }
+  const capitalUsd = parseLpCapital(input.capital ?? 10_000);
+  if (capitalUsd === null) throw new ServiceHttpError(400, LP_DEPOSIT_ERROR);
   if (input.horizon !== undefined && input.horizon !== null && input.horizon !== '') {
     const h = Number(input.horizon);
     if (!Number.isFinite(h) || h < 1 || h > 365) {
@@ -106,6 +99,7 @@ function validateLpBounds(input: LpQueryInput) {
   if (lowerVal >= upperVal) {
     throw new ServiceHttpError(400, 'LP lower price ratio must be strictly below upper ratio (lower < upper).');
   }
+  return capitalUsd;
 }
 
 async function finalizeLpPayload(params: {
@@ -120,10 +114,7 @@ async function finalizeLpPayload(params: {
   horizonDays: number;
   lowerRatio: number;
   upperRatio: number;
-  cached: boolean;
-  stale: boolean;
-  fetchedAt: number;
-  ageSeconds: number;
+  observation: LpObservation;
 }): Promise<LpServiceResult> {
   const volEstimators = buildVolatilityProfile(params.ohlcvBars.slice(-168));
   const volByPool = { [params.leadPool.address]: volEstimators.annualizedVol, ...(params.volByPool || {}) };
@@ -184,10 +175,7 @@ async function finalizeLpPayload(params: {
     evaluations,
     ilCurve: buildIlCurve(params.lowerRatio, params.upperRatio),
     whaleHolders: params.holders,
-    cached: params.cached,
-    stale: params.stale,
-    fetchedAt: params.fetchedAt,
-    ageSeconds: params.ageSeconds,
+    ...params.observation,
   };
 }
 
@@ -200,9 +188,7 @@ export async function runLpService(
   const rawMint = input.mint?.trim() || '';
   if (rawPool && !isValidBase58(rawPool)) throw new ServiceHttpError(400, 'Invalid Solana pool address');
   if (rawMint && !isValidBase58(rawMint)) throw new ServiceHttpError(400, 'Invalid Solana mint address');
-  validateLpBounds(input);
-
-  const capitalUsd = clampInt(input.capital, 100, 10_000_000, 10_000);
+  const capitalUsd = validateLpBounds(input);
   const horizonDays = clampInt(input.horizon, 1, 365, 30);
   const lowerRatio = clampNumber(input.lower, 0.05, 5, DEFAULT_LP_RANGE.lowerRatio);
   const upperRatio = clampNumber(input.upper, lowerRatio + 0.005, 10, DEFAULT_LP_RANGE.upperRatio);
@@ -217,7 +203,7 @@ export async function runLpService(
     telemetry?.recordCacheState(ohlcvRes);
     const activeMint = rawMint || poolRes.data.baseMint || PRESET_POOLS[0].baseMint;
     const holdersRes = await getTokenTopHolders(activeMint).catch(() => null);
-    return finalizeLpPayload({
+    const report = await finalizeLpPayload({
       mint: activeMint,
       poolAddress: rawPool,
       pools: [poolRes.data],
@@ -228,25 +214,28 @@ export async function runLpService(
       horizonDays,
       lowerRatio,
       upperRatio,
-      cached: poolRes.cached && ohlcvRes.cached,
-      stale: poolRes.stale || ohlcvRes.stale,
-      fetchedAt: Math.min(poolRes.fetchedAt, ohlcvRes.fetchedAt),
-      ageSeconds: Math.max(poolRes.ageSeconds, ohlcvRes.ageSeconds),
+      observation: lpObservation([poolRes, ohlcvRes]),
     });
+    const result = readLpObservation(report);
+    telemetry?.recordCacheState(result);
+    return result;
   }
 
   const targetMint = rawMint || PRESET_POOLS[0].baseMint;
-  const cacheKey = `lp:report:v1:${targetMint}:${lowerRatio.toFixed(4)}:${upperRatio.toFixed(4)}:${capitalUsd}:${horizonDays}`;
+  const cacheKey = `lp:report:v2:${targetMint}:${lowerRatio.toFixed(4)}:${upperRatio.toFixed(4)}:${capitalUsd}:${horizonDays}`;
   const cachedPayload = await withTtlCache(cacheKey, 30_000, async () => {
     const canonicalPoolAddr = PRESET_TOKENS.find((t) => t.mint === targetMint)?.defaultPool;
     const [poolsRes, canonicalPoolRes] = await Promise.all([
       getTokenPools(targetMint),
       canonicalPoolAddr ? getPoolDetails(canonicalPoolAddr).catch(() => null) : Promise.resolve(null),
     ]);
-    const combinedRaw = canonicalPoolRes?.data
-      ? [canonicalPoolRes.data, ...poolsRes.data.filter((p) => p.address !== canonicalPoolRes.data.address)]
-      : poolsRes.data;
-    const validPools = selectCanonicalPoolsForMint(targetMint, combinedRaw, 8);
+    // A stale canonical detail must not displace the same pool in a current listing.
+    const detail = canonicalPoolRes && !lpObservation([canonicalPoolRes]).stale &&
+      canonicalPoolRes.data?.address === canonicalPoolAddr && attestsLpMint(canonicalPoolRes.data, targetMint)
+      ? canonicalPoolRes.data : null;
+    const listed = lpObservation([poolsRes]).stale ? [] : poolsRes.data.filter(p =>
+      attestsLpMint(p, targetMint) && p.address !== detail?.address);
+    const validPools = selectCanonicalPoolsForMint(targetMint, detail ? [detail, ...listed] : listed);
     if (validPools.length === 0) {
       throw new ServiceHttpError(404, 'No active clean liquidity pools found for this Solana mint');
     }
@@ -264,7 +253,7 @@ export async function runLpService(
     }
     const orderedPools = [chosenLead, ...validPools.filter((p) => p.address !== chosenLead.address)];
     const leadVol = buildVolatilityProfile(ohlcvRes.data.slice(-168)).annualizedVol;
-    const [holdersRes, volByPool] = await Promise.all([
+    const [holdersRes, secondary] = await Promise.all([
       getTokenTopHolders(targetMint).catch(() => null),
       fetchSecondaryVolByPool(orderedPools, chosenLead.address, leadVol),
     ]);
@@ -275,24 +264,20 @@ export async function runLpService(
       leadPool: chosenLead,
       ohlcvBars: ohlcvRes.data,
       holders: holdersRes?.data ?? null,
-      volByPool,
+      volByPool: secondary.volByPool,
       capitalUsd,
       horizonDays,
       lowerRatio,
       upperRatio,
-      cached: poolsRes.cached && ohlcvRes.cached,
-      stale: poolsRes.stale || ohlcvRes.stale,
-      fetchedAt: Math.min(poolsRes.fetchedAt, ohlcvRes.fetchedAt),
-      ageSeconds: Math.max(poolsRes.ageSeconds, ohlcvRes.ageSeconds),
+      observation: lpObservation([
+        ...(canonicalPoolRes && detail && orderedPools.includes(detail) ? [canonicalPoolRes] : []),
+        ...(orderedPools.some(p => p !== detail) ? [poolsRes] : []),
+        ohlcvRes, ...secondary.sources,
+      ]),
     });
   });
 
-  telemetry?.recordCacheState(cachedPayload);
-  return {
-    ...cachedPayload.data,
-    cached: cachedPayload.cached || cachedPayload.data.cached,
-    stale: cachedPayload.stale || cachedPayload.data.stale,
-    fetchedAt: cachedPayload.fetchedAt,
-    ageSeconds: cachedPayload.ageSeconds,
-  };
+  const result = readLpObservation(cachedPayload.data, cachedPayload);
+  telemetry?.recordCacheState(result);
+  return result;
 }

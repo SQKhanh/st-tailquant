@@ -25,7 +25,7 @@ function median(values: number[]): number {
 function computeAssetGap(runs: BasketPoolRun[]): number | null {
   if (runs.length === 0) return null;
   const survivors = runs.filter((r) => !r.isDistressed);
-  if (survivors.length === 0) return null;
+  if (survivors.length === 0 || survivors.length === runs.length) return null;
   const unbiased = mean(runs.map((r) => r.underlyingReturnPct));
   const survivorAvg = mean(survivors.map((r) => r.underlyingReturnPct));
   return survivorAvg - unbiased;

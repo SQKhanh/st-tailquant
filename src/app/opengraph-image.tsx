@@ -77,7 +77,7 @@ export default function OpenGraphImage() {
               fontWeight: 700,
             }}
           >
-            LIVE TELEMETRY · 0 MOCK DATA
+            SOLANA · COINGECKO
           </div>
         </div>
 
@@ -92,19 +92,18 @@ export default function OpenGraphImage() {
               letterSpacing: '-0.02em',
             }}
           >
-            Survivorship-Free Backtests, CLMM Breach Risk &amp; Live Jupiter Depth Matrix
+            Cohort Backtests, CLMM Breach Risk &amp; Jupiter Depth Matrix
           </div>
           <div style={{ fontSize: '21px', color: '#cbd5e1', lineHeight: 1.4 }}>
-            &ldquo;Are the numbers right, and is the risk visible?&rdquo; — Auditing dead Solana
-            cohorts, concentrated LP toxic conversions, Almgren-Chriss TWAP splits &amp; wallet
-            anti-spoof quarantine.
+            Compare survivors with the full sample after fees and slippage.
+            See which histories were missing and verify the same run in the Brief.
           </div>
         </div>
 
         {/* 4 Moat Pillars */}
         <div style={{ display: 'flex', gap: '16px' }}>
           {[
-            { title: 'Dead + Custom Cohort', sub: 'Paste Any Pool + 3,800+ Delisted', c: '#fbbf24' },
+            { title: 'Pool Selection', sub: 'Active, historical and custom pools', c: '#fbbf24' },
             { title: 'CLMM Risk Lab', sub: 'Out-of-Range Breach & 0d Fee Halt', c: '#38bdf8' },
             { title: 'Depth Matrix', sub: 'SOL · WIF · BONK · JUP · NVDAx', c: '#34d399' },
             { title: 'Anti-Spoof Audit', sub: 'Whale SOL + $0-Vol Quarantine', c: '#f472b6' },

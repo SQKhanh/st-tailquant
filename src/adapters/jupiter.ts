@@ -18,6 +18,10 @@ export interface JupiterQuoteRaw {
   routePlan?: Array<{ swapInfo?: { label?: string } }>;
 }
 
+function positiveU64(value: unknown): value is string {
+  return typeof value === 'string' && /^[1-9]\d{0,19}$/.test(value) && BigInt(value) <= 18446744073709551615n;
+}
+
 async function rawFetchJupiterQuote(
   inputMint: string,
   outputMint: string,
@@ -54,8 +58,10 @@ async function rawFetchJupiterQuote(
           break;
         }
         const data = (await res.json()) as JupiterQuoteRaw;
-        if (data && data.outAmount) return data;
-        lastError = 'No Jupiter liquidity route found';
+        if (data?.inputMint === inputMint && data.outputMint === outputMint &&
+            data.inAmount === amountAtomic && positiveU64(data.outAmount)) return data;
+        lastError = 'Invalid Jupiter quote';
+        break;
       } catch (err) {
         if (signal?.aborted) throw new Error('Request aborted by client');
         lastError = err instanceof Error ? err.message : String(err);
@@ -66,19 +72,25 @@ async function rawFetchJupiterQuote(
   throw new Error(lastError);
 }
 
-export async function fetchJupiterQuote(
+async function loadQuote(
   inputMint: string,
   outputMint: string,
   amountAtomic: string,
   slippageBps = 50,
   signal?: AbortSignal
-): Promise<JupiterQuoteRaw> {
+) {
+  if (!positiveU64(amountAtomic)) throw new Error('Invalid input amount');
   const safeSlip = Math.round(slippageBps);
-  const key = `jupq:v1:${inputMint}:${outputMint}:${amountAtomic}:${safeSlip}`;
+  const key = `jupq:v2:${inputMint}:${outputMint}:${amountAtomic}:${safeSlip}`;
   const res = await withTtlCache(key, 30_000, () =>
     rawFetchJupiterQuote(inputMint, outputMint, amountAtomic, safeSlip, signal)
   );
-  return res.data;
+  if (res.stale) throw new Error('Fresh Jupiter quote unavailable');
+  return res;
+}
+
+export async function fetchJupiterQuote(...params: Parameters<typeof loadQuote>): Promise<JupiterQuoteRaw> {
+  return (await loadQuote(...params)).data;
 }
 
 export async function fetchJupiterUnsignedSwapTx(
@@ -126,72 +138,53 @@ export async function auditJupiterSlippageCurve(params: {
     signal,
   } = params;
 
-  const normalizedTiers = Array.from(
-    new Set([100, ...orderTiersUsd.map((n) => Math.max(1, Math.round(n)))])
-  ).sort((a, b) => a - b);
-  const cacheKey = `jupcurve:v3:${targetMint}:${direction}:${normalizedTiers.join(',')}`;
+  if (!Number.isFinite(referencePriceUsd) || referencePriceUsd <= 0 ||
+      !Number.isInteger(targetDecimals) || targetDecimals < 0 || targetDecimals > 18 ||
+      orderTiersUsd.some(n => !Number.isSafeInteger(n) || n < 100)) {
+    throw new Error('Invalid price, decimals or tier');
+  }
+  const normalizedTiers = Array.from(new Set([100, ...orderTiersUsd])).sort((a,b) => a-b);
+  const cacheKey = `jupcurve:v4:${targetMint}:${targetDecimals}:${referencePriceUsd}:${direction}:${normalizedTiers.join(',')}`;
 
-  return withTtlCache(cacheKey, 45_000, async () => {
-    const safePrice = Math.max(1e-9, referencePriceUsd);
+  const result = await withTtlCache(cacheKey, 45_000, async () => {
+    const buy = direction === 'buy';
+    const scale = 10 ** targetDecimals;
     const rawQuotes = await Promise.all(
       normalizedTiers.map(async (orderUsd) => {
         try {
-          if (direction === 'buy') {
-            const inAtomic = Math.max(1, Math.round(orderUsd * 1e6)).toString();
-            const q = await fetchJupiterQuote(USDC_MINT, targetMint, inAtomic, 100, signal);
-            const jupOutUi = Number(q.outAmount) / 10 ** targetDecimals;
-            return {
-              orderUsd,
-              inputAmountUi: orderUsd,
-              expectedOutUi: orderUsd / safePrice,
-              jupiterOutUi: jupOutUi,
-              effectivePrice: jupOutUi > 0 ? orderUsd / jupOutUi : safePrice,
-              jupiterPriceImpactPct: Math.abs(Number(q.priceImpactPct || 0) * 100),
-              routeLabels: Array.from(
-                new Set((q.routePlan || []).map((r) => r.swapInfo?.label || 'Route').filter(Boolean))
-              ),
-            };
-          }
-          const inputUi = orderUsd / safePrice;
-          const inAtomic = Math.max(1, Math.round(inputUi * 10 ** targetDecimals)).toString();
-          const q = await fetchJupiterQuote(targetMint, USDC_MINT, inAtomic, 100, signal);
-          const jupOutUsdc = Number(q.outAmount) / 1e6;
+          const atoms = buy ? orderUsd * 1e6 : (orderUsd / referencePriceUsd) * scale;
+          if (atoms < 1 || !Number.isFinite(atoms)) throw new Error('Unrepresentable amount');
+          const amount = Math.round(atoms).toString();
+          const inputAmountUi = Number(amount) / (buy ? 1e6 : scale);
+          const expectedOutUi = buy ? orderUsd / referencePriceUsd : inputAmountUi * referencePriceUsd;
+          // The notional printed to cents must match the actual atomic quantity.
+          if (!buy && Math.abs(expectedOutUi - orderUsd) >= 0.005) throw new Error('Coarse token units');
+          const q = await fetchJupiterQuote(
+            buy ? USDC_MINT : targetMint, buy ? targetMint : USDC_MINT, amount, 100, signal
+          );
+          const jupiterOutUi = Number(q.outAmount) / (buy ? scale : 1e6);
           return {
-            orderUsd,
-            inputAmountUi: inputUi,
-            expectedOutUi: orderUsd,
-            jupiterOutUi: jupOutUsdc,
-            effectivePrice: inputUi > 0 ? jupOutUsdc / inputUi : safePrice,
-            jupiterPriceImpactPct: Math.abs(Number(q.priceImpactPct || 0) * 100),
-            routeLabels: Array.from(
-              new Set((q.routePlan || []).map((r) => r.swapInfo?.label || 'Route').filter(Boolean))
-            ),
+            orderUsd, inputAmountUi, expectedOutUi, jupiterOutUi,
+            effectivePrice: buy ? inputAmountUi / jupiterOutUi : jupiterOutUi / inputAmountUi,
+            jupiterPriceImpactPct: q.priceImpactPct?.trim() && Number.isFinite(Number(q.priceImpactPct))
+              ? Math.abs(Number(q.priceImpactPct) * 100) : null,
+            routeLabels: Array.from(new Set((q.routePlan || []).map(r => r.swapInfo?.label || 'Route'))),
           };
-        } catch (err) {
+        } catch {
           return {
-            orderUsd,
-            inputAmountUi: direction === 'buy' ? orderUsd : orderUsd / safePrice,
-            expectedOutUi: 0,
-            jupiterOutUi: 0,
-            effectivePrice: 0,
-            jupiterPriceImpactPct: 0,
-            routeLabels: [] as string[],
-            unroutable: true,
-            errorReason: err instanceof Error ? err.message : 'Quote failed',
-            error: err instanceof Error ? err.message : 'Quote failed',
+            orderUsd, inputAmountUi: 0, expectedOutUi: 0, jupiterOutUi: 0, effectivePrice: 0,
+            jupiterPriceImpactPct: null, routeLabels: [] as string[],
+            error: 'Quote unavailable', errorReason: 'Quote unavailable',
           };
         }
       })
     );
 
-    const baseTier = rawQuotes.find((q) => !q.error && q.effectivePrice > 0);
-    const baselinePrice = baseTier?.effectivePrice || safePrice;
-    const crossVenueBasisBps =
-      safePrice > 0 && baselinePrice > 0
-        ? direction === 'buy'
-          ? ((baselinePrice - safePrice) / safePrice) * 10_000
-          : computeExecutionSlippageBps(baselinePrice, safePrice)
-        : 0;
+    const baselinePrice = rawQuotes[0].effectivePrice;
+    if (!(baselinePrice > 0)) throw new Error('Fresh $100 reference quote unavailable');
+    const crossVenueBasisBps = buy
+      ? ((baselinePrice - referencePriceUsd) / referencePriceUsd) * 10_000
+      : computeExecutionSlippageBps(baselinePrice, referencePriceUsd);
 
     const points: SlippageTierPoint[] = rawQuotes.map((q) => {
       if (q.error || q.effectivePrice <= 0) {
@@ -201,14 +194,13 @@ export async function auditJupiterSlippageCurve(params: {
           slippageBps: null,
           crossVenueBasisBps: 0,
           hiddenCostUsd: 0,
-          unroutable: true,
-          errorReason: q.errorReason || q.error || 'No Jupiter route available',
+          unroutable: false,
         };
       }
       const rawBasisBps =
         direction === 'buy'
-          ? ((q.effectivePrice - safePrice) / safePrice) * 10_000
-          : computeExecutionSlippageBps(q.effectivePrice, safePrice);
+          ? ((q.effectivePrice - referencePriceUsd) / referencePriceUsd) * 10_000
+          : computeExecutionSlippageBps(q.effectivePrice, referencePriceUsd);
       const rawSizeImpactBps =
         direction === 'buy'
           ? computeBuyValueLossBps(q.effectivePrice, baselinePrice)
@@ -232,13 +224,15 @@ export async function auditJupiterSlippageCurve(params: {
     });
 
     return { points, baselineJupiterPriceUsd: baselinePrice, crossVenueBasisBps };
-  });
+  }, { shouldCache: data => data.points.every(p => !p.error) });
+  if (result.stale) throw new Error('Fresh Jupiter curve unavailable');
+  return result;
 }
 
-export async function pingJupiter(): Promise<{ ok: boolean; solOutUsdc: number | null }> {
+export async function pingJupiter() {
   try {
-    const q = await fetchJupiterQuote(SOL_MINT, USDC_MINT, '100000000', 50);
-    return { ok: true, solOutUsdc: Number(q.outAmount) / 1e6 };
+    const q = await loadQuote(SOL_MINT, USDC_MINT, '100000000', 50);
+    return { ok: true, solOutUsdc: Number(q.data.outAmount) / 1e6, observedAtMs: q.fetchedAt };
   } catch {
     return { ok: false, solOutUsdc: null };
   }

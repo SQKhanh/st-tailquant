@@ -15,7 +15,8 @@ import {
 } from '@/domain/execution/matrix';
 import type { ExecutionDepthMatrixResult } from '@/domain/execution/types';
 import { PRESET_TOKENS, SOL_MINT, type PresetToken } from '@/domain/shared/presets';
-import { clampInt } from '@/domain/shared/security';
+import type { SolanaPoolSummary } from '@/domain/shared/types';
+import { orderNotional, orderTiers, referenceForMint } from './execution-input';
 import { ServiceHttpError, type TelemetryContext } from './telemetry';
 
 export interface MatrixQueryInput {
@@ -34,48 +35,35 @@ export interface MatrixServiceResult {
 
 export async function resolveMatrixPoolDepth(
   token: PresetToken,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  details?: Promise<Awaited<ReturnType<typeof getPoolDetails>> | null>
 ): Promise<{ reserveUsd: number; volume24hUsd: number; poolAddress: string }> {
+  const matches = (p: SolanaPoolSummary) =>
+    (p.baseMint === token.mint || p.quoteMint === token.mint) &&
+    !p.isAnomalyFlagged && Number.isFinite(p.reserveUsd) && p.reserveUsd > 0;
+  const deepest = (pools?: SolanaPoolSummary[]) =>
+    pools?.filter(matches).sort((a,b) => b.reserveUsd - a.reserveUsd)[0];
   try {
-    const cachedRes = await withTtlCache(`matrix:pool-depth:v1:${token.mint}`, 300_000, async () => {
-      const primary = await getPoolDetails(token.defaultPool, signal).catch(() => null);
-      if (primary?.data && primary.data.reserveUsd > 0) {
-        return {
-          reserveUsd: primary.data.reserveUsd,
-          volume24hUsd: primary.data.volume24hUsd ?? 0,
-          poolAddress: primary.data.address || token.defaultPool,
-        };
+    const cachedRes = await withTtlCache(`matrix:pool-depth:v2:${token.mint}`, 300_000, async () => {
+      const primary = await (details ?? getPoolDetails(token.defaultPool, signal).catch(() => null));
+      let pool = primary?.data && !primary.stale && matches(primary.data) ? primary.data : undefined;
+      if (!pool && !signal?.aborted) {
+        const tokenPools = await getTokenPools(token.mint, signal).catch(() => null);
+        if (!tokenPools?.stale) pool = deepest(tokenPools?.data);
       }
-
-      const tokenPools = await getTokenPools(token.mint, signal).catch(() => null);
-      const cleanPool = tokenPools?.data
-        ?.filter((p) => p.reserveUsd > 0 && !p.isAnomalyFlagged)
-        .sort((a, b) => b.reserveUsd - a.reserveUsd)[0];
-      if (cleanPool) {
-        return {
-          reserveUsd: cleanPool.reserveUsd,
-          volume24hUsd: cleanPool.volume24hUsd ?? 0,
-          poolAddress: cleanPool.address || token.defaultPool,
-        };
+      if (!pool && !signal?.aborted) {
+        const disc = await getSolanaPoolsDiscovery(signal).catch(() => null);
+        if (disc && !disc.stale) {
+          pool = deepest([...disc.data.bluechips, ...disc.data.trending, ...disc.data.microLongTail]);
+        }
       }
-
-      const disc = await getSolanaPoolsDiscovery(signal).catch(() => null);
-      const discPools = disc
-        ? [...disc.data.bluechips, ...disc.data.trending, ...disc.data.microLongTail]
-        : [];
-      const fallbackPool = discPools
-        .filter((p) => p.baseMint === token.mint && p.reserveUsd > 0 && !p.isAnomalyFlagged)
-        .sort((a, b) => b.reserveUsd - a.reserveUsd)[0];
-      if (fallbackPool) {
-        return {
-          reserveUsd: fallbackPool.reserveUsd,
-          volume24hUsd: fallbackPool.volume24hUsd ?? 0,
-          poolAddress: fallbackPool.address || token.defaultPool,
-        };
-      }
-
-      throw new Error(`No positive TVL pool found for ${token.symbol}`);
+      if (!pool) throw new Error('No verified pool depth');
+      return {
+        reserveUsd: pool.reserveUsd, volume24hUsd: pool.volume24hUsd ?? 0,
+        poolAddress: pool.address || token.defaultPool,
+      };
     });
+    if (cachedRes.stale) throw new Error('Pool depth unavailable');
     return cachedRes.data;
   } catch {
     return { reserveUsd: 0, volume24hUsd: 0, poolAddress: token.defaultPool };
@@ -110,86 +98,55 @@ async function fetchBenchmarkAsset(
   token: PresetToken,
   orderUsd: number,
   direction: 'buy' | 'sell',
-  priceMap: Record<string, { priceUsd: number }>,
-  freshSolUsd: number | null,
-  signal?: AbortSignal
+  priceMap: Promise<Record<string, { priceUsd: number }>>,
+  freshSol: Promise<number | null>,
+  signal: AbortSignal
 ): Promise<ExecutionMatrixAssetInput> {
-  const buildFallbackAsset = (): ExecutionMatrixAssetInput => ({
-    symbol: token.symbol,
-    name: token.name,
-    mint: token.mint,
-    poolAddress: token.defaultPool,
-    badge: token.badge,
-    isRwa: token.symbol === 'NVDAx',
-    reserveUsd: 0,
-    poolVolume24hUsd: 0,
-    referencePriceUsd:
-      (token.mint === SOL_MINT ? freshSolUsd : null) || priceMap[token.mint]?.priceUsd || 1,
-    crossVenueBasisBps: 0,
-    points: [],
-    barsHourly: [],
-    barsDaily: [],
-  });
-  if (signal?.aborted) return buildFallbackAsset();
+  const fallback: ExecutionMatrixAssetInput = {
+    symbol: token.symbol, name: token.name, mint: token.mint,
+    poolAddress: token.defaultPool, badge: token.badge, isRwa: token.symbol === 'NVDAx',
+    reserveUsd: 0, poolVolume24hUsd: 0, referencePriceUsd: null,
+    unavailableReason: 'Timed out', crossVenueBasisBps: 0, points: [], barsHourly: [], barsDaily: [],
+  };
+  if (signal.aborted) return fallback;
 
-  const metaPromise = Promise.all([
-    resolveMatrixPoolDepth(token, signal),
-    getPoolDetails(token.defaultPool, signal).catch(() => null),
-    getPoolOhlcv(token.defaultPool, 'hour', 1, 168, signal).catch(() => ({ data: [] })),
-    getPoolOhlcv(token.defaultPool, 'day', 1, 30, signal).catch(() => ({ data: [] })),
+  const details = getPoolDetails(token.defaultPool, signal).catch(() => null);
+  const quotes = async () => {
+    // Only SOL needs the extra spot feed. Price and metadata fetches overlap,
+    // but never start a quote without a verified reference for this mint.
+    const spot = token.mint === SOL_MINT ? await freshSol : null;
+    const price = referenceForMint(token.mint, spot)
+      ?? referenceForMint(token.mint, (await priceMap)[token.mint]?.priceUsd);
+    const pool = price === null ? await details : null;
+    const ref = referenceForMint(token.mint, price, pool?.stale || pool?.data.isAnomalyFlagged ? null : pool?.data);
+    if (signal.aborted || ref === null) return { ref, curve: null };
+    const curve = await auditJupiterSlippageCurve({
+      targetMint: token.mint, targetDecimals: token.decimals, referencePriceUsd: ref,
+      direction, orderTiersUsd: orderTiers(orderUsd), signal,
+    }).catch(() => null);
+    return { ref, curve: curve?.stale ? null : curve?.data };
+  };
+  const pending = Promise.all([
+    quotes(), details,
+    resolveMatrixPoolDepth(token, signal, details),
+    getPoolOhlcv(token.defaultPool, 'hour', 1, 168, signal).catch(() => null),
+    getPoolOhlcv(token.defaultPool, 'day', 1, 30, signal).catch(() => null),
   ]);
-  const [depth, poolRes, hourlyRes, dailyRes] = await raceWithAbort(
-    metaPromise,
-    signal,
-    () =>
-      [
-        { reserveUsd: 0, volume24hUsd: 0, poolAddress: token.defaultPool },
-        null,
-        { data: [] },
-        { data: [] },
-      ] as Awaited<typeof metaPromise>
+  const result = await raceWithAbort<Awaited<typeof pending> | null>(
+    pending, signal, () => null
   );
-
-  const refPrice =
-    (token.mint === SOL_MINT ? freshSolUsd : null) ||
-    priceMap[token.mint]?.priceUsd ||
-    poolRes?.data?.basePriceUsd ||
-    1;
-  if (signal?.aborted) {
-    return { ...buildFallbackAsset(), reserveUsd: depth.reserveUsd, poolVolume24hUsd: depth.volume24hUsd, poolAddress: depth.poolAddress, referencePriceUsd: refPrice, barsHourly: hourlyRes.data, barsDaily: dailyRes.data };
-  }
-
-  const tiers = Array.from(new Set([100, 1000, 5000, 25000, ...(orderUsd > 100 ? [orderUsd] : [])])).sort(
-    (a, b) => a - b
-  );
-  const jupSignal = signal ?? AbortSignal.timeout(8_500);
-  const jupRes = await raceWithAbort(
-    auditJupiterSlippageCurve({
-      targetMint: token.mint,
-      targetDecimals: token.decimals,
-      referencePriceUsd: refPrice,
-      direction,
-      orderTiersUsd: tiers,
-      signal: jupSignal,
-    }).catch(() => ({ data: { crossVenueBasisBps: 0, points: [] } })),
-    jupSignal,
-    () => ({ data: { crossVenueBasisBps: 0, points: [] } })
-  );
-
+  if (!result || signal.aborted) return fallback;
+  const [{ ref, curve }, primary, depth, hourly, daily] = result;
+  const sameBase = !primary?.stale && !primary?.data.isAnomalyFlagged && primary?.data.baseMint === token.mint;
+  const exact = curve?.points.find(p => p.orderUsd === orderUsd);
+  const measured = exact && !exact.error && exact.slippageBps != null && !exact.unroutable;
   return {
-    symbol: token.symbol,
-    name: token.name,
-    mint: token.mint,
-    poolAddress: depth.poolAddress,
-    badge: token.badge,
-    isRwa: token.symbol === 'NVDAx',
-    reserveUsd: depth.reserveUsd,
-    poolVolume24hUsd: depth.volume24hUsd,
-    referencePriceUsd: refPrice,
-    crossVenueBasisBps: jupRes.data.crossVenueBasisBps,
-    points: jupRes.data.points,
-    barsHourly: hourlyRes.data,
-    barsDaily: dailyRes.data,
+    ...fallback, poolAddress: depth.poolAddress, reserveUsd: depth.reserveUsd,
+    poolVolume24hUsd: depth.volume24hUsd, referencePriceUsd: ref,
+    unavailableReason: ref === null ? 'Reference unavailable' : measured ? undefined : 'Quotes unavailable',
+    crossVenueBasisBps: curve?.crossVenueBasisBps ?? 0, points: curve?.points ?? [],
+    barsHourly: sameBase && !hourly?.stale ? hourly?.data ?? [] : [],
+    barsDaily: sameBase && !daily?.stale ? daily?.data ?? [] : [],
   };
 }
 
@@ -197,20 +154,12 @@ export async function runExecutionMatrixService(
   input: MatrixQueryInput,
   telemetry?: TelemetryContext
 ): Promise<MatrixServiceResult> {
-  const rawSize = input.sizeUsd ?? input.orderUsd;
-  if (rawSize !== undefined && rawSize !== null && rawSize !== '') {
-    const num = Number(rawSize);
-    if (!Number.isFinite(num) || num < 100) {
-      throw new ServiceHttpError(400, 'Invalid matrix sizeUsd parameter');
-    }
-  }
-
+  const orderUsd = orderNotional(input.sizeUsd ?? input.orderUsd);
   const rawDir = (input.direction || 'buy').trim().toLowerCase();
   if (rawDir !== 'buy' && rawDir !== 'sell') {
     throw new ServiceHttpError(400, 'Matrix direction must be "buy" or "sell"');
   }
 
-  const orderUsd = clampInt(rawSize, 1_000, 5_000_000, 25_000);
   const direction = rawDir as 'buy' | 'sell';
 
   const targets = PRESET_TOKENS.filter((t) =>
@@ -221,30 +170,28 @@ export async function runExecutionMatrixService(
   telemetry?.addUpstream('jupiter');
 
   const cachedMatrix = await withTtlCache(
-    `matrix:full:v2:${orderUsd}:${direction}`,
+    `matrix:full:v6:${orderUsd}:${direction}`,
     45_000,
     async () => {
       const fanSignal = AbortSignal.timeout(8_800);
-      const [priceMap, freshSolRes] = await Promise.all([
-        getBatchSolanaTokenPrices(targets.map((t) => t.mint)).catch(
-          () => ({} as Record<string, { priceUsd: number }>)
-        ),
-        getFreshSolSpotUsd().catch(() => null),
-      ]);
-      const freshSolUsd = freshSolRes?.data?.priceUsd ?? null;
-
-      const wave1 = await Promise.all(
-        targets.slice(0, 3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd, fanSignal))
-      );
-      if (fanSignal.aborted) {
-        return buildExecutionDepthMatrix(wave1, orderUsd, direction);
-      }
-      const wave2 = await Promise.all(
-        targets.slice(3).map((t) => fetchBenchmarkAsset(t, orderUsd, direction, priceMap, freshSolUsd, fanSignal))
-      );
-      return buildExecutionDepthMatrix([...wave1, ...wave2], orderUsd, direction);
-    }
+      const priceMap = getBatchSolanaTokenPrices(targets.map(t => t.mint), true).catch(() => ({}));
+      const freshSol = getFreshSolSpotUsd().then(r => r.stale ? null : r.data.priceUsd).catch(() => null);
+      const rows: ExecutionMatrixAssetInput[] = [];
+      let next = 0;
+      // Keep at most three assets active. Refill each slot independently so
+      // a single slow quote cannot hold up the remaining two benchmarks.
+      const worker = async () => {
+        while (next < targets.length) {
+          const i = next++;
+          rows[i] = await fetchBenchmarkAsset(targets[i], orderUsd, direction, priceMap, freshSol, fanSignal);
+        }
+      };
+      await Promise.all(Array.from({ length: 3 }, worker));
+      return buildExecutionDepthMatrix(rows, orderUsd, direction);
+    },
+    { shouldCache: matrix => !matrix.rows.some(row => row.unavailableReason) }
   );
+  if (cachedMatrix.stale) throw new ServiceHttpError(503, 'Fresh matrix quotes unavailable');
   telemetry?.recordCacheState(cachedMatrix);
 
   return {

@@ -1,6 +1,7 @@
 import { sortAndCleanOhlcv } from '../shared/ohlcv';
 import type { OhlcvBar } from '../shared/types';
 import { runBacktest } from './engine';
+import { missingGrid, missingSplit, splitAt, summarizeGrid, summarizeSplit } from './holdout';
 import type {
   BacktestParams,
   ParameterSensitivitySummary,
@@ -20,67 +21,11 @@ export function runWalkForwardValidation(
   params: BacktestParams
 ): WalkForwardValidationReport {
   const bars = sortAndCleanOhlcv(rawBars);
-  if (bars.length < 30) {
-    return {
-      isValid: false,
-      reason: 'Need at least 30 OHLCV bars for 60/40 In-Sample / Out-of-Sample validation',
-      splitRatioPct: 60,
-      isBarCount: bars.length,
-      oosBarCount: 0,
-      isNetReturnPct: 0,
-      oosNetReturnPct: 0,
-      isSharpeRatio: 0,
-      oosSharpeRatio: 0,
-      sharpeDegradationPct: 0,
-      overfitRisk: 'MODERATE',
-    };
-  }
-
-  const splitIdx = Math.floor(bars.length * 0.6);
-  const isBars = bars.slice(0, splitIdx);
-  const oosBars = bars.slice(splitIdx);
-
-  const isRes = runBacktest(poolAddress, poolName, isBars, params);
-  const oosRes = runBacktest(poolAddress, poolName, oosBars, params);
-
-  let sharpeDegradationPct = 0;
-  let sharpeDegradationNote: string | undefined;
-  let overfitRisk: WalkForwardValidationReport['overfitRisk'] = 'LOW';
-
-  if (oosRes.tradeCount === 0) {
-    overfitRisk = 'N_A';
-    sharpeDegradationNote = 'N/A (0 OOS Trades)';
-  } else if (Math.abs(isRes.sharpeRatio) < 0.1) {
-    sharpeDegradationNote = 'N/A (IS ≈ 0)';
-    if (isRes.netReturnPct > 2 && oosRes.netReturnPct < -2) overfitRisk = 'HIGH_OVERFIT';
-    else if (oosRes.sharpeRatio < 0) overfitRisk = 'MODERATE';
-  } else {
-    sharpeDegradationPct = ((oosRes.sharpeRatio - isRes.sharpeRatio) / Math.abs(isRes.sharpeRatio)) * 100;
-    if (
-      (isRes.sharpeRatio > 0.4 && oosRes.sharpeRatio < 0) ||
-      (isRes.netReturnPct > 2 && oosRes.netReturnPct < -2)
-    ) {
-      overfitRisk = 'HIGH_OVERFIT';
-    } else if (sharpeDegradationPct < -35 || oosRes.sharpeRatio < 0) {
-      overfitRisk = 'MODERATE';
-    }
-  }
-
-  return {
-    isValid: true,
-    splitRatioPct: 60,
-    isBarCount: isBars.length,
-    oosBarCount: oosBars.length,
-    isNetReturnPct: isRes.netReturnPct,
-    oosNetReturnPct: oosRes.netReturnPct,
-    isSharpeRatio: isRes.sharpeRatio,
-    oosSharpeRatio: oosRes.sharpeRatio,
-    sharpeDegradationPct,
-    sharpeDegradationNote,
-    isTradeCount: isRes.tradeCount,
-    oosTradeCount: oosRes.tradeCount,
-    overfitRisk,
-  };
+  const split = splitAt(bars.length);
+  if (!split) return missingSplit(bars.length);
+  return summarizeSplit(bars.length,
+    runBacktest(poolAddress, poolName, bars.slice(0, split), params),
+    runBacktest(poolAddress, poolName, bars.slice(split), params));
 }
 
 interface GridPoint {
@@ -117,20 +62,6 @@ function buildLocalGrid(strategy: BacktestParams['strategy']): {
           label: `DC(${de}/${dx})`,
           isChampion: de === 20 && dx === 10,
           overrides: { donchianEntry: de, donchianExit: dx },
-        }))
-      ),
-    };
-  }
-  if (strategy === 'buy_and_hold') {
-    const stops = [8, 15, 25];
-    const sizes = [50, 75, 100];
-    return {
-      axisLabel: 'Stop Loss (8% / 15% / 25%) × Allocation (50% / 75% / 100%)',
-      points: stops.flatMap((sl) =>
-        sizes.map((pos) => ({
-          label: `SL${sl}%/${pos}%`,
-          isChampion: sl === 8 && pos === 50,
-          overrides: { stopLossPct: sl, positionPct: pos },
         }))
       ),
     };
@@ -187,75 +118,32 @@ export function runParameterSensitivityGrid(
   rawBars: OhlcvBar[],
   params: BacktestParams
 ): ParameterSensitivitySummary {
-  if (params.strategy === 'buy_and_hold') {
-    const reason = 'N/A — Buy & Hold Benchmark does not use Stop-Loss or Position-Sizing parameters';
-    return {
-      strategy: 'buy_and_hold',
-      notApplicable: true,
-      notApplicableReason: reason,
-      gridAxisLabel: reason,
-      cells: [],
-      positiveOosCount: 0,
-      medianOosReturnPct: 0,
-      medianOosSharpe: 0,
-      stabilityScorePct: 0,
-      fragilityStatus: 'N_A',
-    };
+  const { strategy } = params;
+  if (strategy === 'buy_and_hold') {
+    return missingGrid(strategy);
   }
   const bars = sortAndCleanOhlcv(rawBars);
-  const splitIdx = bars.length >= 30 ? Math.floor(bars.length * 0.6) : 0;
-  const oosBars = bars.slice(splitIdx);
-  const { axisLabel, points } = buildLocalGrid(params.strategy);
-
-  const cells: SensitivityCell[] = points.map((pt) => {
-    const subParams: BacktestParams = { ...params, paramOverrides: pt.overrides };
-    const fullRes = runBacktest(poolAddress, poolName, bars, subParams);
-    const oosRes =
-      oosBars.length >= 10 ? runBacktest(poolAddress, poolName, oosBars, subParams) : fullRes;
-    return {
-      label: pt.label,
-      isChampion: pt.isChampion,
-      fullNetReturnPct: fullRes.netReturnPct,
-      oosNetReturnPct: oosRes.netReturnPct,
-      oosSharpeRatio: oosRes.sharpeRatio,
-      tradeCount: oosRes.tradeCount,
-    };
+  const split = splitAt(bars.length);
+  const { axisLabel, points } = buildLocalGrid(strategy);
+  const trials = points.map(pt => {
+    const settings = { ...params, paramOverrides: pt.overrides };
+    const { netReturnPct, sharpeRatio } = runBacktest(poolAddress, poolName, bars, settings);
+    return { pt, settings, netReturnPct, sharpeRatio };
   });
 
-  const sortedReturns = cells.map((c) => c.oosNetReturnPct).sort((a, b) => a - b);
-  const sortedSharpes = cells.map((c) => c.oosSharpeRatio).sort((a, b) => a - b);
-  const medianOosReturnPct = sortedReturns[Math.floor(sortedReturns.length / 2)] ?? 0;
-  const medianOosSharpe = sortedSharpes[Math.floor(sortedSharpes.length / 2)] ?? 0;
-  const positiveOosCount = cells.filter((c) => c.oosNetReturnPct > 0).length;
-
-  const champ = cells.find((c) => c.isChampion) || cells[0];
-  const champSign = (champ?.oosNetReturnPct ?? 0) >= 0 ? 1 : -1;
-  const sameSignCount = cells.filter((c) =>
-    champSign >= 0 ? c.oosNetReturnPct >= 0 : c.oosNetReturnPct < 0
-  ).length;
-  const spread = Math.abs((sortedReturns[sortedReturns.length - 1] ?? 0) - (sortedReturns[0] ?? 0));
-
-  const stabilityScorePct = Math.round((positiveOosCount / cells.length) * 100);
-
-  let fragilityStatus: ParameterSensitivitySummary['fragilityStatus'] = 'ROBUST';
-  if (positiveOosCount === 0) {
-    fragilityStatus = 'UNPROFITABLE';
-  } else if ((champ && champ.oosNetReturnPct > 1 && positiveOosCount <= 3) || spread > 25) {
-    fragilityStatus = 'FRAGILE';
-  } else if (medianOosReturnPct < 0) {
-    fragilityStatus = 'UNPROFITABLE';
-  } else if (positiveOosCount <= 5 || sameSignCount < 5) {
-    fragilityStatus = 'MODERATE';
+  // Preserve the existing multiple-testing calibration, never call it unseen data.
+  if (!split) {
+    return missingGrid(strategy, trials.map(t => t.sharpeRatio));
   }
-
-  return {
-    strategy: params.strategy,
-    gridAxisLabel: axisLabel,
-    cells,
-    positiveOosCount,
-    medianOosReturnPct,
-    medianOosSharpe,
-    stabilityScorePct,
-    fragilityStatus,
-  };
+  const oosBars = bars.slice(split);
+  const cells: SensitivityCell[] = trials.map(({ pt, settings, netReturnPct }) => {
+    const oos = runBacktest(poolAddress, poolName, oosBars, settings);
+    return {
+      label: pt.label, isChampion: pt.isChampion, fullNetReturnPct: netReturnPct,
+      oosNetReturnPct: oos.tradeCount ? oos.netReturnPct : null,
+      oosSharpeRatio: oos.tradeCount ? oos.sharpeRatio : null,
+      tradeCount: oos.tradeCount,
+    };
+  });
+  return summarizeGrid(strategy, axisLabel, cells);
 }

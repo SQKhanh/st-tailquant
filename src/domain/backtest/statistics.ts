@@ -1,11 +1,13 @@
 import { mulberry32, normCdf, normInv, normPdf } from '../shared/gaussian';
 import { estimatePeriodsPerYear } from '../shared/ohlcv';
 import type { OhlcvBar } from '../shared/types';
+import { sortedTailMetrics } from './friction';
+import { minimumTrackRecord, type SampleAssessment } from './track-record';
 import type { EquityPoint } from './types';
 
 const EULER_MASCHERONI = 0.5772156649015329;
 
-export interface StrategyValidationStatistics {
+export type StrategyValidationStatistics = SampleAssessment & {
   sampleBars: number;
   trialsCount: number;
   observedAnnualSharpe: number;
@@ -14,10 +16,6 @@ export interface StrategyValidationStatistics {
   probabilisticSharpeProb: number;
   dsrVerdict: 'GENUINE_EDGE' | 'BORDERLINE' | 'STATISTICAL_ARTIFACT' | 'N_A';
   zeroVariance?: boolean;
-  minBtlYears: number;
-  minBtlBars: number;
-  minTrlBars: number;
-  isSampleSufficient: boolean;
   skewness: number;
   excessKurtosis: number;
   gaussianVar95Pct: number;
@@ -91,13 +89,16 @@ function cornishFisherQuantile(z: number, s: number, k: number): number {
  * guarantees inverse expansion z_CF(z) has strictly positive slope everywhere (df/dz > 0).
  */
 export function isCornishFisherMonotonic(s: number, k: number): boolean {
-  let prev = cornishFisherQuantile(-3.5, s, k);
-  for (let z = -3.4; z <= 3.51; z += 0.1) {
-    const curr = cornishFisherQuantile(z, s, k);
-    if (!Number.isFinite(curr) || curr <= prev) return false;
-    prev = curr;
-  }
-  return true;
+  if (!Number.isFinite(s) || !Number.isFinite(k)) return false;
+  // The derivative is quadratic. On a closed interval its minimum is
+  // at an endpoint or the in-range vertex of a convex parabola.
+  const a = k / 8 - s * s / 6;
+  const b = s / 3;
+  const c = 1 - k / 8 + 5 * s * s / 36;
+  const slope = (z: number) => (a * z + b) * z + c;
+  let minSlope = Math.min(slope(-3.5), slope(3.5));
+  if (a > 0 && Math.abs(b) <= 7 * a) minSlope = Math.min(minSlope, slope(-b / (2 * a)));
+  return Number.isFinite(minSlope) && minSlope > 1e-12;
 }
 
 export function computeBootstrapTailCis(
@@ -116,20 +117,24 @@ export function computeBootstrapTailCis(
   const vars: number[] = [];
   const cvars: number[] = [];
 
+  // Sort once. Map each seeded draw to its original observation's rank.
+  // A histogram reconstructs the same sorted lower tail in O(n) per draw set.
+  const order = returns.map((_, i) => i).sort((a, b) => returns[a] - returns[b]);
+  const ranks = new Uint32Array(n);
+  order.forEach((source, rank) => { ranks[source] = rank; });
+  const hits = new Uint32Array(n);
+  const tail: number[] = new Array(Math.floor(0.05 * n) + 1);
   for (let it = 0; it < iterations; it++) {
-    const sample: number[] = new Array(n);
-    for (let j = 0; j < n; j++) sample[j] = returns[Math.floor(rand() * n)];
-    sample.sort((a, b) => a - b);
-    const vIdx = Math.max(0, Math.floor(0.05 * n));
-    const varPct = sample[vIdx] < 0 ? Math.abs(sample[vIdx]) * 100 : 0;
-    const kTail = Math.max(1, Math.floor(0.03 * n));
-    const tailSlice = sample.slice(0, kTail).filter((r) => r < 0);
-    const cvarRaw =
-      tailSlice.length > 0
-        ? (tailSlice.reduce((a, b) => a + Math.abs(b), 0) / tailSlice.length) * 100
-        : varPct;
-    vars.push(varPct);
-    cvars.push(Math.max(varPct, cvarRaw));
+    hits.fill(0);
+    for (let j = 0; j < n; j++) hits[ranks[Math.floor(rand() * n)]]++;
+    let offset = 0;
+    for (let rank = 0; offset < tail.length; rank++) {
+      const end = Math.min(tail.length, offset + hits[rank]);
+      while (offset < end) tail[offset++] = returns[order[rank]];
+    }
+    const { var95Pct, cvar99Pct } = sortedTailMetrics(tail, n);
+    vars.push(var95Pct);
+    cvars.push(cvar99Pct);
   }
 
   vars.sort((a, b) => a - b);
@@ -154,11 +159,11 @@ export function computeStrategyStatistics(params: {
 }): StrategyValidationStatistics {
   const returns = extractEquityBarReturns(params.equityCurve);
   const T = Math.max(2, returns.length);
-  const periodsPerYear = estimatePeriodsPerYear(params.bars, 3600);
-  const scale = Math.sqrt(Math.max(1, periodsPerYear));
+  const periodsPerYear = estimatePeriodsPerYear(params.bars, NaN);
+  const scale = Math.sqrt(periodsPerYear);
   const srBar = params.observedAnnualSharpe / scale;
   const { mean, std, skewness, excessKurtosis } = computeMoments(returns);
-  const zeroVariance = params.tradeCount === 0 || !(std > 1e-12);
+  const zeroVariance = params.tradeCount === 0 || !(std > 1e-12) || !Number.isFinite(std);
   const pearsonKurt = excessKurtosis + 3;
   const N = Math.max(1, params.trialsCount ?? Math.max(9, params.trialAnnualSharpes.length));
 
@@ -177,20 +182,19 @@ export function computeStrategyStatistics(params: {
 
   const nonNormFactor = Math.max(1e-4, 1 - skewness * srBar + ((pearsonKurt - 1) / 4) * srBar ** 2);
   const seSr = Math.sqrt(nonNormFactor / Math.max(1, T - 1));
+  const expectedMaxAnnualSharpe = srStarBar * scale;
+  const track = minimumTrackRecord(params.observedAnnualSharpe, expectedMaxAnnualSharpe, periodsPerYear,
+    zeroVariance ? 0 : nonNormFactor);
 
   const deflatedSharpeProb = zeroVariance ? 0 : normCdf((srBar - srStarBar) / Math.max(1e-9, seSr));
   const probabilisticSharpeProb = zeroVariance ? 0 : normCdf(srBar / Math.max(1e-9, seSr));
-  const dsrVerdict: StrategyValidationStatistics['dsrVerdict'] = zeroVariance
+  const dsrVerdict: StrategyValidationStatistics['dsrVerdict'] = track.minTrlStatus === 'unavailable'
     ? 'N_A'
     : deflatedSharpeProb >= 0.95 ? 'GENUINE_EDGE' : deflatedSharpeProb >= 0.75 ? 'BORDERLINE' : 'STATISTICAL_ARTIFACT';
 
   const targetAnnualSharpe = Math.max(1.0, Math.abs(params.observedAnnualSharpe) * 0.75);
   const minBtlYears = N <= 1 ? 0.25 : (2 * Math.log(N)) / (targetAnnualSharpe * targetAnnualSharpe);
   const minBtlBars = Math.ceil(minBtlYears * periodsPerYear);
-  const excessSr = Math.max(0.015, srBar - srStarBar);
-  const minTrlBars =
-    srBar <= srStarBar ? 9999 : Math.ceil(1 + (1.64485 * Math.sqrt(nonNormFactor) / excessSr) ** 2);
-
   const z95 = -1.6448536;
   const z99 = -2.3263479;
   const gaussianVar95Pct = zeroVariance ? 0 : Math.max(0, -(mean + std * z95)) * 100;
@@ -224,15 +228,16 @@ export function computeStrategyStatistics(params: {
     sampleBars: returns.length,
     trialsCount: N,
     observedAnnualSharpe: params.observedAnnualSharpe,
-    expectedMaxAnnualSharpe: srStarBar * scale,
+    expectedMaxAnnualSharpe,
     deflatedSharpeProb,
     probabilisticSharpeProb,
     dsrVerdict,
     zeroVariance,
     minBtlYears,
     minBtlBars,
-    minTrlBars,
-    isSampleSufficient: !zeroVariance && returns.length >= minTrlBars && returns.length >= minBtlBars,
+    periodsPerYear: Number.isFinite(periodsPerYear) && periodsPerYear > 0 ? periodsPerYear : null,
+    ...track,
+    isSampleSufficient: track.minTrlBars !== null && returns.length >= track.minTrlBars && returns.length >= minBtlBars,
     skewness,
     excessKurtosis,
     gaussianVar95Pct,
@@ -249,7 +254,8 @@ export function computeStrategyStatistics(params: {
 }
 
 export function computeRegimeAttribution(
-  equityCurve: EquityPoint[]
+  equityCurve: EquityPoint[],
+  openingCapital = equityCurve[0]?.netEquity
 ): RegimeAttributionRow[] {
   const buckets: Record<
     RegimeAttributionRow['regime'],
@@ -259,17 +265,8 @@ export function computeRegimeAttribution(
     MEAN_REVERTING: { label: 'Mean-Reverting / Chop', pnls: [], rets: [] },
     HIGH_VOL_CRASH: { label: 'High-Vol Drawdown', pnls: [], rets: [] },
   };
-  if (equityCurve.length < 3) {
-    return Object.entries(buckets).map(([regime, b]) => ({
-      regime: regime as RegimeAttributionRow['regime'],
-      label: b.label,
-      barCount: 0,
-      sharePct: 0,
-      netPnlUsd: 0,
-      avgBarReturnPct: 0,
-      winRatePct: 0,
-    }));
-  }
+  // Fewer than three marks have no reportable regime attribution.
+  const intervals = equityCurve.length >= 3 ? equityCurve.length - 1 : 0;
 
   const priceRets = equityCurve.map((pt, i) =>
     i === 0 || !(equityCurve[i - 1].price > 0) ? 0 : Math.log(pt.price / equityCurve[i - 1].price)
@@ -281,12 +278,16 @@ export function computeRegimeAttribution(
     const m = slice.reduce((a, b) => a + b, 0) / slice.length;
     return Math.sqrt(slice.reduce((a, r) => a + (r - m) ** 2, 0) / slice.length);
   });
-  const sortedVols = [...trailingVols].filter((v) => v > 0).sort((a, b) => a - b);
-  const p75Vol = sortedVols[Math.floor(sortedVols.length * 0.75)] ?? 0;
+  // At bar i both the volatility and its reference distribution must end
+  // before i. A volatile future suffix cannot reclassify an earlier P&L.
+  const sortedVols: number[] = [];
 
-  for (let i = 1; i < equityCurve.length; i++) {
-    const dPnl = equityCurve[i].netEquity - equityCurve[i - 1].netEquity;
-    const dRet = equityCurve[i - 1].netEquity > 0 ? dPnl / equityCurve[i - 1].netEquity : 0;
+  for (let i = 1; i <= intervals; i++) {
+    // A bar-zero buy already paid entry costs before its first mark.
+    // Charge them in interval 1, preserving the original T−1 partition.
+    const startEquity = i === 1 ? openingCapital : equityCurve[i - 1].netEquity;
+    const dPnl = equityCurve[i].netEquity - startEquity;
+    const dRet = startEquity > 0 ? dPnl / startEquity : 0;
 
     // Strictly causal window [0..i-1] before bar i
     const lbStart = Math.max(0, i - 12);
@@ -299,8 +300,19 @@ export function computeRegimeAttribution(
       absPath += Math.abs(equityCurve[j].price - equityCurve[j - 1].price);
     }
     const netPath = Math.abs(equityCurve[i - 1].price - equityCurve[lbStart].price);
-    const effRatio = absPath > 1e-12 ? netPath / absPath : 0;
+    const effRatio = absPath > 0 ? netPath / absPath : 0;
 
+    const vol = trailingVols[i];
+    if (vol > Number.EPSILON) {
+      let lo = 0, hi = sortedVols.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (sortedVols[mid] < vol) lo = mid + 1;
+        else hi = mid;
+      }
+      sortedVols.splice(lo, 0, vol);
+    }
+    const p75Vol = sortedVols[Math.floor(sortedVols.length * 0.75)] ?? Infinity;
     let regime: RegimeAttributionRow['regime'] = 'MEAN_REVERTING';
     if (i >= 12 && trailingVols[i] >= p75Vol && trailTrend < -0.02) {
       regime = 'HIGH_VOL_CRASH';
@@ -311,7 +323,6 @@ export function computeRegimeAttribution(
     buckets[regime].rets.push(dRet * 100);
   }
 
-  const totalBars = Math.max(1, equityCurve.length - 1);
   return Object.entries(buckets).map(([regime, b]) => {
     const barCount = b.pnls.length;
     const wins = b.pnls.filter((p) => p > 0).length;
@@ -319,7 +330,7 @@ export function computeRegimeAttribution(
       regime: regime as RegimeAttributionRow['regime'],
       label: b.label,
       barCount,
-      sharePct: (barCount / totalBars) * 100,
+      sharePct: intervals > 0 ? (barCount / intervals) * 100 : 0,
       netPnlUsd: b.pnls.reduce((a, c) => a + c, 0),
       avgBarReturnPct: barCount > 0 ? b.rets.reduce((a, c) => a + c, 0) / barCount : 0,
       winRatePct: barCount > 0 ? (wins / barCount) * 100 : 0,

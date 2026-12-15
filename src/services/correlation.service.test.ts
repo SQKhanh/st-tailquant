@@ -39,7 +39,7 @@ describe('Services: Correlation Matrix Lazy BFF & Guardrails', () => {
   });
 
   it('degrades gracefully when partial RWA OHLCV feeds fail while keeping SOL & crypto pairs valid', async () => {
-    mocks.getPoolOhlcv.mockResolvedValue({ data: makeDailyBars(30, 0.01), cached: false });
+    mocks.getPoolOhlcv.mockResolvedValue({ data: makeDailyBars(30, 0.01), cached: false, stale: false, fetchedAt: Date.now() });
     mocks.getTokenOhlcv.mockRejectedValue(new Error('CoinGecko CG-LeakSecretKey123 rate limit'));
 
     const res = await buildCorrelationMatrixData(30);

@@ -28,12 +28,12 @@ export function computeRsi(values: number[], period = 14): number[] {
       avgGain += gain / p;
       avgLoss += loss / p;
       if (i === p) {
-        out[i] = avgLoss <= 1e-12 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+        out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
       }
     } else {
       avgGain = (avgGain * (p - 1) + gain) / p;
       avgLoss = (avgLoss * (p - 1) + loss) / p;
-      out[i] = avgLoss <= 1e-12 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+      out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
     }
   }
   return out;

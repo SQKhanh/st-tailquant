@@ -1,3 +1,4 @@
+import { solanaSlot } from '../shared/slot';
 import { buildPermalinkSearchString, type PermalinkTabId, type TailQuantPermalinkState } from '../shared/permalink';
 
 export interface TailQuantAuditBundle<TData = unknown> {
@@ -54,10 +55,7 @@ export function buildUnifiedAuditBundle<TData>(params: {
     desk: params.desk,
     generatedAtIso: params.generatedAtIso || new Date().toISOString(),
     commitSha: (params.commitSha || 'local').slice(0, 12),
-    solanaSlot:
-      typeof params.solanaSlot === 'number' && Number.isFinite(params.solanaSlot)
-        ? Math.round(params.solanaSlot)
-        : null,
+    solanaSlot: solanaSlot(params.solanaSlot),
     permalinkUrl,
     inputs: sanitizeJsonSafe(params.inputs) as Record<string, unknown>,
     outputs: sanitizeJsonSafe(params.outputs) as TData,

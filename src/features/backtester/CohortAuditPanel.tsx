@@ -1,5 +1,6 @@
 'use client';
 
+import { hasComparison } from '@/domain/backtest/comparison';
 import React from 'react';
 import type { BasketBacktestResult } from '@/domain/backtest/types';
 import { fmtPct, fmtPp } from '@/domain/shared/format';
@@ -8,7 +9,6 @@ export function CohortAuditPanel({ basket }: { basket: BasketBacktestResult }) {
   const diag = basket.diagnostics;
   const outlier = diag?.topAssetOutlier ?? null;
   const align = diag?.windowAlignment;
-  const hasSurvivors = basket.survivorCount > 0;
   const showOutlierAlert =
     Boolean(outlier) &&
     outlier !== null &&
@@ -26,10 +26,9 @@ export function CohortAuditPanel({ basket }: { basket: BasketBacktestResult }) {
         </div>
 
         <div className="space-y-1.5 leading-relaxed text-tq-muted">
-          {!hasSurvivors ? (
+          {!hasComparison(basket) ? (
             <p className="text-tq-warn">
-              0 surviving pools in this cohort. Survivorship Bias Gap and Asset B&amp;H Gap
-              are reported as <span className="font-semibold text-tq-ink">N/A</span> instead of 0.00 pp.
+              Selection gaps are N/A because this sample needs both survivors and distressed pools.
             </p>
           ) : showOutlierAlert && outlier && outlier.gapWithoutOutlierPp !== null ? (
             <p className="tnum">

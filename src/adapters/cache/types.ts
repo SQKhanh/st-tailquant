@@ -10,6 +10,7 @@ export interface CachedResult<T> {
   stale: boolean;
   fetchedAt: number;
   ageSeconds: number;
+  expiresAt?: number;
 }
 
 export interface CacheStore {

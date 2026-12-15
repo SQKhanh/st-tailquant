@@ -33,35 +33,39 @@ export function LpPlannerTab({
 
   return (
     <div className="space-y-2.5">
-      <LpControlsBar
-        mint={s.mint}
-        setMint={s.setMint}
-        loading={s.loading}
-        onRefresh={() => void s.fetchLp(undefined, true)}
-        onExportBundle={s.exportLpBundle}
-        isActive={isActive}
-        permalinkState={{
-          tab: 'lp',
-          mint: s.mint,
-          lower: s.lowerPct,
-          upper: s.upperPct,
-          cap: s.capitalUsd,
-          horizon: (s.horizonDays === 7 || s.horizonDays === 30 || s.horizonDays === 90 ? s.horizonDays : 30) as 7 | 30 | 90,
-        }}
-      />
+      <fieldset className="min-w-0" disabled={Boolean(s.capitalWarning)}>
+        <LpControlsBar
+          mint={s.mint}
+          setMint={s.setMint}
+          loading={s.loading}
+          onRefresh={() => void s.fetchLp(undefined, true)}
+          canExport={Boolean(s.data)}
+          onExportBundle={s.exportLpBundle}
+          isActive={isActive}
+          permalinkState={s.capitalWarning ? undefined : {
+            tab: 'lp',
+            mint: s.mint,
+            lower: s.lowerPct,
+            upper: s.upperPct,
+            cap: s.capitalUsd,
+            horizon: (s.horizonDays === 7 || s.horizonDays === 30 || s.horizonDays === 90 ? s.horizonDays : 30) as 7 | 30 | 90,
+          }}
+        />
+      </fieldset>
 
+      {s.needsRefresh && !s.capitalWarning && <p role="status" className="text-sm text-tq-muted">Select Refresh to load the corrected position.</p>}
       {s.error && <ErrorBanner message={s.error} onRetry={() => void s.fetchLp(undefined, true)} />}
 
-      {s.data && (
+      {(s.data || s.capitalWarning || s.needsRefresh) && (
         <>
           {/* Chart-First 8/4 Asymmetric Workstation: 720h Candlestick Replay Stage + CLMM Inspector Rail */}
           <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
-            <div className="min-w-0 space-y-2.5 lg:col-span-8">
+            {s.data && <div className="min-w-0 space-y-2.5 lg:col-span-8">
               <div className="rounded-md border border-tq-border bg-tq-surface p-2.5 sm:p-3">
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 border-b border-tq-border pb-1.5">
                   <div>
                     <div className="text-[11px] font-medium text-tq-muted">
-                      Live Range Replay &amp; Net Carry Verdict ({s.data.referencePool.name})
+                      Range Replay &amp; Net Carry Verdict ({s.data.referencePool.name})
                     </div>
                     <h2 className="font-display tnum text-2xl font-bold text-tq-ink-strong sm:text-[26px]">
                       {s.topCleanEval
@@ -97,10 +101,10 @@ export function LpPlannerTab({
                   effectiveRangeFeeAprPct={s.topCleanEval.effectiveRangeFeeAprPct}
                 />
               )}
-            </div>
+            </div>}
 
             <aside className="min-w-0 divide-y divide-tq-border rounded-md border border-tq-border bg-tq-surface lg:col-span-4">
-              <div className="grid grid-cols-2 divide-x divide-y divide-tq-border">
+              {s.data && <div className="grid grid-cols-2 divide-x divide-y divide-tq-border">
                 <MetricCard
                   compact
                   flush
@@ -165,11 +169,12 @@ export function LpPlannerTab({
                     tone={(s.data.whaleHolders?.top10Pct ?? 0) > 50 ? 'rose' : 'cyan'}
                   />
                 </div>
-              </div>
+              </div>}
 
               <LpRangeInspector
-                capitalUsd={s.capitalUsd}
-                setCapitalUsd={s.setCapitalUsd}
+                capitalInput={s.capitalInput}
+                setCapitalInput={s.setCapitalInput}
+                capitalWarning={s.capitalWarning}
                 horizonDays={s.horizonDays}
                 setHorizonDays={s.setHorizonDays}
                 lowerPct={s.lowerPct}
@@ -179,7 +184,11 @@ export function LpPlannerTab({
               />
             </aside>
           </div>
+        </>
+      )}
 
+      {s.data && (
+        <>
           <ImpermanentLossChart curve={s.ilCurve} lowerRatio={s.lowerRatio} upperRatio={s.upperRatio} />
           <VolatilityAndCarryPanel volEstimators={s.data.volEstimators} hedgedCarry={s.liveHedgedCarry} />
           <LpPathFrontierPanel

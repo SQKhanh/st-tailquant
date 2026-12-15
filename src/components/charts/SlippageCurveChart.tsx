@@ -15,7 +15,7 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
       <div className="flex h-48 flex-col items-center justify-center gap-1 px-4 text-center text-xs text-tq-muted">
         <span>
           {unroutable.length > 0
-            ? 'Unroutable on Jupiter at tested notionals.'
+            ? 'No verified Jupiter quotes for these sizes.'
             : 'Waiting for live Jupiter quotes...'}
         </span>
         {unroutable[0]?.errorReason && (
@@ -46,7 +46,7 @@ export function SlippageCurveChart({ tiers }: { tiers: SlippageTierPoint[] }) {
         </span>
         <span className="tnum text-tq-warn">
           Dashed line = 25 bps TWAP split threshold
-          {unroutable.length > 0 ? ` · ${unroutable.length} unroutable` : ''}
+          {unroutable.length > 0 ? ` · ${unroutable.length} unavailable` : ''}
         </span>
       </div>
 

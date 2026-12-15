@@ -8,7 +8,7 @@ import { withTtlCache } from '../cache';
 import { cgFetch } from './client';
 import { getPoolDetails } from './pools';
 
-export async function getBatchSolanaTokenPrices(mints: string[]) {
+export async function getBatchSolanaTokenPrices(mints: string[], freshOnly = false, requireAll = false) {
   const unique = Array.from(new Set(mints.filter(Boolean)));
   if (unique.length === 0) {
     return {} as Record<string, { priceUsd: number; marketCapUsd: number; volume24hUsd: number; change24hPct: number }>;
@@ -38,18 +38,22 @@ export async function getBatchSolanaTokenPrices(mints: string[]) {
           `/onchain/simple/networks/solana/token_price/${chunk.join(',')}?include_market_cap=true&include_24hr_vol=true&include_24hr_price_change=true`
         );
         return res.data?.attributes || {};
-      })
+      }, { shouldCache: data => !requireAll || chunk.every(mint => {
+        const p = Number(data.token_prices?.[mint]);
+        return Number.isFinite(p) && p > 0;
+      }) })
     )
   );
 
   for (const r of results) {
+    if (freshOnly && r.stale) continue;
     const prices = r.data.token_prices || {};
     const mcs = r.data.market_cap_usd || {};
     const vols = r.data.h24_volume_usd || {};
     const chgs = r.data.h24_price_change_percentage || {};
     for (const [mint, pStr] of Object.entries(prices)) {
       const priceUsd = Number(pStr || 0);
-      if (priceUsd > 0) {
+      if (Number.isFinite(priceUsd) && priceUsd > 0) {
         out[mint] = {
           priceUsd,
           marketCapUsd: Number(mcs[mint] || 0) || 0,
@@ -279,6 +283,7 @@ export async function getFreshSolSpotUsd() {
       // Fallback to deep Orca pool spot
     }
     const pool = await getPoolDetails('Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE');
+    if (pool.stale) throw new Error('Fresh SOL spot unavailable');
     return { priceUsd: pool.data.basePriceUsd, source: 'coingecko:/pools/SOL-USDC', updatedAtMs: Date.now() };
   });
 }

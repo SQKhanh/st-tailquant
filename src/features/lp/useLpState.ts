@@ -6,7 +6,7 @@ import {
   type BreakEvenVolatilityReport,
   type DeltaHedgedCarryReport,
 } from '@/domain/lp/carry-hedging';
-import { DEFAULT_LP_RANGE } from '@/domain/lp/constants';
+import { DEFAULT_LP_RANGE, LP_DEPOSIT_ERROR, parseLpCapital } from '@/domain/lp/constants';
 import { evaluateLpPools } from '@/domain/lp/evaluator';
 import { buildIlCurve } from '@/domain/lp/math';
 import {
@@ -25,10 +25,13 @@ import {
   notifyDeskSynced,
   useDeskCommandListener,
 } from '@/features/shared/deskCommands';
-import { readClientTabCache, safeFetchJson, writeClientTabCache } from '@/features/shared/fetchClient';
+import { clearClientTabCache, readClientTabCache, safeFetchJson, writeClientTabCache } from '@/features/shared/fetchClient';
 
 export interface LpApiResponse {
   mint: string;
+  poolAddress?: string;
+  stale: boolean;
+  freshUntil?: number;
   referencePool: SolanaPoolSummary;
   pools: SolanaPoolSummary[];
   volatility: {
@@ -47,6 +50,26 @@ export interface LpApiResponse {
   error?: string;
 }
 
+const EXPIRED = 'LP observations expired. Refresh to get a current estimate.';
+
+// Reports issued before the source-clock protocol retain the ordinary tab TTL.
+function expired({ freshUntil }: LpApiResponse, now = Date.now()) {
+  return freshUntil !== undefined && (!Number.isSafeInteger(freshUntil) || now >= freshUntil);
+}
+
+// The selected token may be either side of a pair. A cache hit and a fresh
+// response must attest to the same mint before driving charts or an Audit.
+function matchesLpMint(data: LpApiResponse, mint: string) {
+  const ref = data?.referencePool;
+  if (data?.mint !== mint || data.stale !== false || expired(data) || !ref?.address ||
+      (data.poolAddress !== undefined && data.poolAddress !== ref.address) ||
+      !Array.isArray(data.pools) || !data.pools.every(p => p?.address &&
+        (p.baseMint === mint || p.quoteMint === mint))) return false;
+  const pair = data.pools.find(p => p.address === ref.address);
+  return Boolean(pair && (!ref.baseMint || ref.baseMint === pair.baseMint) &&
+    (!ref.quoteMint || ref.quoteMint === pair.quoteMint));
+}
+
 export function useLpState(
   selectedMintOverride?: string | null,
   initialPermalink?: TailQuantPermalinkState | null
@@ -57,7 +80,9 @@ export function useLpState(
       ? selectedMintOverride
       : lpP?.mint ?? PRESET_TOKENS[0].mint;
   const [mint, setMint] = useState(initialMint);
-  const [capitalUsd, setCapitalUsd] = useState(lpP?.cap ?? 10_000);
+  const [capitalInput, setCapitalInput] = useState(lpP?.invalidLpCapital ? '' : String(lpP?.cap ?? 10_000));
+  const capitalUsd = parseLpCapital(capitalInput) ?? 0;
+  const capitalWarning = capitalUsd ? null : LP_DEPOSIT_ERROR;
   const [horizonDays, setHorizonDays] = useState<number>(lpP?.horizon ?? 30);
   const [lowerPct, setLowerPct] = useState<number>(lpP?.lower ?? DEFAULT_LP_RANGE.lowerPct);
   const [upperPct, setUpperPct] = useState<number>(lpP?.upper ?? DEFAULT_LP_RANGE.upperPct);
@@ -71,19 +96,53 @@ export function useLpState(
     paramsRef.current = { capitalUsd, horizonDays, lowerRatio, upperRatio };
   }, [capitalUsd, horizonDays, lowerRatio, upperRatio]);
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<LpApiResponse | null>(null);
+  const [fetching, setLoading] = useState(!capitalWarning);
+  const [failure, setFailure] = useState<{ mint: string; message: string } | null>(null);
+  const [observation, setData] = useState<LpApiResponse | null>(null);
+  const selected = observation?.mint === mint ? observation : null;
+  const elapsed = selected && (selected.stale || expired(selected));
+  const data = elapsed || capitalWarning ? null : selected;
+  const error = elapsed ? EXPIRED : failure?.mint === mint ? failure.message : null;
+  // An invalid inbound link gets an editable draft, not an implicit $10k request.
+  const needsRefresh = !observation && !failure && !fetching;
+  const loading = !capitalWarning && (fetching || (!needsRefresh && !data && !error));
+
+  // Retire only this mounted snapshot. Never mutate the tab cache or replace
+  // a newer observation if an old timer runs late.
+  const retire = useCallback((source: LpApiResponse) => {
+    setData(active => active === source ? { ...source, stale: true } : active);
+  }, []);
+
+  useEffect(() => {
+    if (!observation || observation.stale || observation.freshUntil === undefined) return;
+    const deadline = observation.freshUntil;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      clearTimeout(timer);
+      const left = deadline - Date.now();
+      if (left > 0) timer = setTimeout(check, Math.min(left, 60_000));
+      else retire(observation);
+    };
+    timer = setTimeout(check, Math.max(0, Math.min(deadline - Date.now(), 60_000)));
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('pageshow', check);
+    };
+  }, [observation, retire]);
 
   const requestId = useRef(0);
   const fetchLp = useCallback(
     async (signal?: AbortSignal, bypassCache = false) => {
+      const cur = paramsRef.current;
+      if (!cur.capitalUsd) return;
       const id = ++requestId.current;
       setLoading(true);
       setData(null);
-      setError(null);
+      setFailure(null);
       try {
-        const cur = paramsRef.current;
         const params = new URLSearchParams({
           mint,
           capital: String(cur.capitalUsd),
@@ -92,24 +151,30 @@ export function useLpState(
           upper: cur.upperRatio.toFixed(4),
         });
         const url = `/api/lp?${params.toString()}`;
-        if (!bypassCache) {
-          const cached = readClientTabCache<LpApiResponse>(url, 30_000);
-          if (cached) {
-            setData(cached);
-            notifyDeskSynced();
-            setLoading(false);
-            return;
-          }
+        const cached = bypassCache ? null : readClientTabCache<LpApiResponse>(url);
+        if (cached && matchesLpMint(cached, mint)) {
+          setData(cached);
+          notifyDeskSynced();
+          return;
         }
+        if (cached && expired(cached)) {
+          clearClientTabCache(url);
+          throw new Error(EXPIRED);
+        }
+        // Never roll back to a superseded APR after a failed refresh.
+        clearClientTabCache(url);
         const json = await safeFetchJson<LpApiResponse>(url, { signal });
         if (signal?.aborted || id !== requestId.current) return;
+        if (!matchesLpMint(json, mint)) {
+          throw new Error('No current LP data for this mint. Please retry.');
+        }
         writeClientTabCache(url, json);
         setData(json);
         notifyDeskSynced();
       } catch (e) {
         if (!signal?.aborted && id === requestId.current) {
           setData(null);
-          setError(e instanceof Error ? e.message : 'LP evaluation failed');
+          setFailure({ mint, message: e instanceof Error ? e.message : 'LP evaluation failed' });
         }
       } finally {
         if (!signal?.aborted && id === requestId.current) setLoading(false);
@@ -119,12 +184,15 @@ export function useLpState(
   );
 
   useEffect(() => {
-    requestId.current++;
+    if (!paramsRef.current.capitalUsd) return;
+    const generation = requestId;
+    const scheduled = ++generation.current;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      void fetchLp(ctrl.signal);
+      if (scheduled === generation.current) void fetchLp(ctrl.signal);
     }, 60);
     return () => {
+      generation.current++;
       ctrl.abort();
       clearTimeout(t);
     };
@@ -148,7 +216,7 @@ export function useLpState(
   const topCleanEval = evaluations.find((e) => !e.isAnomalyFlagged) ?? evaluations[0];
 
   const liveHedgedCarry = useMemo(() => {
-    if (!data || !topCleanEval) return data?.hedgedCarry ?? null;
+    if (!data || !topCleanEval) return null;
     const baseCarry = data.hedgedCarry;
     const targetSymbol =
       data.referencePool?.baseSymbol || PRESET_TOKENS.find((t) => t.mint === mint)?.symbol || 'SOL';
@@ -170,7 +238,7 @@ export function useLpState(
   }, [data, topCleanEval, horizonDays, lowerRatio, upperRatio, mint]);
 
   const liveEmpiricalReplay = useMemo(() => {
-    if (!data?.ohlcvBars?.length || !topCleanEval) return data?.empiricalReplay ?? null;
+    if (!data?.ohlcvBars?.length || !topCleanEval) return null;
     return simulateEmpiricalLpPathReplay({
       bars: data.ohlcvBars,
       lowerRatio,
@@ -184,7 +252,7 @@ export function useLpState(
   }, [data, topCleanEval, lowerRatio, upperRatio, capitalUsd, horizonDays]);
 
   const liveRangeFrontier = useMemo(() => {
-    if (!data?.ohlcvBars?.length || !topCleanEval) return data?.rangeFrontier ?? null;
+    if (!data?.ohlcvBars?.length || !topCleanEval) return null;
     return buildRangeWidthFrontier({
       bars: data.ohlcvBars,
       capitalUsd,
@@ -197,8 +265,12 @@ export function useLpState(
 
   const exportLpBundle = useCallback(() => {
     if (!data || data.mint !== mint || loading) return;
+    // A suspended tab may deliver the button or E shortcut before its timer.
+    const generatedAtMs = Date.now();
+    if (expired(data, generatedAtMs)) return retire(data);
     downloadDeskAuditBundle({
       desk: 'lp',
+      generatedAtMs,
       filenameSlug: `${mint.slice(0, 6)}-${horizonDays}d`,
       permalinkState: {
         tab: 'lp',
@@ -210,13 +282,19 @@ export function useLpState(
       },
       inputs: { mint, capitalUsd, horizonDays, lowerPct, upperPct },
       outputs: {
-        lp: data,
+        // Market evidence and its original deadline stay immutable. Every
+        // scenario-dependent value must belong to the inspector's active run.
+        lp: {
+          ...data, capitalUsd, horizonDays, lowerRatio, upperRatio, evaluations, ilCurve,
+          hedgedCarry: liveHedgedCarry, empiricalReplay: liveEmpiricalReplay, rangeFrontier: liveRangeFrontier,
+        },
         liveHedgedCarry,
         liveEmpiricalReplay,
         liveRangeFrontier,
       },
     });
-  }, [loading, mint, capitalUsd, horizonDays, lowerPct, upperPct, data, liveHedgedCarry, liveEmpiricalReplay, liveRangeFrontier]);
+  }, [loading, mint, capitalUsd, horizonDays, lowerPct, upperPct, data, retire, lowerRatio, upperRatio,
+    evaluations, ilCurve, liveHedgedCarry, liveEmpiricalReplay, liveRangeFrontier]);
 
   useDeskCommandListener('lp', {
     onRefresh: () => void fetchLp(undefined, true),
@@ -225,7 +303,8 @@ export function useLpState(
 
   return {
     mint, setMint,
-    capitalUsd, setCapitalUsd,
+    capitalUsd, capitalInput, setCapitalInput, capitalWarning, needsRefresh,
+    setCapitalUsd: (n: number) => setCapitalInput(String(n)),
     horizonDays, setHorizonDays,
     lowerPct, setLowerPct,
     upperPct, setUpperPct,

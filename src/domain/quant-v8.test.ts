@@ -172,8 +172,10 @@ describe('TailQuant v8.0 Econometric Frontier & Invariants (18–25)', () => {
     ]);
 
     expect(corr.pearsonMatrix[0][0]).toBe(1);
-    expect(corr.pearsonMatrix[0][1]).toBeCloseTo(corr.pearsonMatrix[1][0], 8);
-    expect(Math.abs(corr.pearsonMatrix[0][2])).toBeLessThanOrEqual(1);
+    const [, wifCorr, nvdaCorr] = corr.pearsonMatrix[0];
+    if (wifCorr === null || nvdaCorr === null) throw new Error('Expected measured SOL peers');
+    expect(corr.pearsonMatrix[1][0]).toBeCloseTo(wifCorr, 8);
+    expect(Math.abs(nvdaCorr)).toBeLessThanOrEqual(1);
     expect(corr.bestDiversifierSymbol).toBe('NVDAx');
 
     const mockPool = (dex: string, px: number, feeBps: number, resUsd: number): SolanaPoolSummary => ({
@@ -211,9 +213,8 @@ describe('TailQuant v8.0 Econometric Frontier & Invariants (18–25)', () => {
     expect(disc[0].isNetExecutable).toBe(false);
   });
 
-  it('locks 0/9 unprofitable sensitivity grid never labeled ROBUST (returns UNPROFITABLE + 0%)', () => {
-    const declining = buildBars(120, -0.008, false);
-    const grid = runParameterSensitivityGrid('DecliningPool111', 'TEST / USDC', declining, {
+  it('separates 9 inactive rules from 9 real losses, neither is ROBUST', () => {
+    const evaluate = (series: OhlcvBar[]) => runParameterSensitivityGrid('DecliningPool111', 'TEST / USDC', series, {
       strategy: 'ema_breakout',
       capitalUsd: 10_000,
       positionPct: 50,
@@ -222,6 +223,20 @@ describe('TailQuant v8.0 Econometric Frontier & Invariants (18–25)', () => {
       poolReserveUsd: 50_000,
       timeframeSeconds: 3600,
     });
+    const inactive = evaluate(buildBars(120, -0.008, false));
+    expect(inactive.cells).toHaveLength(9);
+    expect(inactive.cells.every(c => c.tradeCount === 0 && c.oosNetReturnPct === null && c.oosSharpeRatio === null)).toBe(true);
+    expect(inactive).toMatchObject({ fragilityStatus: 'N_A', positiveOosCount: null, stabilityScorePct: null });
+
+    // A small initial rally on the held-out segment triggers real entries before the loss.
+    let price = 100;
+    const grid = evaluate(buildBars(120).map((bar, i) => {
+      const open = price;
+      price *= i >= 72 && i < 84 ? 1.003 : .992;
+      return { ...bar, open, high: Math.max(open, price) * 1.018, low: Math.min(open, price) * .985, close: price };
+    }));
+    expect(grid.cells).toHaveLength(9);
+    expect(grid.cells.every(c => c.tradeCount > 0 && c.oosNetReturnPct !== null && c.oosNetReturnPct < 0)).toBe(true);
     expect(grid.positiveOosCount).toBe(0);
     expect(grid.medianOosReturnPct).toBeLessThanOrEqual(0);
     expect(grid.fragilityStatus).toBe('UNPROFITABLE');
