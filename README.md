@@ -7,7 +7,7 @@
 - **60-Second Executive Risk Memo:** [https://st-tailquant.vercel.app/brief](https://st-tailquant.vercel.app/brief)
 - **Verification Ledger & Formulas:** [https://st-tailquant.vercel.app/methodology](https://st-tailquant.vercel.app/methodology)
 - **Public Repository:** [https://github.com/SQKhanh/st-tailquant](https://github.com/SQKhanh/st-tailquant)
-- **Demo Video (<= 3 min):** *Recording / uploading prior to Superteam Earn submission*
+- **Demo Video (<= 3 min):** [https://youtu.be/s4hi8ws7s8g](https://youtu.be/s4hi8ws7s8g) (`2m17s` live walkthrough)
 
 How much of a strategy survives fees, price impact and the pools that stopped trading? TailQuant lets Solana traders replay the result, then inspect executable size and LP risk before putting capital to work. The sample workflow is read-only.
 
