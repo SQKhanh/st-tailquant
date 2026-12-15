@@ -21,8 +21,7 @@ export async function GET(req: Request) {
           lower: searchParams.get('lower'),
           upper: searchParams.get('upper'),
         },
-        telemetry,
-        req.signal
+        telemetry
       );
       return { body, headers: lpCacheHeaders(body) };
     },

@@ -49,11 +49,10 @@ export async function getTokenOhlcv(
   const key = `tokohlcv:v2:${mint}:${timeframe}:${safeAgg}:${safeLimit}:${includeInactiveSource ? '1' : '0'}`;
   return withTtlCache(key, 90_000, async () => {
     const res = await cgFetch<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
-      `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/ohlcv/${encodeURIComponent(timeframe)}?aggregate=${safeAgg}&limit=${safeLimit}&include_inactive_source=${includeInactiveSource ? 'true' : 'false'}`,
-      signal
+      `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/ohlcv/${encodeURIComponent(timeframe)}?aggregate=${safeAgg}&limit=${safeLimit}&include_inactive_source=${includeInactiveSource ? 'true' : 'false'}`
     );
     return decodeCandles(res?.data?.attributes?.ohlcv_list);
-  });
+  }, { signal });
 }
 
 export async function getDeadSolanaCohort(

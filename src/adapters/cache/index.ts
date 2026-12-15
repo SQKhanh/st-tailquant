@@ -32,17 +32,41 @@ export function buildPublicCacheHeaders(sMaxAge = 30, swr = 120): Record<string,
   };
 }
 
+// Waiters share the underlying fetch/cache work, while an individual caller's
+// AbortSignal rejects only that caller without cancelling the shared inflight load.
+function raceCallerAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new Error('Request aborted by client'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error('Request aborted by client'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
 export async function withTtlCache<T>(
   key: string,
   ttlMs: number,
   fetcher: () => Promise<T>,
-  options?: { shouldCache?: (value: T) => boolean; expiresAt?: (value: T) => number }
+  options?: { shouldCache?: (value: T) => boolean; expiresAt?: (value: T) => number; signal?: AbortSignal }
 ): Promise<CachedResult<T>> {
+  const signal = options?.signal;
+  if (signal?.aborted) throw new Error('Request aborted by client');
+
   // Join the whole read/refresh decision, not just the provider call. A
   // fallback (including its age and stale flag) must be identical for waiters.
   const flight = ttlMs + ':' + key;
   const running = inflight.get(flight) as Promise<CachedResult<T>> | undefined;
-  if (running) return { ...await running, cached: true };
+  if (running) return raceCallerAbort(running.then((hit) => ({ ...hit, cached: true })), signal);
 
   const load = async (): Promise<CachedResult<T>> => {
     const store = getCacheStore();
@@ -77,7 +101,7 @@ export async function withTtlCache<T>(
   };
   const result = load().finally(() => inflight.delete(flight));
   inflight.set(flight, result);
-  return result;
+  return raceCallerAbort(result, signal);
 }
 
 export type { CachedResult, CacheEntry, CacheStore, RateLimitDecision, RateLimiter } from './types';

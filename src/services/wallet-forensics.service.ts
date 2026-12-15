@@ -17,13 +17,6 @@ export interface WalletForensicsResult {
   ageSeconds: number;
 }
 
-function combineAbortSignals(external: AbortSignal | undefined, timeoutMs: number): AbortSignal {
-  const t = AbortSignal.timeout(timeoutMs);
-  if (!external) return t;
-  if (typeof AbortSignal.any === 'function') return AbortSignal.any([external, t]);
-  return t;
-}
-
 async function raceAbort<T>(
   promise: Promise<T>,
   signal: AbortSignal,
@@ -58,7 +51,7 @@ export async function runWalletForensicsService(
 
   telemetry?.addUpstream('coingecko');
   const cachedRes = await withTtlCache(`wallet:forensics:v1:${address}`, 45_000, async () => {
-    const fanSignal = combineAbortSignals(signal, 8_800);
+    const fanSignal = AbortSignal.timeout(8_800);
     const tradesRes = await raceAbort(
       getWalletSolanaTrades(address, fanSignal),
       fanSignal,
@@ -146,7 +139,7 @@ export async function runWalletForensicsService(
       hourOhlcvByPool,
       crossPoolMidByBaseMint,
     });
-  });
+  }, { signal });
 
   telemetry?.recordCacheState(cachedRes);
   return {

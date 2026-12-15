@@ -28,8 +28,7 @@ export async function GET(req: Request) {
           executionTiming: searchParams.get('executionTiming'),
           customPools: searchParams.get('customPools'),
         },
-        telemetry,
-        req.signal
+        telemetry
       );
       return {
         body,

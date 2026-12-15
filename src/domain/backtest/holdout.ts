@@ -3,17 +3,18 @@ import type {
 } from './types';
 
 const MIN_SPLIT_BARS = 30;
-export const splitAt = (n: number) => n < MIN_SPLIT_BARS ? 0 : Math.floor(n * .6);
+export const splitAt = (n: number) => (!Number.isFinite(n) || n < MIN_SPLIT_BARS ? 0 : Math.floor(n * 0.6));
 
 export function missingSplit(n: number | null): WalkForwardValidationReport {
-  const short = n !== null && n < MIN_SPLIT_BARS;
+  const finite = n !== null && Number.isFinite(n) ? n : null;
+  const short = finite !== null && finite < MIN_SPLIT_BARS;
   return {
     status: short ? 'insufficient' : 'unavailable',
     isValid: false,
     reason: short
-      ? n + ' of ' + MIN_SPLIT_BARS + ' bars required. No out-of-sample test was run.'
+      ? finite + ' of ' + MIN_SPLIT_BARS + ' bars required. No out-of-sample test was run.'
       : 'The split could not be verified. Run the audit again.',
-    splitRatioPct: 60, availableBarCount: n, isBarCount: 0, oosBarCount: 0,
+    splitRatioPct: 60, availableBarCount: finite, isBarCount: 0, oosBarCount: 0,
     isTradeCount: null, oosTradeCount: null, isNetReturnPct: null, oosNetReturnPct: null,
     isSharpeRatio: null, oosSharpeRatio: null, sharpeDegradationPct: null, overfitRisk: 'N_A',
   };
@@ -87,10 +88,18 @@ export function summarizeGrid(
     return { strategy, gridAxisLabel, cells, positiveOosCount: null, medianOosReturnPct: null,
       medianOosSharpe: null, stabilityScorePct: null, fragilityStatus: 'N_A' };
   }
+  const champion = active.find(c => c.isChampion);
+  if (
+    !champion ||
+    !Number.isFinite(champion.oosNetReturnPct) ||
+    active.some(c => !Number.isFinite(c.oosNetReturnPct) || !Number.isFinite(c.oosSharpeRatio))
+  ) {
+    return missingGrid(strategy);
+  }
   const returns = active.map(c => c.oosNetReturnPct!).sort((a, b) => a - b);
   const sharpes = active.map(c => c.oosSharpeRatio!).sort((a, b) => a - b);
   const positiveOosCount = returns.filter(v => v > 0).length;
-  const champ = active.find(c => c.isChampion)!.oosNetReturnPct!;
+  const champ = champion.oosNetReturnPct!;
   const sameSignCount = returns.filter(v => (v >= 0) === (champ >= 0)).length;
   let fragilityStatus: ParameterSensitivitySummary['fragilityStatus'] = 'ROBUST';
   if (!positiveOosCount) fragilityStatus = 'UNPROFITABLE';

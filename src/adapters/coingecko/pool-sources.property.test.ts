@@ -1,6 +1,6 @@
 import { afterEach,beforeEach,expect,it,vi } from 'vitest';
 import { getCacheStore } from '@/adapters/cache';
-import { getPoolOhlcv,getSolanaPoolsDiscovery } from '@/adapters/coingecko/pools';
+import { getPoolDetails,getPoolOhlcv,getSolanaPoolsDiscovery } from '@/adapters/coingecko/pools';
 const upstream=vi.hoisted(()=>({cgFetch:vi.fn(),mapRawPool:vi.fn()}));
 vi.mock('@/adapters/coingecko/client',()=>upstream);
 beforeEach(()=>{
@@ -38,4 +38,36 @@ it('preserves each of 16 masks of missing discovery arrays, distinct from valid 
     if(failed.length===4)await expect(result).rejects.toThrow();
     else await expect(result).resolves.toMatchObject({data:{sourceFailures:failed,bluechips:[],trending:[],newPools:[],microLongTail:[]}});
   }
+});
+it('[HIGH-01] prevents caller aborts on pool adapters from poisoning shared inflight cgFetch or subsequent callers', async () => {
+  let resolveBar!: (val: unknown) => void;
+  let resolvePool!: (val: unknown) => void;
+  upstream.cgFetch.mockImplementation((path: string) =>
+    path.includes('/ohlcv/')
+      ? new Promise((r) => { resolveBar = r; })
+      : new Promise((r) => { resolvePool = r; })
+  );
+
+  const acA = new AbortController();
+  const acB = new AbortController();
+  const ohlcvA = getPoolOhlcv('pool-abort-test', 'hour', 1, 24, acA.signal);
+  const ohlcvB = getPoolOhlcv('pool-abort-test', 'hour', 1, 24, acB.signal);
+  const detA = getPoolDetails('pool-abort-test', acA.signal);
+  const detB = getPoolDetails('pool-abort-test', acB.signal);
+
+  acA.abort();
+  await expect(ohlcvA).rejects.toThrow('Request aborted by client');
+  await expect(detA).rejects.toThrow('Request aborted by client');
+
+  expect(upstream.cgFetch).toHaveBeenCalledTimes(2);
+  for (const call of upstream.cgFetch.mock.calls) {
+    expect(call.length).toBe(1);
+  }
+
+  resolveBar({ data: { attributes: { ohlcv_list: [[1_700_000_000, 10, 12, 9, 11, 100]] } } });
+  upstream.mapRawPool.mockReturnValue({ address: 'pool-abort-test', reserveUsd: 50_000 });
+  resolvePool({ data: { attributes: { address: 'pool-abort-test' } } });
+
+  await expect(ohlcvB).resolves.toMatchObject({ data: [{ timestamp: 1_700_000_000, close: 11 }] });
+  await expect(detB).resolves.toMatchObject({ data: { address: 'pool-abort-test' } });
 });

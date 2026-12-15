@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { withTtlCache } from './index';
 import { MemoryLruCacheStore, MemoryRateLimiter } from './memory-lru';
 import {
   getUpstashConfig,
@@ -189,5 +190,36 @@ describe('CacheStore Bounded LRU & Distributed RateLimiter Contract', () => {
       else process.env.KV_REST_API_TOKEN = prevKvTok;
       vi.resetModules();
     }
+  });
+
+  it('[HIGH-01] isolates client AbortSignal from shared inflight upstream load & subsequent callers', async () => {
+    let fetchCalls = 0;
+    let release!: (val: string) => void;
+    const key = `abort-isolation-${Date.now()}-${Math.random()}`;
+    const fetcher = () => {
+      fetchCalls += 1;
+      return new Promise<string>((resolve) => {
+        release = resolve;
+      });
+    };
+
+    const ctrlA = new AbortController();
+    const ctrlB = new AbortController();
+
+    const pA = withTtlCache(key, 60_000, fetcher, { signal: ctrlA.signal });
+    const pB = withTtlCache(key, 60_000, fetcher, { signal: ctrlB.signal });
+    const pC = withTtlCache(key, 60_000, fetcher);
+
+    ctrlA.abort();
+    await expect(pA).rejects.toThrow('Request aborted by client');
+
+    release('shared-live-value');
+    await expect(pB).resolves.toMatchObject({ data: 'shared-live-value', stale: false });
+    await expect(pC).resolves.toMatchObject({ data: 'shared-live-value', stale: false });
+    expect(fetchCalls).toBe(1);
+
+    const pD = await withTtlCache(key, 60_000, fetcher);
+    expect(pD).toMatchObject({ data: 'shared-live-value', cached: true, stale: false });
+    expect(fetchCalls).toBe(1);
   });
 });

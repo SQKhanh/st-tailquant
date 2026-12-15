@@ -153,7 +153,7 @@ export async function runCashAndCarryService(
     `exec:carry:v1:${sizeUsd}:${perpTakerBps}`,
     45_000,
     async () => {
-      const { fanSig, cleanup } = linkAbortSignal(signal, 8_800);
+      const { fanSig, cleanup } = linkAbortSignal(undefined, 8_800);
       try {
         const mints = CARRY_CANDIDATE_TOKENS.map((t) => t.mint);
         const [pricesMap, freshSol, rawTickers] = await Promise.all([
@@ -188,7 +188,8 @@ export async function runCashAndCarryService(
       } finally {
         cleanup();
       }
-    }
+    },
+    { signal }
   );
 
   telemetry?.recordCacheState(cacheRes);

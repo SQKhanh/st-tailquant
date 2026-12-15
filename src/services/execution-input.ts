@@ -5,7 +5,11 @@ import { ServiceHttpError } from './telemetry';
 // larger quote with the smaller amount requested by the client.
 export function orderNotional(value?: string | number | null): number {
   if (value == null || value === '') return 25_000;
-  const n = Number(value);
+  const raw = String(value).trim();
+  if (!/^\d+$/.test(raw)) {
+    throw new ServiceHttpError(400, 'Order size must be a whole dollar amount from 100 to 5,000,000');
+  }
+  const n = Number(raw);
   if (!Number.isSafeInteger(n) || n < 100 || n > 5_000_000) {
     throw new ServiceHttpError(400, 'Order size must be a whole dollar amount from 100 to 5,000,000');
   }

@@ -17,8 +17,7 @@ export async function GET(req: Request) {
           sizeUsd: searchParams.get('sizeUsd') || searchParams.get('orderUsd'),
           perpTakerBps: searchParams.get('perpTakerBps'),
         },
-        telemetry,
-        req.signal
+        telemetry
       );
       return { body, headers: buildPublicCacheHeaders(30, 180) };
     },

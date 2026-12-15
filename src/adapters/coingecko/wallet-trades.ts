@@ -45,7 +45,7 @@ export async function getWalletSolanaTrades(
             is_anomalous?: boolean;
           };
         }>;
-      }>(`/onchain/networks/solana/wallets/${encodeURIComponent(clean)}/trades?page=1`, signal);
+      }>(`/onchain/networks/solana/wallets/${encodeURIComponent(clean)}/trades?page=1`);
 
       return (raw.data || [])
         .map((item): RawWalletTradeEntry | null => {
@@ -74,7 +74,7 @@ export async function getWalletSolanaTrades(
     } catch {
       return [];
     }
-  });
+  }, { signal });
 }
 
 export async function getPoolsMulti(
@@ -86,8 +86,7 @@ export async function getPoolsMulti(
   const cacheKey = `poolsmulti:v1:${unique.slice().sort().join(',')}`;
   const res = await withTtlCache(cacheKey, 60_000, async () => {
     const raw = await cgFetch<{ data?: RawPool[] }>(
-      `/onchain/networks/solana/pools/multi/${unique.map(encodeURIComponent).join(',')}?include=base_token,quote_token,dex`,
-      signal
+      `/onchain/networks/solana/pools/multi/${unique.map(encodeURIComponent).join(',')}?include=base_token,quote_token,dex`
     );
     const out: Record<string, SolanaPoolSummary> = {};
     for (const p of raw.data || []) {
@@ -95,6 +94,6 @@ export async function getPoolsMulti(
       if (mapped.address) out[mapped.address] = mapped;
     }
     return out;
-  });
+  }, { signal });
   return res.data;
 }

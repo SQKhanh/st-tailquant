@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { summarizeSplit } from './backtest/holdout';
+import { missingGrid, splitAt, summarizeGrid, summarizeSplit } from './backtest/holdout';
 import { runBacktest } from './backtest/engine';
 import { runWalkForwardValidation, runParameterSensitivityGrid } from './backtest/validation';
 import type { BacktestParams, BacktestStrategyId } from './backtest/types';
@@ -85,5 +85,31 @@ describe('Risk and relative Sharpe drift are distinct claims', () => {
       if (Math.abs(sr) < .1) expect(wf.sharpeDegradationPct).toBeNull();
       else expect(wf.sharpeDegradationPct).toBeCloseTo(100 * (end - sr) / Math.abs(sr), 10);
     }
+  });
+
+  it('[MEDIUM-01] guards splitAt(NaN/Infinity) and summarizes missing-champion or non-finite OOS grids safely', () => {
+    for (const bad of [NaN, Infinity, -Infinity, -5, 0, 29]) {
+      expect(splitAt(bad)).toBe(0);
+    }
+    const badWf = summarizeSplit(NaN, { tradeCount: 1, netReturnPct: 1, sharpeRatio: 1 }, { tradeCount: 1, netReturnPct: 1, sharpeRatio: 1 });
+    expect(badWf).toMatchObject({ status: 'unavailable', isValid: false, availableBarCount: null, overfitRisk: 'N_A' });
+
+    const cellsWithoutChampion = Array.from({ length: 9 }, (_, i) => ({
+      label: `cell-${i}`,
+      paramOverrides: { emaFast: 7, emaSlow: 17 },
+      tradeCount: 2,
+      fullNetReturnPct: 1,
+      oosNetReturnPct: 2,
+      oosSharpeRatio: 0.8,
+      isChampion: false,
+    }));
+    expect(summarizeGrid('ema_breakout', 'Axis', cellsWithoutChampion)).toEqual(missingGrid('ema_breakout'));
+
+    const cellsWithNonFiniteOos = cellsWithoutChampion.map((c, i) => ({
+      ...c,
+      isChampion: i === 4,
+      oosNetReturnPct: i === 4 ? NaN : c.oosNetReturnPct,
+    }));
+    expect(summarizeGrid('ema_breakout', 'Axis', cellsWithNonFiniteOos)).toEqual(missingGrid('ema_breakout'));
   });
 });

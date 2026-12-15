@@ -150,4 +150,16 @@ describe('API Routes: TailQuant v10.0 HTTP Status, Rate-Limit, Scrubbing & Cachi
       expect(errJson.error!.length).toBeGreaterThan(0);
     }
   });
+
+  it('[HIGH-01] routes never forward client req.signal into shared cached service calls', async () => {
+    mocks.runBacktestService.mockResolvedValue({ mode: 'basket', stale: false, basket: { cohortMeta: { partial: false } } });
+    mocks.runLpService.mockResolvedValue({ stale: false, freshUntil: Date.now() + 60_000, pool: { address: SOL_MINT } });
+    const ac = new AbortController();
+    await getBacktest(new Request(`http://localhost:3002/api/backtest?mode=basket`, { signal: ac.signal }));
+    await getLp(new Request(`http://localhost:3002/api/lp?mint=${SOL_MINT}`, { signal: ac.signal }));
+    expect(mocks.runBacktestService).toHaveBeenCalledTimes(1);
+    expect(mocks.runBacktestService.mock.calls[0]?.[2]).toBeUndefined();
+    expect(mocks.runLpService).toHaveBeenCalledTimes(1);
+    expect(mocks.runLpService.mock.calls[0]?.[2]).toBeUndefined();
+  });
 });

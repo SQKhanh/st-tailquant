@@ -12,7 +12,7 @@ async function executeRollup(
   return withTelemetry(
     '/api/wallet/rollup',
     async (telemetry) => {
-      const body = await runWalletRollupService(rawAddresses, telemetry, req.signal);
+      const body = await runWalletRollupService(rawAddresses, telemetry);
       return {
         body,
         headers: { 'Cache-Control': 'no-store' },

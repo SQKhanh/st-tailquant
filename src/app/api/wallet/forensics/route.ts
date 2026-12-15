@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   return withTelemetry(
     '/api/wallet/forensics',
     async (telemetry) => {
-      const body = await runWalletForensicsService(address, telemetry, req.signal);
+      const body = await runWalletForensicsService(address, telemetry);
       return {
         body,
         headers: { 'Cache-Control': 'no-store' },

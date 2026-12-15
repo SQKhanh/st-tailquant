@@ -82,8 +82,11 @@ async function loadQuote(
   if (!positiveU64(amountAtomic)) throw new Error('Invalid input amount');
   const safeSlip = Math.round(slippageBps);
   const key = `jupq:v2:${inputMint}:${outputMint}:${amountAtomic}:${safeSlip}`;
-  const res = await withTtlCache(key, 30_000, () =>
-    rawFetchJupiterQuote(inputMint, outputMint, amountAtomic, safeSlip, signal)
+  const res = await withTtlCache(
+    key,
+    30_000,
+    () => rawFetchJupiterQuote(inputMint, outputMint, amountAtomic, safeSlip),
+    { signal }
   );
   if (res.stale) throw new Error('Fresh Jupiter quote unavailable');
   return res;
@@ -160,7 +163,7 @@ export async function auditJupiterSlippageCurve(params: {
           // The notional printed to cents must match the actual atomic quantity.
           if (!buy && Math.abs(expectedOutUi - orderUsd) >= 0.005) throw new Error('Coarse token units');
           const q = await fetchJupiterQuote(
-            buy ? USDC_MINT : targetMint, buy ? targetMint : USDC_MINT, amount, 100, signal
+            buy ? USDC_MINT : targetMint, buy ? targetMint : USDC_MINT, amount, 100
           );
           const jupiterOutUi = Number(q.outAmount) / (buy ? scale : 1e6);
           return {
@@ -224,7 +227,7 @@ export async function auditJupiterSlippageCurve(params: {
     });
 
     return { points, baselineJupiterPriceUsd: baselinePrice, crossVenueBasisBps };
-  }, { shouldCache: data => data.points.every(p => !p.error) });
+  }, { shouldCache: data => data.points.every(p => !p.error), signal });
   if (result.stale) throw new Error('Fresh Jupiter curve unavailable');
   return result;
 }

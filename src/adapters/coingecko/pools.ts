@@ -7,12 +7,11 @@ import { cgFetch, mapRawPool, type RawPool } from './client';
 export async function getPoolDetails(poolAddress: string, signal?: AbortSignal) {
   return withTtlCache(`pool:${poolAddress}`, 60_000, async () => {
     const res = await cgFetch<{ data: RawPool }>(
-      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}?include=base_token,quote_token,dex`,
-      signal
+      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}?include=base_token,quote_token,dex`
     );
     if (res.data?.attributes?.address !== poolAddress) throw new Error('Mismatched pool address');
     return mapRawPool(res.data);
-  });
+  }, { signal });
 }
 
 export async function getPoolOhlcv(
@@ -29,28 +28,24 @@ export async function getPoolOhlcv(
   const key = `ohlcv:v2:${poolAddress}:${timeframe}:${safeAgg}:${safeLimit}:${currency}`;
   return withTtlCache(key, 60_000, async () => {
     const res = await cgFetch<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(
-      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${encodeURIComponent(timeframe)}?aggregate=${safeAgg}&limit=${safeLimit}${curParam}`,
-      signal
+      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/${encodeURIComponent(timeframe)}?aggregate=${safeAgg}&limit=${safeLimit}${curParam}`
     );
     return decodeCandles(res?.data?.attributes?.ohlcv_list);
-  });
+  }, { signal });
 }
 
 export async function getSolanaPoolsDiscovery(signal?: AbortSignal) {
   return withTtlCache('pools:discovery:v4', 60_000, async () => {
     const results = await Promise.allSettled([
       cgFetch<{ data: RawPool[] }>(
-        '/onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1',
-        signal
+        '/onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1'
       ),
-      cgFetch<{ data: RawPool[] }>('/onchain/networks/solana/new_pools?page=1', signal),
+      cgFetch<{ data: RawPool[] }>('/onchain/networks/solana/new_pools?page=1'),
       cgFetch<{ data: RawPool[] }>(
-        '/onchain/pools/megafilter?networks=solana&reserve_in_usd_min=2500&reserve_in_usd_max=80000&h24_volume_usd_min=5000&sort=h24_volume_usd_desc&page=1',
-        signal
+        '/onchain/pools/megafilter?networks=solana&reserve_in_usd_min=2500&reserve_in_usd_max=80000&h24_volume_usd_min=5000&sort=h24_volume_usd_desc&page=1'
       ),
       cgFetch<{ data: RawPool[] }>(
-        `/onchain/networks/solana/pools/multi/${PRESET_POOLS.map((p) => p.address).join(',')}`,
-        signal
+        `/onchain/networks/solana/pools/multi/${PRESET_POOLS.map((p) => p.address).join(',')}`
       ),
     ]);
 
@@ -67,7 +62,7 @@ export async function getSolanaPoolsDiscovery(signal?: AbortSignal) {
     });
     if (sourceFailures.length === names.length) throw new Error('Pool discovery unavailable');
     return { sourceFailures, bluechips, trending, newPools, microLongTail };
-  });
+  }, { signal });
 }
 
 export async function searchSolanaPools(query: string) {
@@ -83,11 +78,10 @@ export async function searchSolanaPools(query: string) {
 export async function getTokenPools(mint: string, signal?: AbortSignal) {
   return withTtlCache(`tokpools:${mint}`, 60_000, async () => {
     const res = await cgFetch<{ data: RawPool[] }>(
-      `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/pools?sort=h24_volume_usd_liquidity_desc&page=1`,
-      signal
+      `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/pools?sort=h24_volume_usd_liquidity_desc&page=1`
     );
     return (res.data || []).map((p) => mapRawPool(p));
-  });
+  }, { signal });
 }
 
 export async function getPoolTrades(poolAddress: string, minUsd = 100, signal?: AbortSignal) {
@@ -107,8 +101,7 @@ export async function getPoolTrades(poolAddress: string, minUsd = 100, signal?: 
         };
       }>;
     }>(
-      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/trades?trade_volume_in_usd_greater_than=${safeMinUsd}`,
-      signal
+      `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/trades?trade_volume_in_usd_greater_than=${safeMinUsd}`
     );
 
     const prints: TradePrint[] = (res.data || []).map((item) => {
@@ -126,5 +119,5 @@ export async function getPoolTrades(poolAddress: string, minUsd = 100, signal?: 
       };
     });
     return prints;
-  });
+  }, { signal });
 }

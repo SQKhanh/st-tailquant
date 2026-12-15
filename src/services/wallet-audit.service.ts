@@ -253,8 +253,8 @@ export async function runWalletAuditService(
     withTtlCache(
       `wallet:v8:${clean}`,
       45_000,
-      () => computeWalletReport(clean, signal),
-      { shouldCache: (r) => r.coverage.status === 'complete' || r.coverage.status === 'empty' }
+      () => computeWalletReport(clean),
+      { shouldCache: (r) => r.coverage.status === 'complete' || r.coverage.status === 'empty', signal }
     ),
     getWalletAnalystPnl(clean).catch(() => null),
   ]);

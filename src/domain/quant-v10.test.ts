@@ -137,6 +137,17 @@ describe('TailQuant v10.0 Quantitative, Stress & Security Invariants', () => {
     expect(msg).not.toContain('CG-Secret');
     expect(msg).not.toContain('pro-api.coingecko.com');
     expect(msg).not.toContain('/onchain/');
+
+    // [MEDIUM-02]: JS runtime engine exceptions / TypeErrors never leak internals or Windows paths
+    for (const rawRuntimeErr of [
+      new Error('TypeError: Cannot read properties of undefined (reading foo) at C:\\Users\\Acer\\secret.ts:10:2'),
+      new TypeError('Cannot read properties of null (reading oosNetReturnPct)'),
+      new SyntaxError('Unexpected token < in JSON at position 0'),
+      new ReferenceError('window is not defined'),
+      new RangeError('Maximum call stack size exceeded'),
+    ]) {
+      expect(sanitizeErrorMessage(rawRuntimeErr, 'Fallback')).toBe('Fallback');
+    }
     expect(clampInt('30.0001', 14, 180, 60)).toBe(30);
 
     resetRateLimitStore();

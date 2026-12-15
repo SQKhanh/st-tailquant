@@ -275,7 +275,7 @@ export async function runLpService(
         ohlcvRes, ...secondary.sources,
       ]),
     });
-  });
+  }, { signal });
 
   const result = readLpObservation(cachedPayload.data, cachedPayload);
   telemetry?.recordCacheState(result);

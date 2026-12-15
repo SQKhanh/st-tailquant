@@ -92,7 +92,18 @@ export function clampInt(
  * and filesystem paths from thrown errors before serializing HTTP responses.
  */
 export function sanitizeErrorMessage(err: unknown, fallback = 'Request failed'): string {
+  if (
+    err instanceof TypeError ||
+    err instanceof SyntaxError ||
+    err instanceof ReferenceError ||
+    err instanceof RangeError
+  ) {
+    return fallback;
+  }
   const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : fallback;
+  if (/\b(?:TypeError|SyntaxError|ReferenceError|RangeError)\b|Cannot read propert/i.test(raw)) {
+    return fallback;
+  }
   const scrubbed = raw
     .replace(/CG-[A-Za-z0-9_-]{6,}/gi, '[REDACTED_KEY]')
     .replace(/x-cg-(?:pro|demo)-api-key[^\s,;)}\]]*/gi, '[REDACTED_HEADER]')

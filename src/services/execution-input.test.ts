@@ -8,7 +8,7 @@ describe('Identical notional and reference policy for individual quotes, matrix 
       expect(orderNotional(String(amount))).toBe(amount);
       expect(orderTiers(amount).filter(x => x === amount)).toHaveLength(1);
     }
-    for (const amount of [99,100.1,-1,5_000_001,Infinity,NaN,'junk']) {
+    for (const amount of [99,100.1,-1,5_000_001,Infinity,NaN,'junk','0x100','0X100','1e3','100.0','+500','1_000','   ']) {
       expect(() => orderNotional(amount)).toThrow();
     }
   });

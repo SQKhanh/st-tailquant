@@ -189,9 +189,9 @@ export async function getTokenTopHolders(mint: string) {
 
 export async function getDerivativesTickers(signal?: AbortSignal) {
   return withTtlCache('derivatives:tickers:v1', 60_000, async () => {
-    const rows = await cgFetch<RawDerivativeTicker[]>('/derivatives', signal);
+    const rows = await cgFetch<RawDerivativeTicker[]>('/derivatives');
     return Array.isArray(rows) ? rows : [];
-  });
+  }, { signal });
 }
 
 interface RawExchangeDerivativePayload {
@@ -220,11 +220,10 @@ export async function getExpandedPerpDerivativesTickers(
 ): Promise<RawDerivativeTicker[]> {
   const res = await withTtlCache('derivatives:tickers:expanded:v1', 60_000, async () => {
     const [globalRes, ...exResults] = await Promise.allSettled([
-      getDerivativesTickers(signal),
+      getDerivativesTickers(),
       ...EXPANDED_PERP_EXCHANGES.map((ex) =>
         cgFetch<RawExchangeDerivativePayload>(
-          `/derivatives/exchanges/${ex.id}?include_tickers=unexpired`,
-          signal
+          `/derivatives/exchanges/${ex.id}?include_tickers=unexpired`
         ).then((payload) => ({ label: payload.name || ex.label, payload }))
       ),
     ]);
@@ -261,7 +260,7 @@ export async function getExpandedPerpDerivativesTickers(
       }
     }
     return merged;
-  });
+  }, { signal });
   return res.data;
 }
 

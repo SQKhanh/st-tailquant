@@ -20,8 +20,7 @@ export async function GET(req: Request) {
           sizeUsd: searchParams.get('sizeUsd'),
           direction: searchParams.get('direction'),
         },
-        telemetry,
-        req.signal
+        telemetry
       );
       return { body, headers: { 'Cache-Control': 'no-store' } };
     },

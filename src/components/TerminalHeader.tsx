@@ -43,10 +43,10 @@ export function TerminalHeader({
   const router = useRouter();
   return (
     <header className="sticky top-0 z-30 border-b border-tq-border bg-tq-bg">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-1.5 gap-y-1 px-2 py-1 sm:gap-x-2 sm:px-4">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <div
-            className="hidden h-6 w-6 shrink-0 items-center justify-center rounded border border-tq-border bg-tq-surface min-[420px]:flex"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-tq-border bg-tq-surface sm:h-6 sm:w-6"
             aria-hidden="true"
           >
             <svg viewBox="0 0 24 24" fill="none" className="h-3.5 w-3.5">
