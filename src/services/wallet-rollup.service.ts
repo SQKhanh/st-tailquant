@@ -35,7 +35,7 @@ export async function runWalletRollupService(
   telemetry?.addUpstream('coingecko');
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(new Error('Wallet rollup deadline exceeded')), 8_800);
+  const timer = setTimeout(() => ctrl.abort(new Error('Wallet rollup deadline exceeded')), 15_000);
   const onParentAbort = () => ctrl.abort(signal?.reason);
   if (signal) {
     if (signal.aborted) onParentAbort();
@@ -45,7 +45,12 @@ export async function runWalletRollupService(
   try {
     const audits = await Promise.all(
       addresses.map((addr) => runWalletAuditService(addr, telemetry, ctrl.signal))
-    );
+    ).catch((err) => {
+      if (ctrl.signal.aborted && !signal?.aborted) {
+        throw new ServiceHttpError(503, 'Incomplete wallet coverage. Combined NAV is unavailable.');
+      }
+      throw err;
+    });
     const consolidated = consolidateMultiWalletRisk(
       audits.map(({report, coverage}, i) => {
         if (coverage.status === 'empty') return buildWalletRiskReport(addresses[i], 0, []);

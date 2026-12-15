@@ -51,6 +51,9 @@ describe('Same-tab basket handoff', () => {
     expect(pending.origin).toBe('not-ready');
     expect(briefBasket(pending, fresh)).toBeNull();
     expect(briefBasket(readDeskSnapshot(''), fresh)).toBe(fresh);
+    const omitted = readDeskSnapshot('?basket=omit');
+    expect(omitted.origin).toBe('omitted');
+    expect(briefBasket(omitted, fresh)).toBeNull();
     updateCurrentBasket(old);
     expect(briefBasket(readDeskSnapshot(search(rememberDesk('lp', ''))), fresh)).toBe(fresh);
   });

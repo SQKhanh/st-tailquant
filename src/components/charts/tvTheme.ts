@@ -111,12 +111,7 @@ export function computeAdaptiveRatioPrecision(span: number): {
 
 export function fitChartWithPadding(chart: IChartApi | null, pointCount: number): void {
   if (!chart || pointCount < 2) return;
-  const leftPad = Math.max(1.2, pointCount * 0.025);
-  const rightPad = Math.max(0.8, pointCount * 0.015);
-  chart.timeScale().setVisibleLogicalRange({
-    from: -leftPad,
-    to: pointCount - 1 + rightPad,
-  });
+  chart.timeScale().fitContent();
 }
 
 export function observeChartResizeFit(
@@ -127,8 +122,10 @@ export function observeChartResizeFit(
   if (!container || pointCount < 2) return () => undefined;
   let cancelled = false;
   let lastW = 0;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
   const scheduleFit = () => {
+    if (settleTimer !== undefined) clearTimeout(settleTimer);
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (!cancelled && container.clientWidth > 100) {
@@ -136,12 +133,23 @@ export function observeChartResizeFit(
         }
       });
     });
+    // Wait briefly so lightweight-charts internal autoSize canvas resize completes first.
+    settleTimer = setTimeout(() => {
+      if (!cancelled && container.clientWidth > 100) {
+        fitChartWithPadding(chart, pointCount);
+      }
+    }, 90);
   };
 
   scheduleFit();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', scheduleFit);
+  }
   if (typeof ResizeObserver === 'undefined') {
     return () => {
       cancelled = true;
+      if (settleTimer !== undefined) clearTimeout(settleTimer);
+      if (typeof window !== 'undefined') window.removeEventListener('resize', scheduleFit);
     };
   }
 
@@ -151,7 +159,7 @@ export function observeChartResizeFit(
       lastW = 0;
       return;
     }
-    if (Math.abs(w - lastW) >= 16) {
+    if (Math.abs(w - lastW) >= 2) {
       lastW = w;
       scheduleFit();
     }
@@ -159,6 +167,8 @@ export function observeChartResizeFit(
   ro.observe(container);
   return () => {
     cancelled = true;
+    if (settleTimer !== undefined) clearTimeout(settleTimer);
+    if (typeof window !== 'undefined') window.removeEventListener('resize', scheduleFit);
     ro.disconnect();
   };
 }
@@ -189,8 +199,9 @@ export function buildTvChartOptions(
       borderColor: palette.border,
       timeVisible: true,
       secondsVisible: false,
-      fixRightEdge: false,
-      minBarSpacing: 0.2,
+      fixLeftEdge: true,
+      fixRightEdge: true,
+      minBarSpacing: 0.05,
     },
     crosshair: {
       vertLine: { color: palette.border, labelBackgroundColor: palette.surface },

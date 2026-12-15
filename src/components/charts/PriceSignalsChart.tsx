@@ -137,12 +137,25 @@ export function PriceSignalsChart({
   }, [normalized, trades]);
 
   useEffect(() => {
-    chartRef.current?.applyOptions(buildTvChartOptions(palette, 196));
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.applyOptions(
+      buildTvChartOptions(palette, 196, {
+        rightPriceScale: {
+          borderColor: palette.border,
+          scaleMargins: { top: 0.14, bottom: 0.14 },
+        },
+        localization: {
+          priceFormatter: (v: number) => fmtPrice(v),
+        },
+      })
+    );
     seriesRef.current?.applyOptions({
       lineColor: palette.info,
       topColor: palette.infoAreaTop,
       bottomColor: palette.infoAreaBottom,
     });
+    chart.timeScale().fitContent();
   }, [palette]);
 
   if (normalized.points.length < 2) return null;

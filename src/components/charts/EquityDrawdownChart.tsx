@@ -73,7 +73,7 @@ export function EquityDrawdownChart({
       buildTvChartOptions(palette, 304, {
         rightPriceScale: {
           borderColor: palette.border,
-          scaleMargins: { top: 0.08, bottom: 0.28 },
+          scaleMargins: { top: 0.12, bottom: 0.28 },
         },
         localization: {
           priceFormatter: (v: number) => fmtUsd(v, true),
@@ -86,6 +86,8 @@ export function EquityDrawdownChart({
       topColor: palette.posAreaTop,
       bottomColor: palette.posAreaBottom,
       lineWidth: 2,
+      priceLineVisible: false,
+      lastValueVisible: false,
     });
     netSeries.setData(normalized.map((d) => ({ time: d.time, value: d.netEquity })));
 
@@ -105,6 +107,7 @@ export function EquityDrawdownChart({
         lineWidth: 2,
         lineStyle: LineStyle.Dashed,
         priceLineVisible: false,
+        lastValueVisible: false,
       });
       survSeries.setData(
         normalized
@@ -166,7 +169,19 @@ export function EquityDrawdownChart({
   }, [normalized, hasSurvivor]);
 
   useEffect(() => {
-    chartRef.current?.applyOptions(buildTvChartOptions(palette, 304));
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.applyOptions(
+      buildTvChartOptions(palette, 304, {
+        rightPriceScale: {
+          borderColor: palette.border,
+          scaleMargins: { top: 0.12, bottom: 0.28 },
+        },
+        localization: {
+          priceFormatter: (v: number) => fmtUsd(v, true),
+        },
+      })
+    );
     netRef.current?.applyOptions({
       lineColor: palette.pos,
       topColor: palette.posAreaTop,
@@ -175,6 +190,7 @@ export function EquityDrawdownChart({
     grossRef.current?.applyOptions({ color: palette.muted });
     survRef.current?.applyOptions({ color: palette.warn });
     ddRef.current?.applyOptions({ color: palette.negFill });
+    chart.timeScale().fitContent();
   }, [palette]);
 
   if (normalized.length < 2) {

@@ -42,12 +42,16 @@ export function BriefSections({
         </div>
         {brief.basket ? (
           <SampleSummary basket={brief.basket} />
-        ) : brief.origin === 'missing' || brief.origin === 'not-ready' ? (
+        ) : brief.origin === 'missing' || brief.origin === 'not-ready' || brief.origin === 'omitted' ? (
           <p role="status" className="text-xs leading-relaxed text-tq-warn">
-            {brief.origin === 'missing'
-              ? 'This tab no longer has the original run. Reloading or sharing a link does not preserve market data.'
-              : 'Only a completed basket can be carried into the brief.'}
-            {' '}No default basket was substituted. Open Backtester and select 60s Brief after the basket loads.
+            {brief.origin === 'omitted'
+              ? 'Sample backtest omitted (?basket=omit). Open /brief for default scenarios or launch from Backtester.'
+              : brief.origin === 'missing'
+                ? 'This tab no longer has the original run. Reloading or sharing a link does not preserve market data.'
+                : 'Only a completed basket can be carried into the brief.'}
+            {brief.origin === 'omitted'
+              ? ' No default basket was substituted.'
+              : ' No default basket was substituted. Open Backtester and select 60s Brief after the basket loads.'}
           </p>
         ) : (
           <div className="text-xs text-tq-muted">{loading ? 'Evaluating historical cohort...' : 'Unavailable'}</div>

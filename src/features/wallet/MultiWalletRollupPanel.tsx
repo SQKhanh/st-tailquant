@@ -21,15 +21,18 @@ export function MultiWalletRollupPanel({
   primaryAddress: string;
   onRollupLoaded?: (res: MultiWalletRollupResult | null) => void;
 }) {
-  const [wallet2, setWallet2] = useState(PRESET_WALLETS[2].address);
-  const [wallet3, setWallet3] = useState('');
+  const [wallet1Override, setWallet1Override] = useState<{ base: string; value: string } | null>(null);
+  const wallet1 = wallet1Override?.base === primaryAddress ? wallet1Override.value : primaryAddress;
+  const setWallet1 = (value: string) => setWallet1Override({ base: primaryAddress, value });
+  const [wallet2, setWallet2] = useState(PRESET_WALLETS[1].address);
+  const [wallet3, setWallet3] = useState(PRESET_WALLETS[2].address);
   const [warning, setWarning] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rollup, setRollup] = useState<MultiWalletRollupResult | null>(null);
 
   const runRollup = async (listInput?: string[]) => {
-    const raw = listInput ?? [primaryAddress, wallet2, wallet3];
+    const raw = listInput ?? [wallet1, wallet2, wallet3];
     const invalid = raw.find((s) => s.trim().length > 0 && !isValidBase58(s.trim()));
     if (invalid) {
       setWarning(`Invalid Solana Base58 address ignored: "${invalid.slice(0, 14)}..."`);
@@ -77,23 +80,19 @@ export function MultiWalletRollupPanel({
           <button
             type="button"
             onClick={() => {
-              const candidates = [
-                PRESET_WALLETS[2].address,
-                PRESET_WALLETS[1].address,
-                PRESET_WALLETS[0].address,
-                PRESET_WALLETS[4].address,
-                PRESET_WALLETS[5].address,
-              ].filter((a) => a !== primaryAddress);
-              const w2 = candidates[0] || PRESET_WALLETS[2].address;
-              const w3 = candidates[1] || PRESET_WALLETS[1].address;
-              setWallet2(w2);
-              setWallet3(w3);
-              void runRollup([primaryAddress, w2, w3]);
+              const verified = PRESET_WALLETS.slice(0, 4).map((w) => w.address);
+              const trio = verified.includes(primaryAddress)
+                ? [primaryAddress, ...verified.filter((a) => a !== primaryAddress)].slice(0, 3)
+                : verified.slice(0, 3);
+              setWallet1(trio[0]);
+              setWallet2(trio[1]);
+              setWallet3(trio[2]);
+              void runRollup(trio);
             }}
             disabled={loading}
             className="inline-flex min-h-[44px] items-center gap-1 rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 text-[11px] font-semibold text-tq-info hover:border-tq-accent disabled:opacity-50 lg:min-h-0"
           >
-            Merge Active + Orca + Whale
+            Merge 3 Verified Vaults
           </button>
           <button
             type="button"
@@ -108,10 +107,14 @@ export function MultiWalletRollupPanel({
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-        <div className="rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1.5 text-[11px] sm:col-span-4">
-          <div className="text-[10px] font-medium text-tq-muted">Wallet 1 (Primary)</div>
-          <div className="truncate tq-code text-tq-pos">{primaryAddress}</div>
-        </div>
+        <input
+          type="text"
+          value={wallet1}
+          onChange={(e) => setWallet1(e.target.value)}
+          placeholder="Wallet 1 (Base58)..."
+          aria-label="Treasury rollup wallet 1"
+          className="min-h-[44px] w-full rounded border border-tq-border bg-tq-surface-alt px-2.5 py-1 tq-code text-xs text-tq-pos placeholder:text-tq-muted sm:col-span-4 lg:min-h-0 lg:py-1.5"
+        />
         <input
           type="text"
           value={wallet2}

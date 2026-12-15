@@ -193,6 +193,10 @@ export function TvLpReplayChart({
     boundsRef.current = { lowerRatio, upperRatio };
     chart.applyOptions(
       buildTvChartOptions(palette, 304, {
+        rightPriceScale: {
+          borderColor: palette.border,
+          scaleMargins: { top: 0.14, bottom: 0.1 },
+        },
         localization: { priceFormatter: precision.format },
       })
     );
@@ -219,6 +223,9 @@ export function TvLpReplayChart({
       title: `Lower ${lowerPct >= 0 ? `+${lowerPct}%` : `${lowerPct}%`}`,
     });
     chart.priceScale('right').applyOptions({ autoScale: true });
+    chart.timeScale().fitContent();
+    const rafId = requestAnimationFrame(() => chart.timeScale().fitContent());
+    return () => cancelAnimationFrame(rafId);
   }, [palette, styledCandles.data, lowerPct, upperPct, lowerRatio, upperRatio, precision]);
 
   if (basePath.candles.length < 2) return null;

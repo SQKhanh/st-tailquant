@@ -29,13 +29,39 @@ function buildCombinedSignal(externalSignal: AbortSignal | undefined, timeoutMs:
   return timeoutSig;
 }
 
+const MAX_CONCURRENT_RPC = 3;
+let activeRpcCalls = 0;
+const rpcWaiters: Array<() => void> = [];
+
+async function withRpcSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeRpcCalls >= MAX_CONCURRENT_RPC) {
+    await new Promise<void>((resolve) => rpcWaiters.push(resolve));
+  }
+  activeRpcCalls += 1;
+  try {
+    return await fn();
+  } finally {
+    activeRpcCalls -= 1;
+    const next = rpcWaiters.shift();
+    if (next) next();
+  }
+}
+
 export async function rpcCall<T>(
   method: string,
   params: unknown[],
   signal?: AbortSignal
 ): Promise<T> {
+  return withRpcSlot(() => executeRpcCall<T>(method, params, signal));
+}
+
+async function executeRpcCall<T>(
+  method: string,
+  params: unknown[],
+  signal?: AbortSignal
+): Promise<T> {
   const urls = getSolanaRpcUrls();
-  const deadline = Date.now() + 8_000;
+  const deadline = Date.now() + 10_000;
   let lastError: Error = new Error('Solana RPC unreachable');
 
   for (let urlIdx = 0; urlIdx < urls.length; urlIdx++) {
@@ -47,15 +73,19 @@ export async function rpcCall<T>(
       try {
         const res = await fetch(rpcUrl, {
           method: 'POST',
-          signal: buildCombinedSignal(signal, Math.min(3_000, remMs)),
+          signal: buildCombinedSignal(signal, Math.min(3_500, remMs)),
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
           cache: 'no-store',
         });
+        if (res.status === 403) {
+          lastError = new Error(`Solana RPC HTTP ${res.status}`);
+          break;
+        }
         if (res.status === 429 || res.status >= 500) {
           lastError = new Error(`Solana RPC HTTP ${res.status}`);
-          if (attempt === 0 && !signal?.aborted && deadline - Date.now() > 400) {
-            await new Promise((r) => setTimeout(r, 120 + Math.floor(Math.random() * 140)));
+          if (attempt === 0 && !signal?.aborted && deadline - Date.now() > 500) {
+            await new Promise((r) => setTimeout(r, 260 + Math.floor(Math.random() * 180)));
             continue;
           }
           break;

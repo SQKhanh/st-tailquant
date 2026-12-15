@@ -1,12 +1,13 @@
 import type { BasketBacktestResult } from '@/domain/backtest/types';
 import type { PermalinkTabId } from '@/domain/shared/permalink';
 
-export type BriefOrigin = 'default' | 'held' | 'missing' | 'not-ready';
+export type BriefOrigin = 'default' | 'held' | 'missing' | 'not-ready' | 'omitted';
 export const briefSources: Record<BriefOrigin, string> = {
   default: 'Default scenarios',
   held: 'Backtest held fixed',
   missing: 'Backtest snapshot unavailable',
   'not-ready': 'No loaded basket',
+  omitted: 'Basket omitted',
 };
 
 // A URL identifies a handoff, never the report, session data or a wallet.
@@ -33,7 +34,9 @@ export function rememberDesk(tab: PermalinkTabId, search = location.search, run 
 
 export function readDeskSnapshot(search = location.search): DeskSnapshot {
   const params = new URLSearchParams(search);
-  if (params.get('from') !== 'desk') return { origin: 'default' };
+  if (params.get('from') !== 'desk') {
+    return params.get('basket') === 'omit' ? { origin: 'omitted' } : { origin: 'default' };
+  }
   return handoff && handoff.id === params.get('view') ? handoff.snapshot : { origin: 'missing' };
 }
 

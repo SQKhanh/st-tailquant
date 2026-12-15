@@ -136,9 +136,24 @@ export const PRESET_TOKENS: readonly PresetToken[] = [
 
 export const PRESET_WALLETS: readonly PresetWallet[] = [
   {
-    label: 'Jupiter v6 Authority',
-    address: 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',
-    description: 'Active router/protocol account (SOL + 30 SPL + Token-2022)',
+    label: 'Raydium CPMM Fee Vault',
+    address: 'DNXgeM9EiiaAbaWvwjHj9fQQLAX5ZsfHyvmYUNRAdNC8',
+    description: 'Verified complete SOL fee vault (~7,950 SOL, 0 unpriced tokens)',
+  },
+  {
+    label: 'Kamino Lend Program',
+    address: 'KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD',
+    description: 'Verified complete multi-token account (SOL + 2 SPL assets, 0 unpriced dust)',
+  },
+  {
+    label: 'Raydium Fee Owner',
+    address: '3XMrhbv989VxAMi3DErLV9eJht1pHppW5LbKxe9fkEFR',
+    description: 'Verified complete SOL fee account (0 unpriced tokens)',
+  },
+  {
+    label: 'OpenBook v2 Program',
+    address: 'opnb2LAfJYbRMAHHvqjCwQxanZn7ReEHp1k81EohpZb',
+    description: 'Verified complete multi-token protocol account (SOL + SPL, 0 unpriced)',
   },
   {
     label: 'Active Whale Trader ($5M PnL)',
@@ -146,24 +161,9 @@ export const PRESET_WALLETS: readonly PresetWallet[] = [
     description: 'High-volume Solana trader tracked by CoinGecko Wallet PnL ($5.03M realized)',
   },
   {
-    label: 'Orca Protocol Treasury',
-    address: '7VHUFJHWu2CuExkJcJrzhQPJ2oygupTWkL2A2For4BmE',
-    description: 'Diversified DeFi treasury (~125 SOL + 225 SPL accounts)',
-  },
-  {
-    label: 'Pump.fun Fee Vault',
-    address: 'CebN5WGQ4jvEPvsVU4EoHEpgzq1VV7AbicfhtW4xC9iM',
-    description: 'High-entropy long-tail fee receiver (545+ SOL + 330 long-tail tokens)',
-  },
-  {
-    label: 'Binance Vault (0 Swaps)',
-    address: '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9',
-    description: 'Institutional exchange cold vault (~$2.4M NAV, 0 indexed DEX swaps)',
-  },
-  {
-    label: 'Ecosystem Validator',
-    address: 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg',
-    description: 'Compact Solana ecosystem account (7 SPL tokens)',
+    label: 'Jupiter v6 Authority',
+    address: 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',
+    description: 'Active router/protocol account (SOL + 30 SPL + Token-2022)',
   },
 ];
 
